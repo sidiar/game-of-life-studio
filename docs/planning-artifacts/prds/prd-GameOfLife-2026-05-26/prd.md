@@ -690,7 +690,7 @@ Architectural decisions shall be documented in decision logs or RFCs.
 The system shall function completely offline with zero backend dependencies (static export, localStorage persistence). One exception: "Describe an Organism" calls a small LLM endpoint (Architecture Decision L, RFC-009). Everything else works with that endpoint unreachable or not configured.
 
 **NFR-6.2: Hosting Cost**
-MVP deployment shall cost $0/month (static hosting on Vercel/GitHub Pages). The LLM endpoint's hosting must also cost $0/month. The model's usage is an operating cost, not hosting, with a hard cap of about €5/month.
+MVP deployment shall cost $0/month (static hosting on Vercel/GitHub Pages). The LLM endpoint's hosting must also cost $0/month. The model's usage is an operating cost, not hosting, with a hard monthly cap that the operator can configure (about €5 by default).
 
 ### NFR-7: Data Persistence
 
