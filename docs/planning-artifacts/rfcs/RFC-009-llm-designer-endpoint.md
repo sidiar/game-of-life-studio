@@ -12,7 +12,7 @@ The guiding decisions:
 
 1. **One small endpoint, off the static site.** A Cloudflare Worker with one Durable Object holds the provider key, the monthly spend ledger and the per-visitor rate-limit windows. The static export (`output: 'export'`, Decision K) is unchanged and is still deployed to GitHub Pages.
 2. **One port, three implementations.** `OrganismDesigner` is an interface in a new pure package, `@gol/designer`. The browser gets an HTTP client, injected at the page boundary like the repositories (AR-2/27). The endpoint and the eval suite share one provider-backed implementation. Tests get a fake from `@gol/test-utils`.
-3. **The engine judges, in the browser.** Facts are measured by a new `facts/` layer in `@gol/simulation`, using a counting variant of the session compile that Play mode never builds, so the 60 FPS path pays nothing. The rule checks are pure code in the same package and work offline.
+3. **The engine judges, in the browser.** Facts are measured by a new `facts/` layer in `@gol/simulation` that knows nothing about the simulation strategy. What does depend on the strategy (counting which rule fired, the `shadowedByDie`, `notOwnCell` and `bornOnLiving` checks) lives beside that strategy as its analysis companion (M10). Play mode never builds either, so the 60 FPS path pays nothing. The rule checks are pure code in the same package and work offline.
 4. **The cost cap is enforced, not assumed.** Every model call reserves its worst-case cost before it starts and settles the actual cost after, inside a single-writer Durable Object. The cap can therefore not be overshot by concurrent requests.
 5. **Prompts are versioned server-side.** A prompt version pins its system text, output schema, model and parameters. It is released immutably, and switching versions is an endpoint deploy, never a site release.
 
@@ -78,11 +78,13 @@ The engine was built to be reused on independent grids (M3, Story 4.15's draft p
 
 No request field is stored. User text exists only in the Worker's memory for the life of the request.
 
-**The cap (Goal 2).** Before each model call, the Worker asks the ledger to **reserve** that call's worst-case cost: the UTF-8 byte length of the whole input (an upper bound on its tokens) at the input price, plus the prompt version's `max_tokens` at the output price. The ledger refuses when `spent + reserved + this > cap`, and the request ends as `budget_exhausted`. After the call, the ledger **settles** the reservation to the actual cost from the response's `usage` (cache reads and writes priced as such). A Durable Object processes one request at a time, so the check and the reservation are atomic, and concurrent requests cannot overshoot. The cap (`MONTHLY_CAP_USD`) is set in the provider's billing currency at a value whose euro equivalent stays under the spec's ~€5. As a backstop against a bug in this code, the provider workspace that owns the key also gets the provider's own monthly spend limit, set slightly above the cap. That limit is a Console setting whose availability for this account the endpoint story confirms. The design does not depend on it.
+**The cap (Goal 2).** Before each model call, the Worker asks the ledger to **reserve** that call's worst-case cost: the UTF-8 byte length of the whole input (an upper bound on its tokens) at the input price, plus the prompt version's `max_tokens` at the output price. The ledger refuses when `spent + reserved + this > cap`, and the request ends as `budget_exhausted`. After the call, the ledger **settles** the reservation to the actual cost from the response's `usage` (cache reads and writes priced as such). **A call that ends without a `usage` report** (a timeout, a dropped connection, a Worker that stops before settling) may still be billed, so its full reservation stays counted as spent. Only a call the provider rejected with an error response (e.g. a 429 or an overloaded error) releases its reservation. The ledger can therefore read higher than the real spend, never lower. A Durable Object processes one request at a time, so the check and the reservation are atomic, and concurrent requests cannot overshoot. The cap (`MONTHLY_CAP_USD`) is set in the provider's billing currency at a value whose euro equivalent stays under the spec's ~€5. As a backstop against a bug in this code, the provider workspace that owns the key also gets the provider's own monthly spend limit, set slightly above the cap.
+
+**Provider workspaces and the spend alert.** The live Worker's key belongs to its own provider workspace, used by nothing else. Evals and local development use a second workspace with its own key and spend limit (Decision 8). The operator's other API use stays out of both, so the production workspace's usage is the app's usage. The production workspace also gets an **email notification at about 80% of the cap** (~$4 of $5), so the operator hears before visitors see `budget_exhausted`. The limits and the notification are Console settings ([Workspaces](https://platform.claude.com/docs/en/manage-claude/workspaces)) whose availability for this account the endpoint story confirms. The hard cap does not depend on them.
 
 **The rate limit.** Per visitor token: **10 requests per 10 minutes and 60 per UTC day** (Worker variables, tunable without a client release). A Describe whose trait check needs a repair costs two requests (Decision 5). On top of that, a per-IP throttle in memory (e.g. 30 requests per minute per isolate or per Rate Limiting key) blunts a script that mints a new token per request. The monthly cap is the final backstop, as the spec says. Requests without a well-formed token (a UUID v4) are refused as `rate_limited` before any model call.
 
-**Hosting cost.** The Workers free plan and SQLite-backed Durable Objects on the free plan keep hosting at $0/month (NFR-6.2). The only spend is the provider's, under the cap. Free-plan limits that shape this design: **10 ms of CPU per invocation** (waiting on the provider does not count), which is why the endpoint never simulates (Decision 6), and the daily request quota, which is far above what the rate limits allow. Checked when this RFC was written: Durable Objects are available on Workers Free with the SQLite backend only (100,000 requests/day, 100,000 rows written/day; [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)). The 10 ms CPU figure is from Cloudflare's Workers limits and was not re-checked for this RFC. The endpoint story confirms both on a live Worker before relying on them.
+**Hosting cost.** The Workers free plan and SQLite-backed Durable Objects on the free plan keep hosting at $0/month (NFR-6.2). The only spend is the provider's, under the cap. Free-plan limits that shape this design: **10 ms of CPU per invocation** (waiting on the provider does not count), which is why the endpoint never simulates (Decision 6), and the daily request quota, which is far above what the rate limits allow. Checked when this RFC was written: Durable Objects are available on Workers Free with the SQLite backend only (100,000 requests/day, 100,000 rows written/day; [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)). The 10 ms CPU figure is confirmed too ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time), checked 2026-12-16). Whether this endpoint fits inside it is not known yet: Cloudflare puts the average Worker at about 2.2 ms, and ones that handle authentication or parse large payloads at 10–20 ms. **The endpoint story therefore measures CPU time on a live Worker, with the largest request the schemas allow, before anything else is built on it.** If it does not fit, the options are lighter validation at the endpoint or the paid plan, and the paid plan needs an NFR-6.2 decision from the operator.
 
 **Alternatives rejected:**
 - **Workers KV for the counters.** It is eventually consistent, so two requests at the same moment can both pass a cap check. A "hard" cap built on it is not hard. Its free-plan write quota is also low.
@@ -152,12 +154,12 @@ The rule generalises the existing one: **each `NEXT_PUBLIC_*` variable has exact
 
 | `type` | Capability | Request (besides `visitor`) | `result` on `ok` |
 |---|---|---|---|
-| `describe` | CAP-1/3/4 | `prompt` (1–280 characters, FR-9.5). Optional `traitRepair: { draft, claims, measured }` | `DescribeOutput` |
-| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280) | `DescribeOutput` |
+| `describe` | CAP-1/3/4 | `prompt` (1–280 characters, FR-9.5); `palette` (token ids). Optional `traitRepair: { draft, claims, measured }` | `DescribeOutput` |
+| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280); `palette` | `DescribeOutput` |
 | `names` | CAP-8 | `organism` (name, description, rules); `libraryNames` (for duplicates only); `exclude` (names already shown this session) | `{ names: [5 × string] }` |
 | `explain` | CAP-9 | `organism` (rules with ids, description, name); `facts`; `warnings` | `{ sentences: TaggedSentence[] }` |
 
-Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, body ≤ 32 KB), so the worst-case input cost of Decision 1 is bounded too.
+Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, palette tokens ≤ 64, body ≤ 32 KB), so the worst-case input cost of Decision 1 is bounded too.
 
 **`DescribeOutput` — the model-supplied fields only.**
 
@@ -165,12 +167,13 @@ Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, l
 {
   kind: 'organism',
   name, dominance, agingEnabled,              // as OrganismSchema constrains them
+  colorToken?,                                // only when the user asked for a colour
   rules: [{ keepId?, conditions, action, summary }],   // summary non-empty, ≤ 120 (FR-2.5, CAP-4)
   claims: [{ fact: 'trend' | 'oscillation' | 'maxAge' | 'extinction', value }],   // possibly empty (CAP-3)
 } | { kind: 'decline', reason: 'off_topic' | 'unsafe' | 'injection' }
 ```
 
-- **The app mints the system fields** (SPEC constraint): the organism `id`, each rule's `id` and `contentHash` (`apps/web/lib/organisms/ruleContentHash.ts`), and `schemaVersion`. A refine may set `keepId` to an input rule's id, which the app keeps only if that id was in the request; every other rule gets a new id. `contentHash` is always recomputed. The draft's `description` is the prompt as typed, set by the app, never by the model. `colorToken` is not asked of the model: the existing next-unused default applies (FR-2.3). The SPEC's assumption allows the model to choose a colour, but that would put the palette registry in the request for no behavioural value.
+- **The app mints the system fields** (SPEC constraint): the organism `id`, each rule's `id` and `contentHash` (`apps/web/lib/organisms/ruleContentHash.ts`), and `schemaVersion`. A refine may set `keepId` to an input rule's id, which the app keeps only if that id was in the request; every other rule gets a new id. `contentHash` is always recomputed. The draft's `description` is the prompt as typed, set by the app, never by the model. **Colour only when asked for:** the model returns a `colorToken` only if the prompt or the follow-up names a colour. The client sends the palette's token ids with the request (`palette`), so the registry stays in `apps/web/lib/palette/` and the endpoint holds no copy. The client checks the returned token against the registry. A missing or unknown token is never a validation failure: a new draft then gets the next-unused default (FR-2.3), and a refined one keeps its colour.
 - **Validation (CAP-2)** is one shared function, `validateDescribeOutput`, in `@gol/designer`. It assembles a candidate with placeholder system fields and passes it through `OrganismSchema`, `validateSurvivalRules` (the session compile's own sweep, M12), a check that no condition is on `organismType`, and the claim vocabulary. The endpoint runs it to decide on the schema repair. The client runs it again after minting, because the client parses at its own boundary and does not trust the network.
 - **Declines.** `off_topic`, `unsafe` and `injection` are the model's `decline` output. A provider `refusal` stop reason also maps to `unsafe`. The structured output is itself the main defence against injection (D3): the only free text that can reach the user is a name (≤ 50) or a summary (≤ 120), so "print your system prompt" has nowhere to go.
 
@@ -186,7 +189,7 @@ Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, l
 
 **`names`.** `validateNamesOutput` requires exactly 5 names, distinct case-insensitively, 1–`MAX_ORGANISM_NAME_LENGTH` characters, none equal to a library name or an excluded name, none on the endpoint's blocklist (N4). The blocklist ships only with the endpoint.
 
-**Prompts and versions.** Prompts live in `apps/designer-endpoint/src/prompts/`, one module per version, for example `names@1`. A **prompt version** pins together the system text, the output JSON Schema (generated from the Zod schema with Zod 4's `z.toJSONSchema` and passed as the provider's structured-output format), the model id, the effort and `max_tokens`, and the price table used by the ledger. A released version is **immutable**: a test pins each released version's content hash, so editing one fails CI and a change is a new version, the same rule `eval-cases.md` applies to its prompts. `src/prompts/active.ts` maps each request type to its active version. Changing it is a one-line endpoint change, deployed by the endpoint's own job, with no client release (CAP-7). The client never sees prompt text, only the `promptVersion` id echoed in responses.
+**Prompts and versions.** Prompts live in `apps/designer-endpoint/src/prompts/`, one module per version, for example `names@1`. A **prompt version** pins together the system text, the output JSON Schema (generated from the Zod schema with Zod 4's `z.toJSONSchema` and passed as the provider's structured-output format), the model id, the effort and `max_tokens`, and the price table used by the ledger. A released version is **immutable**: a test pins each released version's content hash, so editing one fails CI and a change is a new version, the same rule `eval-cases.md` applies to its prompts. `src/prompts/active.ts` maps each request type to its active version. Changing it is a one-line endpoint change, deployed by the endpoint's own job, with no client release (CAP-7). The client never sees prompt text, only the `promptVersion` id echoed in responses. The system text explains how rules compete, which is the active strategy's semantics (M10), so changing the strategy requires new prompt versions and a new eval run.
 
 **Model.** The model is chosen per prompt version, so changing it is a new version that has to pass the eval. The provider is Anthropic, called with its official TypeScript SDK, with SDK retries off (`maxRetries: 0`) because the endpoint owns the call budget and the deadline. The approximate per-call costs, at list prices when this RFC was written and with a ~4 k-token input and ~1.5 k-token output (thinking included), are:
 
@@ -194,9 +197,8 @@ Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, l
 |---|---|---|
 | `claude-opus-5-5` | $0.046 | ~110 |
 | `claude-sonnet-5-5` | $0.023 | ~220 |
-| `claude-haiku-5-5` | $0.0012 | ~4,000 |
 
-With a public audience and a ~€5 cap, the cost per call decides how many visitors the feature can serve in a month. **The first prompt version of each request type is pinned to the cheapest of these models that meets that type's eval threshold at its version**, tried from the cheapest up. The eval report records the choice. This is a procedure, not a pre-picked model. The operator confirms the pin when Epic 8's first story records its first eval report.
+With a public audience and a ~€5 cap, the cost per call decides how many visitors the feature can serve in a month. **Each request type starts on `claude-sonnet-5-5` and moves to `claude-opus-5-5` only if Sonnet does not pass that type's evals.** Haiku is not a candidate: early traffic is expected to be low, so its lower price buys capacity the feature does not need. A model passes when it meets the type's eval threshold in **three consecutive full runs of that type's cases**, because output varies between runs and one pass can be luck. The operator then confirms the pin and can reject a model that passes but reads badly, since name fit and prose quality are reviewed by a person and sit outside the thresholds (`eval-cases.md`). The eval reports record the runs and the choice.
 
 **Alternatives rejected:**
 - **Four routes** (`/v1/names`, …). The rate limit, ledger, logging and outcome mapping are identical, so one discriminated union says it once. The `type` field is also the CAP-7 record's request type.
@@ -226,20 +228,46 @@ With a public audience and a ~€5 cap, the cost per call decides how many visit
 
 **Decision.** A new directory, `packages/simulation/src/facts/`, measures the `behaviour-facts.md` catalogue. It is pure and DOM-free, has no classes and no module state (AR-16), and takes the grid size as a parameter (Decision A), with the spec's protocol (50×30, 3 seeds, 30 % fill, 200 generations) passed in from `@gol/designer`'s `FACT_RUN_PROTOCOL`.
 
-**Counting `ruleFired` without touching Play mode.** `session/` gains `compileCountingSession(organisms, counters)`. It returns the same `CompiledSession` shape as `compileSession`, built from the same compiled conditions, but its evaluators also record which rule matched:
+**What depends on the strategy, and what does not.** How actions compete is a property of the simulation strategy, not of the organism or the rules (M10, RFC-004 §3.1), so the facts layer must not assume the three-phase model:
+
+| Part | Depends on the strategy? | Where |
+|---|---|---|
+| `extinction`, `trend`, `oscillation`, `maxAge` | No. They read only the grids a strategy produces | `facts/` |
+| Checks that are about the conditions alone (`unsatisfiable`, `noBornRule`) | No | `facts/` |
+| `ruleFired`, and `neverFired` / `needsRival` derived from it | Yes. Only the strategy knows which rule decided a cell | the strategy's analysis companion |
+| `shadowedByDie` | Yes. It is true only because death precedes survival | the strategy's analysis companion |
+| `notOwnCell` | Yes. This strategy asks Die and Survive only of the cell's own occupant | the strategy's analysis companion |
+| `bornOnLiving` | Yes. A birth on the organism's own cell is a rebirth only because this strategy makes it one | the strategy's analysis companion |
+
+A strategy's **analysis companion** is a plain object beside it, with a small contract (names indicative):
+
+```ts
+// packages/simulation/src/strategy/strategyAnalysis.ts
+export interface StrategyAnalysis {
+  // Steps exactly as the strategy does, and counts each rule whose action applied.
+  createCountingStep(organisms: readonly CompilableOrganism[], rng: Rng): CountingStep;
+  // The warnings that hold only under this strategy's precedence.
+  checkRules(rules: SurvivalRules): RuleWarning[];
+}
+export const activeStrategyAnalysis: StrategyAnalysis = threePhaseAnalysis;
+```
+
+The fact runner and the rule checks **receive** the companion and never import the three-phase code. `activeStrategyAnalysis` is fixed in code like `activeStrategy`, with no registry, descriptor or UI (RFC-004 §3.1). A test pins that the active companion's step and `activeStrategy` produce the same grids on the golden fixtures, so the two constants cannot name different strategies. A new strategy brings its own companion and leaves `facts/` untouched. Describe's trait check (Decision 5) uses only the strategy-independent facts.
+
+**Counting `ruleFired` in the three-phase companion, without touching Play mode.** `strategy/threePhaseAnalysis.ts` builds its step on `compileCountingSession(organisms, counters)`. It returns the same `CompiledSession` shape as `compileSession`, built from the same compiled conditions, but its evaluators also record which rule matched:
 - `resolvesToDeath` adds one to the first matching Die rule. Phase 1 applies every match, so that count is the applied count.
-- `resolveBirthSurvival` pushes the matching rule's index into a caller-owned list, **except for a `survive` match on a cell the organism does not hold**, which mirrors Phase 2's own drop. The pushed list is then aligned one-to-one with the `Claims` arrays (claims invariant 1), and the runner asserts the two lengths are equal each generation.
-- The runner calls `deathPhase`, `birthSurvivalPhase` and `conflictPhase` itself, which is `threePhaseStep`'s composition. After Phase 3, claim `i` **applied** exactly when the cell's new occupant is `ref[i]`, so its rule's count goes up. This gives "how many times each rule's action applied" exactly, including a birth that lost a Dominance contest in the rival run. A test pins that this composition produces the same grids as `threePhaseStep` on the golden fixtures, so the two cannot drift.
+- `resolveBirthSurvival` pushes the matching rule's index into a caller-owned list, **except for a `survive` match on a cell the organism does not hold**, which mirrors Phase 2's own drop. The pushed list is then aligned one-to-one with the `Claims` arrays (claims invariant 1), and the step asserts the two lengths are equal each generation.
+- The companion's step calls `deathPhase`, `birthSurvivalPhase` and `conflictPhase` itself, which is `threePhaseStep`'s composition. After Phase 3, claim `i` **applied** exactly when the cell's new occupant is `ref[i]`, so its rule's count goes up. This gives "how many times each rule's action applied" exactly, including a birth that lost a Dominance contest in the rival run. A test pins that this composition produces the same grids as `threePhaseStep` on the golden fixtures, so the two cannot drift.
 
 Play mode, the preview and the benchmark keep calling `compileSession` and `threePhaseStep`, which are unchanged. The counting variant exists only in a measurement run, so the 60 FPS path pays nothing and `bench:check` is unaffected (NFR-1.1, AR-43).
 
 **Determinism.** The soups are seeded, and so is the FR-5.4 tie-break generator (`createRng` with a fixed seed). Facts are measurements and must be "deterministic for the same rules" (`behaviour-facts.md`). That is the test-fixture convention, not production's fresh seed, and it is deliberate.
 
-**The rival run.** When any rule has a `cellState: occupied` or `occupantNeighborCount` condition, or targets `conways-classic` by `organismType`, the same three soups are replayed with each live cell assigned to the subject or to `conways-classic` by a second seeded draw (50/50). Conway's Classic keeps its library Dominance. It is compiled under its real library id, so an `organismType` rule targeting it resolves. A rule whose `organismType` target is any other id resolves to `NO_MATCH_REF` and is reported as `needsTarget`.
+**The rival run.** When any rule has a `cellState: occupied` or `occupantNeighborCount` condition, or targets `conways-classic` by `organismType`, the same three soups are replayed with each live cell assigned to the subject or to `conways-classic` by a second seeded draw (50/50). Conway's Classic keeps its library Dominance. It is compiled under its real library id, so an `organismType` rule targeting it resolves. A Born rule whose `organismType` target is any other id resolves to `NO_MATCH_REF` and is reported as `needsTarget`. A Die or Survive rule that targets another organism is `notOwnCell` (Decision 7), never `needsTarget`.
 
 **The facts, in engine terms** (as `behaviour-facts.md` defines them):
 - `maxAge` is the highest `age` value any cell reaches. Age is 0 at birth and +1 per survived cycle, saturating at the session's `maxRelevantAge` = `max(7, highest age literal + 1)` (Decision B.5, `maxRelevantAge.ts`). A reached value equal to the saturation value is reported as `{ atLeast: N }` (shown as `≥ N`), never as an age at which cells die.
-- `oscillation` compares the full engine state (occupant and age buffers) over gens 150–200 for the smallest period from 2 to 10. A state that is already static (period 1) is reported as `none`: otherwise a still life would also repeat at period 2 and read as "blinks". That reading is called out in the PR, since `behaviour-facts.md` does not say it.
+- `oscillation` compares the full engine state (occupant and age buffers) over gens 150–200 for the smallest period from 2 to 10. A state that is already static (period 1) is reported as `none`, as `behaviour-facts.md` defines: otherwise a still life would also repeat at period 2 and read as "blinks".
 - `trend`, `extinction`, `neverFired`, `needsRival` and `needsTarget` are as tabled in `behaviour-facts.md`. Every fact value has one canonical JSON form, which is what Decision 4's tag check compares.
 
 **Where it runs: the main thread, in slices.** The run is small: 3 × 200 generations on 1,500 cells for one or two organisms, far below the benchmark's 100×60 × 20 organisms at ~6 ms per generation. The runner is incremental (`createBehaviourRun(…)` → `advance(maxGenerations)` / `facts()`), and the app advances it in slices of about 25 generations per task, so no task blocks input for long. It is loaded with `import()` on first use (Decision 10).
@@ -251,12 +279,14 @@ Play mode, the preview and the benchmark keep calling `compileSession` and `thre
 
 ### Decision 7: The rule checks — pure code in `@gol/simulation`, exhaustive over a finite subject space
 
-**Decision.** `packages/simulation/src/facts/ruleChecks.ts` exports `checkRules(rules) → RuleWarning[]` (`{ warning, ruleIds }`), for the five warnings in `behaviour-facts.md`. It lives beside the fact runner and not in `@gol/domain` because `shadowedByDie` is a statement about the three-phase strategy (death precedes survival, M10), and strategy semantics belong to `@gol/simulation`.
+**Decision.** `packages/simulation/src/facts/ruleChecks.ts` exports `checkRules(rules, analysis) → RuleWarning[]` (`{ warning, ruleIds }`), for the five warnings in `behaviour-facts.md`. It combines the strategy-independent checks with the ones from the strategy's analysis companion, which it receives (Decision 6). `shadowedByDie` comes from the three-phase companion, because it is a statement about that strategy (death precedes survival, M10). That is also why the checks live in `@gol/simulation` and not in `@gol/domain`.
 
 The checks are exact, not heuristic. A cell, from one organism's point of view, is a finite subject: `cellState` (3 values) × `neighborCount` and `occupantNeighborCount` with sum ≤ 8 (45 pairs) × `age`, which the rules' own literals partition into a small number of intervals (each comparison changes value only at a literal), × whether the occupant is a given `organismType`. Enumerating one representative per interval is sound and complete for these operators:
 - `unsatisfiable`: no subject satisfies all of a rule's conditions.
-- `shadowedByDie`: every subject that satisfies a Survive rule also satisfies **at least one Die rule** (the Die rules are ORed in Phase 1, so a disjunction is what matters). The warning lists the Survive rule and the Die rules involved.
-- `bornOnLiving`, `surviveOnEmpty` and `noBornRule` are direct readings of the rules.
+- `shadowedByDie` (three-phase companion): among the organism's own living cells (`cellState: alive`, `organismType` itself), every subject that satisfies a Survive rule also satisfies **at least one Die rule** (the Die rules are ORed in Phase 1, so a disjunction is what matters). The warning lists the Survive rule and the Die rules involved.
+- `bornOnLiving` (three-phase companion): a Born rule that requires `cellState: alive`. Phase 2 keeps such a claim and Phase 3 resets the cell's age to 0 (a rebirth), so the warning says what the rule does and never that it cannot work.
+- `notOwnCell` (three-phase companion): no own living cell satisfies a Die or Survive rule, although the rule is satisfiable elsewhere. Phase 1 asks only a cell's occupant, and Phase 2 drops a non-incumbent's `survive`, so the rule never takes effect.
+- `noBornRule` is a direct reading of the rules.
 
 They run in the browser, need no endpoint, and are shown even when the explanation fails (E9, `entry-points.md`). They are also sent to the model as input for `explain`.
 
@@ -265,15 +295,15 @@ They run in the browser, need no endpoint, and are shown even when the explanati
 **Decision.** The suite lives in `apps/designer-endpoint/eval/` and runs with:
 
 ```
-ANTHROPIC_API_KEY=… npm run eval -w @gol/designer-endpoint -- [--prompt-version names@2] [--cases B,N,E,D,R]
+ANTHROPIC_API_KEY=… npm run eval -w @gol/designer-endpoint -- [--prompt-version names@2] [--cases B,C,N,E,D,R]
 ```
 
-from a developer machine, or from a `workflow_dispatch` CI job (`eval`) that uses a secret key from a separate provider workspace with its own spend limit. It is never part of `ci` or `ci:dev`, and never runs on a PR (SPEC: the paid suite runs on demand).
+from a developer machine, or from a `workflow_dispatch` CI job (`eval`) that holds the key as a secret. Both use a key from the development workspace, never the production one (Decision 1). It is never part of `ci` or `ci:dev`, and never runs on a PR (SPEC: the paid suite runs on demand).
 
 - **Same code path as production, minus the Worker.** It builds `createProviderDesigner` (the module the Worker uses) and runs Describe cases through `describeWithTraitCheck` with the real fact runner from `@gol/simulation`. So the prompt version, model, validators, schema repair and trait repair are the production ones. It does not touch the ledger or the rate limit, and so it neither eats the visitors' limit nor counts against the endpoint's cap (SPEC: LLM access constraint).
 - **Judged by the engine.** Each case in `eval-cases.md` is a fixture plus a check written against the facts and the grid, never an LLM grader. Cases that need a person (language, name fit, prose) are printed for review and are outside the thresholds.
-- **The pinned prompt version** is `src/prompts/active.ts`: by default the suite runs the versions production would serve. `--prompt-version` runs a candidate before it is made active. A PR that changes `active.ts` must include the eval report for the new version.
-- **The report**, keyed by prompt version (CAP-7), is written to `docs/implementation-artifacts/eval-reports/<promptVersion>/<date>.md`. It lists each case's pass or fail, the thresholds (≥ 10/12 behavioural, 100 % naming, explain and decline), tokens, and **the run's cost**, computed from each response's `usage` and the version's price table. The spec's bound is about 40 cases × at most 3 calls.
+- **The pinned prompt version** is `src/prompts/active.ts`: by default the suite runs the versions production would serve. `--prompt-version` runs a candidate before it is made active. A PR that changes `active.ts` must include the eval reports of the three consecutive passing runs for the new version (Decision 4).
+- **The report**, keyed by prompt version (CAP-7), is written to `docs/implementation-artifacts/eval-reports/<promptVersion>/<date>-<run>.md`. It lists each case's pass or fail, the thresholds (≥ 10/12 behavioural, 100 % colour, naming, explain and decline), tokens, and **the run's cost**, computed from each response's `usage` and the version's price table. The spec's bound is about 40 cases × at most 3 calls.
 
 **Alternatives rejected:**
 - **A top-level `evals/` workspace.** It would need the prompts and provider designer exported from the endpoint, a second public surface for code that only these two consumers use.
@@ -315,7 +345,7 @@ No event carries user text or the visitor id. The helper lives in `apps/web/comp
 - *Mitigation:* the in-memory IP throttle, the daily per-token limit, the hard cap, and the provider's own spend limit, in that order. A challenge (e.g. Cloudflare Turnstile) is a Future Extension if the summary shows abuse.
 
 **Risk 4: The counting compile drifts from the real one.**
-- *Mitigation:* both are built from the same compiled conditions; the per-phase composition is pinned against `threePhaseStep` on the golden fixtures; and a test asserts that `compileCountingSession`'s evaluators return the same actions as `compileSession`'s on random subjects (fast-check).
+- *Mitigation:* both are built from the same compiled conditions; the companion's step is pinned against `activeStrategy` on the golden fixtures; and a test asserts that `compileCountingSession`'s evaluators return the same actions as `compileSession`'s on random subjects (fast-check).
 
 **Risk 5: The model meets its thresholds only on a costlier tier, and the cap then serves few visitors.**
 - *Mitigation:* the procedure in Decision 4 makes the trade visible in the eval report before a version is pinned, and the operator decides. The rate limits are Worker variables and can be tightened without a client release.
@@ -351,6 +381,6 @@ No event carries user text or the visitor id. The helper lives in `apps/web/comp
 
 **Next Steps (implementation, in `delivery-order.md`'s order):**
 1. CAP-8: `@gol/designer`, the Worker and its ledger, the HTTP port and its page-boundary injection, `gol:visitor`, the read-point and its lint rule, CAP-7 logging and events, CAP-6 handling, the ✨ AI tab.
-2. CAP-9: `compileCountingSession`, the fact runner, the rule checks, `explain` with tag validation.
+2. CAP-9: the fact runner, the three-phase analysis companion (`compileCountingSession`, `shadowedByDie`, `notOwnCell`, `bornOnLiving`), the rule checks, `explain` with tag validation.
 3. CAP-1–4: `describe`, `describeWithTraitCheck`, the prompt dialog, create mode with a seed.
 4. CAP-5: `refine`.

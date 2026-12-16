@@ -89,7 +89,7 @@ sources: []
 ## Success signal
 
 - On the live site, a visitor clicks ✨ Describe an Organism in the Library and types "a shy organism that only survives in small groups". Within 15 s the Editor shows the draft with the prompt in the ✨ AI tab. "Try it in Preview" shows that behaviour (FR-2.7), and one click saves it to the library.
-- The eval suite reports ≥10/12 behavioural passes and 100% of the naming, explain and decline cases at the pinned prompt version.
+- The eval suite reports ≥10/12 behavioural passes and 100% of the colour, naming, explain and decline cases at the pinned prompt version.
 - The first month of public use stays under the €5 cap, and GoatCounter shows how many generated organisms, names and explanations were kept.
 
 ## Assumptions
@@ -99,7 +99,7 @@ sources: []
 - A CAP-1 prompt is capped at 280 characters, the description cap (FR-9.5), so it fits the draft's description as typed. This also bounds cost and the room for injection.
 - The Name ✨, ✨ Explain and the ✨ AI tab live in the shared Editor, so they also work when it opens from a Battle's roster.
 - The ✨ AI history covers one Editor session and is discarded on close.
-- The model may pick `colorToken` from the palette's token list. Otherwise the existing next-unused default (FR-2.3) applies.
+- The model picks a `colorToken` from the palette's token list only when the prompt or follow-up asks for a colour. Otherwise a new draft gets the existing next-unused default (FR-2.3), and a refined draft keeps its colour.
 - The hosting and runtime of the server-side endpoint is an architecture decision for RFC-009, not something this spec fixes.
 - Asking for names again (CAP-8) returns a fresh set that excludes the names already shown for that organism in this Editor session.
 - For CAP-5, CAP-8 and CAP-9, the model's only input is the open organism as it stands in the Editor (its rules, description and current name), plus, for CAP-5, the session's ✨ AI history. CAP-8 also gets the library's names, used only to avoid duplicates, and CAP-9 gets the measured facts.

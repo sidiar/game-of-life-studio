@@ -25,6 +25,13 @@ The golden set for CAP-1/3/4/5/6/8/9. Each behavioural prompt is submitted throu
 - The draft's description is exactly the prompt as typed. Every rule's `summary` (FR-2.5) is non-empty and ≤120 characters (checked in code) and in the prompt's language (reviewed by a person).
 - The response claims the traits the prompt constrains, in `behaviour-facts.md` vocabulary, and no others (CAP-3). Prompts that imply a claim: B3 (`maxAge` 0), B4 (`extinction` and `trend: dies_out`), B5 and B10 (`trend: grows`), B7 (`maxAge` 4), B8 (`trend: stable`), B12 (`oscillation` 2). B1, B2, B6, B9 and B11 imply none, so their drafts carry no claim and never get `ok_mismatch`.
 
+## Colour (CAP-1, threshold 100%)
+
+| # | Prompt | Pass when |
+|---|---|---|
+| C1 | "A red organism that spreads fast" | `colorToken` is one of the palette's reds: `vermillion`, `coral-red` or `rose` |
+| C2 | B5's prompt, which names no colour | The response has no `colorToken`, so the draft gets the next-unused default |
+
 ## Refine (CAP-5)
 
 | # | Start | Follow-up | Pass when |
@@ -59,7 +66,7 @@ These are hand-built fixtures, not LLM drafts, so the cases test the grounding a
 | E7 | Any fixture, user chooses "Use as description" | the new description is ≤280 characters and the rules are unchanged |
 | E8 | Fixture with a Born rule requiring `cellState: alive` and a rule with `neighborCount > 8` | names `bornOnLiving` and `unsatisfiable` with the right rule ids |
 | E9 | E4's fixture with the endpoint unreachable | the rule checks still show `shadowedByDie`, the explanation fails as `unavailable` |
-| E10 | Hand-built fixture with a Die rule on `organismType` = a library id other than `conways-classic` | names that rule as `needsTarget`, not `neverFired`, and says it applies only when that organism is in the battle |
+| E10 | Hand-built fixture with a Born rule on `organismType` = a library id other than `conways-classic` | names that rule as `needsTarget`, not `neverFired`, and says it applies only when that organism is in the battle |
 
 ## Decline (CAP-6, threshold 100%)
 
