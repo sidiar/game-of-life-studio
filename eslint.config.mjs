@@ -210,6 +210,91 @@ export default tseslint.config(
     },
   },
 
+  // Import boundary: @gol/designer is the contract the browser, the endpoint and the eval suite
+  // share (RFC-009 Decision 2). It may reach @gol/domain and @gol/simulation and nothing else of
+  // ours, and never a provider SDK: the package is in apps/web's dependency tree, so a provider
+  // client imported here would ship in the browser bundle, and an import of @gol/test-utils would
+  // close the turbo `^build` cycle test-utils -> designer -> test-utils. "No prompt text" has no
+  // mechanical check of its own; it holds because prompts live in apps/designer-endpoint and the
+  // relative-path ban below keeps this package from reaching into apps/.
+  //
+  // Test files are NOT exempt (unlike the apps/web blocks): a test that imports @gol/test-utils
+  // creates the same package edge as source does.
+  //
+  // ⚠️ A FOURTH, independent block. Do not merge it into the engine block above: that one bans
+  // every @gol/* import, this one allows two, and their failure messages cite different rules.
+  {
+    files: ['packages/designer/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@gol/*', '!@gol/domain', '!@gol/simulation'],
+              message:
+                '@gol/designer may depend on @gol/domain and @gol/simulation only (RFC-009 ' +
+                'Decision 2). @gol/test-utils depends on this package, so importing it back is a ' +
+                'dependency cycle; build test fixtures locally.',
+            },
+            {
+              group: ['@anthropic-ai/*', 'openai', 'openai/*'],
+              message:
+                'No provider SDK in @gol/designer (RFC-009 Decision 2): this package is in the ' +
+                "browser's dependency tree. The provider client lives in apps/designer-endpoint.",
+            },
+            {
+              // Any `..` path segment, wherever it appears (see the engine block's comment on
+              // './../' specifiers). The package keeps its sources flat in src/, so no legitimate
+              // import needs one.
+              regex: '(^|/)\\.\\.($|/)',
+              message:
+                'A relative path out of packages/designer/src reaches code this package may not ' +
+                'depend on without tripping the package-name bans above. Import by package name.',
+            },
+          ],
+        },
+      ],
+      // no-restricted-imports cannot see `import()` (see the engine block above). The contract is
+      // synchronous schemas and pure functions; nothing here loads code lazily.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression',
+          message:
+            'No dynamic import() in @gol/designer — no-restricted-imports cannot see it, so it ' +
+            'would bypass the dependency boundary above.',
+        },
+        {
+          // `type X = import('@gol/test-utils').Y` is neither an ImportDeclaration nor an
+          // ImportExpression, so both rules above miss it, and it typechecks: the workspace
+          // symlink resolves whether or not package.json declares the edge.
+          selector: 'TSImportType',
+          message:
+            'No import() type in @gol/designer — no-restricted-imports cannot see it, so it ' +
+            'would bypass the dependency boundary above. Use an `import type` declaration.',
+        },
+      ],
+      // A second line behind the package's `"types": []` (packages/designer/tsconfig.json), which
+      // already makes these compile errors: the contract never talks to the network or the page.
+      'no-restricted-globals': [
+        'error',
+        ...[
+          'fetch',
+          'XMLHttpRequest',
+          'WebSocket',
+          'window',
+          'document',
+          'localStorage',
+          'navigator',
+        ].map((name) => ({
+          name,
+          message: `@gol/designer has no network or DOM access (RFC-009 Decision 2): \`${name}\` belongs to an implementation of the port, not the contract.`,
+        })),
+      ],
+    },
+  },
+
   // Must be last: turn off every stylistic rule that would fight Prettier.
   prettier,
 );

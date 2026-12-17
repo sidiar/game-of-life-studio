@@ -4036,3 +4036,7 @@ Open owner flags from the story (not blockers — the story proceeded on its for
 ## Deferred from: code review of 7-7-preset-catalog (2026-09-29)
 
 - **The stock Conway's Classic description reads oddly in catalogue presets.** It says "in a mixed dish watch invaders eat into its colonies". No organism invades it in Conway's Menagerie or Mirror Match, and in Dominance Ladder it ships unplaced. M9 and 7.3 D4/D5 forbid editing it per preset (its text is load-bearing for `isPristineWorkspace`). Revisit together with the owner's planned read-only Conway's Classic (7.4 ruling D3). One option is a more neutral stock text, changed once for every preset.
+
+## Deferred from: code review of 8-1-designer-contract-package (2026-12-17)
+
+- **The engine lint boundary does not see a type-level `import()`.** `export type Q = import('@gol/domain').A` in a file under `packages/simulation/src/engine/` lints clean: `no-restricted-imports` has no listener for it and the block's `no-restricted-syntax` bans `ImportExpression` only. It is type-only, so nothing reaches the bundle, but it is the AR-16/AR-40 edge the block exists to reject. Story 8.1's review closed the same hole in the designer block with a `TSImportType` selector and a probe case; the fix here is the same selector in the engine block plus a case in `scripts/check-engine-boundary.mjs`.

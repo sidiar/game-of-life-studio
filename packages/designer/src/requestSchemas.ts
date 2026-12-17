@@ -1,0 +1,147 @@
+import {
+  ConditionSchema,
+  MAX_DOMINANCE,
+  MAX_ORGANISM_DESCRIPTION_LENGTH,
+  MAX_ORGANISM_NAME_LENGTH,
+  MIN_DOMINANCE,
+  SurvivalRuleSchema,
+} from '@gol/domain';
+import { z } from 'zod';
+import {
+  MeasuredFactsSchema,
+  MeasuredTraitsSchema,
+  RuleIdSchema,
+  RuleWarningSchema,
+  TraitClaimSchema,
+} from './factSchemas';
+import {
+  MAX_CONDITIONS_PER_RULE,
+  MAX_DEADLINE_MS,
+  MAX_EXCLUDED_NAMES,
+  MAX_HISTORY_TURN_LENGTH,
+  MAX_HISTORY_TURNS,
+  MAX_INSTRUCTION_LENGTH,
+  MAX_LIBRARY_NAMES,
+  MAX_PALETTE_TOKENS,
+  MAX_PROMPT_LENGTH,
+  MAX_RULES_PER_ORGANISM,
+} from './limits';
+import { DescribeOrganismOutputSchema } from './resultSchemas';
+import { VisitorTokenSchema } from './visitorToken';
+
+// The four request types of `POST /v1/design` (RFC-009 Decision 4). Each bounds its sizes so the
+// worst-case input cost the ledger reserves is bounded too; the body as a whole is capped
+// separately (`MAX_REQUEST_BODY_BYTES`), because a parsed object has no body to measure.
+
+const RuleActionSchema = SurvivalRuleSchema.shape.payload.shape.action;
+
+/** The domain's lower bound of 1 condition, plus the request's upper bound. */
+const RequestConditionsSchema = z.array(ConditionSchema).min(1).max(MAX_CONDITIONS_PER_RULE);
+
+/**
+ * A rule as the Editor's unsaved draft holds it, flattened (`action` and `summary` beside the
+ * conditions, no `contentHash`: the app recomputes it). Its `summary` may be empty, as
+ * `@gol/domain` allows: hand-built rules often have none. Only a generated rule needs one (CAP-4).
+ */
+const RequestRuleSchema = z.object({
+  conditions: RequestConditionsSchema,
+  action: RuleActionSchema,
+  summary: SurvivalRuleSchema.shape.payload.shape.summary,
+});
+
+/** The same rule with its id, which `explain` tags cite and a refine's `keepId` refers back to. */
+const IdentifiedRequestRuleSchema = RequestRuleSchema.extend({ id: RuleIdSchema });
+
+const rulesOf = <T extends z.ZodType>(rule: T) => z.array(rule).max(MAX_RULES_PER_ORGANISM);
+
+// The organism in a request is the Editor's draft, not an `OrganismSchema` record: it may have no
+// id yet (create mode), and its name may be empty, because asking for a name is the point of CAP-8.
+const DraftNameSchema = z.string().max(MAX_ORGANISM_NAME_LENGTH);
+const DraftDescriptionSchema = z.string().max(MAX_ORGANISM_DESCRIPTION_LENGTH).optional();
+
+const NamesOrganismSchema = z.object({
+  name: DraftNameSchema,
+  description: DraftDescriptionSchema,
+  rules: rulesOf(RequestRuleSchema),
+});
+
+const ExplainOrganismSchema = z.object({
+  name: DraftNameSchema,
+  description: DraftDescriptionSchema,
+  rules: rulesOf(IdentifiedRequestRuleSchema),
+});
+
+/** A refine's draft carries everything the model may change, with rule ids for `keepId`. */
+const RefineDraftSchema = z.object({
+  name: DraftNameSchema,
+  description: DraftDescriptionSchema,
+  dominance: z.number().int().min(MIN_DOMINANCE).max(MAX_DOMINANCE),
+  agingEnabled: z.boolean(),
+  colorToken: z.string().min(1),
+  rules: rulesOf(IdentifiedRequestRuleSchema),
+});
+
+/** The palette's token ids, so the registry stays in apps/web and the endpoint holds no copy. */
+const PaletteSchema = z.array(z.string().min(1)).max(MAX_PALETTE_TOKENS);
+
+/** What is left of the client's 15 s deadline (RFC-009 Decision 5). */
+const DeadlineMsSchema = z.number().int().positive().max(MAX_DEADLINE_MS);
+
+const common = { visitor: VisitorTokenSchema, deadlineMs: DeadlineMsSchema };
+
+export const DescribeRequestSchema = z.object({
+  type: z.literal('describe'),
+  ...common,
+  prompt: z.string().min(1).max(MAX_PROMPT_LENGTH),
+  palette: PaletteSchema,
+  // Set only on the one trait repair (RFC-009 Decision 5): the first draft, what it claimed, and
+  // what was measured. The endpoint answers it with exactly one model call.
+  traitRepair: z
+    .object({
+      draft: DescribeOrganismOutputSchema,
+      claims: z.array(TraitClaimSchema),
+      measured: MeasuredTraitsSchema,
+    })
+    .optional(),
+});
+export type DescribeRequest = z.infer<typeof DescribeRequestSchema>;
+
+export const RefineRequestSchema = z.object({
+  type: z.literal('refine'),
+  ...common,
+  draft: RefineDraftSchema,
+  history: z.array(z.string().max(MAX_HISTORY_TURN_LENGTH)).max(MAX_HISTORY_TURNS),
+  instruction: z.string().min(1).max(MAX_INSTRUCTION_LENGTH),
+  palette: PaletteSchema,
+});
+export type RefineRequest = z.infer<typeof RefineRequestSchema>;
+
+export const NamesRequestSchema = z.object({
+  type: z.literal('names'),
+  ...common,
+  organism: NamesOrganismSchema,
+  // For duplicates only. The client sends as many as fit (RFC-009 Decision 4), so an entry may be
+  // any stored name, including an empty one.
+  libraryNames: z.array(z.string().max(MAX_ORGANISM_NAME_LENGTH)).max(MAX_LIBRARY_NAMES),
+  exclude: z.array(z.string().max(MAX_ORGANISM_NAME_LENGTH)).max(MAX_EXCLUDED_NAMES),
+});
+export type NamesRequest = z.infer<typeof NamesRequestSchema>;
+
+export const ExplainRequestSchema = z.object({
+  type: z.literal('explain'),
+  ...common,
+  organism: ExplainOrganismSchema,
+  facts: MeasuredFactsSchema,
+  warnings: z.array(RuleWarningSchema),
+});
+export type ExplainRequest = z.infer<typeof ExplainRequestSchema>;
+
+/** The `POST /v1/design` body. `type` is also the request type CAP-7 records. */
+export const DesignerRequestSchema = z.discriminatedUnion('type', [
+  DescribeRequestSchema,
+  RefineRequestSchema,
+  NamesRequestSchema,
+  ExplainRequestSchema,
+]);
+export type DesignerRequest = z.infer<typeof DesignerRequestSchema>;
+export type DesignerRequestType = DesignerRequest['type'];

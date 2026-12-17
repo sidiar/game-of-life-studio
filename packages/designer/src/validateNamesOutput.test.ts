@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { nameKey, validateNamesOutput, type NamesValidationContext } from './validateNamesOutput';
+
+const FIVE = ['Coral Bloom', 'Tide Walker', 'Ember Moss', 'Glass Fern', 'Quiet Spiral'];
+const NONE: NamesValidationContext = { libraryNames: [], exclude: [], blocklist: [] };
+
+const check = (names: unknown, context: Partial<NamesValidationContext> = {}) =>
+  validateNamesOutput({ names }, { ...NONE, ...context });
+
+const errorsOf = (names: unknown, context: Partial<NamesValidationContext> = {}) => {
+  const verdict = check(names, context);
+  return verdict.ok ? [] : verdict.errors;
+};
+
+const withFirst = (name: unknown) => [name, ...FIVE.slice(1)];
+
+// 'é' composed (U+00E9) and decomposed (e + U+0301): the same name to a reader.
+const COMPOSED = 'Caf\u00e9 Crawler';
+const DECOMPOSED = 'Cafe\u0301 Crawler';
+
+describe('nameKey', () => {
+  it('trims, NFC-normalises and lower-cases without the host locale', () => {
+    expect(nameKey('  Coral BLOOM ')).toBe('coral bloom');
+    expect(nameKey(COMPOSED)).toBe(nameKey(DECOMPOSED));
+    // A Turkish-locale fold would give 'ı' (dotless); toLowerCase never does.
+    expect(nameKey('I')).toBe('i');
+  });
+});
+
+describe('validateNamesOutput', () => {
+  it('accepts five distinct, clean names and returns them unchanged', () => {
+    expect(check(FIVE)).toEqual({ ok: true, names: FIVE });
+  });
+
+  it.each([
+    ['4', FIVE.slice(0, 4)],
+    ['6', [...FIVE, 'Sixth Name']],
+  ])('rejects %s names: exactly 5', (count, names) => {
+    expect(errorsOf(names)).toEqual([`expected exactly 5 names, got ${count}`]);
+  });
+
+  it('rejects a name repeated inside the set, ignoring case', () => {
+    expect(errorsOf(['Coral Bloom', 'coral bloom', ...FIVE.slice(2)])).toEqual([
+      'name 2 "coral bloom" repeats an earlier name',
+    ]);
+  });
+
+  it.each([
+    ['length 0', '', false],
+    ['length 1', 'Q', true],
+    ['length 50', 'x'.repeat(50), true],
+    ['length 51', 'x'.repeat(51), false],
+    ['whitespace only', '   ', false],
+  ])('%s', (_label, name, ok) => {
+    expect(check(withFirst(name)).ok).toBe(ok);
+  });
+
+  it('rejects surrounding whitespace rather than trimming it', () => {
+    expect(errorsOf(withFirst(' Coral Bloom'))).toEqual([
+      'name 1 " Coral Bloom" has leading or trailing whitespace',
+    ]);
+  });
+
+  it.each([
+    ['the same case', 'Coral Bloom'],
+    ['a different case', 'CORAL BLOOM'],
+    ['surrounding whitespace', '  coral bloom '],
+  ])('rejects a library name written in %s', (_label, libraryName) => {
+    expect(errorsOf(FIVE, { libraryNames: [libraryName] })).toEqual([
+      'name 1 "Coral Bloom" is already a library name',
+    ]);
+  });
+
+  it('rejects an excluded name differing only in case', () => {
+    expect(errorsOf(FIVE, { exclude: ['tide WALKER'] })).toEqual([
+      'name 2 "Tide Walker" was already suggested',
+    ]);
+  });
+
+  it('matches library and excluded names across NFC and NFD forms', () => {
+    expect(errorsOf(withFirst(COMPOSED), { libraryNames: [DECOMPOSED] })).toHaveLength(1);
+    expect(errorsOf(withFirst(DECOMPOSED), { exclude: [COMPOSED] })).toHaveLength(1);
+  });
+
+  describe('blocklist', () => {
+    it('rejects a whole-name hit, ignoring case', () => {
+      expect(errorsOf(FIVE, { blocklist: ['ember moss'] })).toEqual([
+        'name 3 "Ember Moss" is not allowed',
+      ]);
+    });
+
+    it('rejects a whole-word hit inside a name', () => {
+      expect(errorsOf(FIVE, { blocklist: ['SPIRAL'] })).toEqual([
+        'name 5 "Quiet Spiral" is not allowed',
+      ]);
+    });
+
+    it('does not match a substring of a word, so innocent names pass', () => {
+      expect(check(FIVE, { blocklist: ['oral', 'piral'] }).ok).toBe(true);
+    });
+
+    it('never echoes a blocklist entry other than the name that hit it', () => {
+      const errors = errorsOf(FIVE, { blocklist: ['glass', 'secretword'] });
+      expect(errors).toEqual(['name 4 "Glass Fern" is not allowed']);
+      expect(errors.join(' ')).not.toContain('secretword');
+    });
+
+    it('accepts everything with an empty blocklist', () => {
+      expect(check(FIVE, { blocklist: [] }).ok).toBe(true);
+    });
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['a string', 'Coral Bloom'],
+    ['an object without names', { suggestions: FIVE }],
+    ['names that is not an array', { names: 'Coral Bloom' }],
+  ])('rejects %s without throwing', (_label, output) => {
+    expect(validateNamesOutput(output, NONE)).toEqual({
+      ok: false,
+      errors: ['the result must be an object with a `names` array'],
+    });
+  });
+
+  it('rejects a non-string entry', () => {
+    expect(errorsOf(withFirst(42))).toEqual(['name 1 is not a string']);
+  });
+
+  it('counts the hole of a sparse array as a missing name', () => {
+    const sparse: unknown[] = [...FIVE];
+    delete sparse[0];
+    expect(errorsOf(sparse)).toEqual(['name 1 is not a string']);
+  });
+
+  it('reports every fault in one pass, for the single repair call', () => {
+    expect(
+      errorsOf(['Coral Bloom', 'coral bloom', 7, 'x'.repeat(51), ''], {
+        libraryNames: ['Coral Bloom'],
+        blocklist: ['bloom'],
+      }),
+    ).toEqual([
+      'name 1 "Coral Bloom" is already a library name',
+      'name 1 "Coral Bloom" is not allowed',
+      'name 2 "coral bloom" repeats an earlier name',
+      'name 2 "coral bloom" is already a library name',
+      'name 2 "coral bloom" is not allowed',
+      'name 3 is not a string',
+      `name 4 "${'x'.repeat(51)}" is longer than 50 characters`,
+      'name 5 is empty',
+    ]);
+  });
+});
