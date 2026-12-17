@@ -687,10 +687,10 @@ Architectural decisions shall be documented in decision logs or RFCs.
 ### NFR-6: Deployment
 
 **NFR-6.1: Standalone Mode**
-The system shall function completely offline with zero backend dependencies (static export, localStorage persistence).
+The system shall function completely offline with zero backend dependencies (static export, localStorage persistence). One exception: "Describe an Organism" calls a small LLM endpoint (Architecture Decision L, RFC-009). Everything else works with that endpoint unreachable or not configured.
 
 **NFR-6.2: Hosting Cost**
-MVP deployment shall cost $0/month (static hosting on Vercel/GitHub Pages).
+MVP deployment shall cost $0/month (static hosting on Vercel/GitHub Pages). The LLM endpoint's hosting must also cost $0/month. The model's usage is an operating cost, not hosting, with a hard monthly cap that the operator can configure (about €5 by default).
 
 ### NFR-7: Data Persistence
 
@@ -754,7 +754,7 @@ The user's selected theme shall load before first paint to prevent flash of unst
 
 The MVP is a standalone, offline, single-user studio. The following are deliberately deferred to keep that scope tight; each is tracked for post-MVP sequencing in the architecture's scope plan.
 
-- **Connected / multiplayer mode** — no accounts, server sync, merge, or sharing via a backend. The MVP is standalone and offline-only, which keeps it zero-backend and $0/month to host (NFR-6.1, NFR-6.2).
+- **Connected / multiplayer mode** — no accounts, server sync, merge, or sharing via a backend. The MVP is standalone and offline-only, which keeps it zero-backend and $0/month to host (NFR-6.1, NFR-6.2, including NFR-6.1's one exception for the LLM endpoint, which has no accounts and stores no user content).
 - **Storage beyond localStorage** — persistence is localStorage only; no IndexedDB or other store. localStorage covers the target capacity (50 Battles / ~200 organisms, NFR-7.2); a larger-capacity backend is a later escape hatch.
 - **Multiple workspaces & non-destructive import** — there is exactly **one** workspace; Import always **replaces** it (FR-8.4), for both workspace and single-Battle files. A non-destructive add/merge import, and keeping multiple named workspaces side by side, are deferred — the MVP makes the single destructive replace safe with a warning + export-first option (shown whenever there is user data to lose) rather than supporting coexistence. A future version may introduce multiple simultaneous workspaces so an imported Battle can be added without losing existing work.
 - **Selectable / pluggable simulation strategies** — the MVP ships the single 3-phase engine (FR-5), and that engine's cross-action precedence (death before survival; Dominance resolving all conflicts, birth-vs-survival included) is a property of *this* model, not of the organisms. Organisms store only rules + a configured order (FR-2.6) and are strategy-agnostic, so alternate models — e.g. one that preserves each organism's globally-configured rule order, or prioritizes actions differently — can be added later by working on simulation logic alone. There is no per-Battle choice of engine in the MVP. One well-tested engine first.

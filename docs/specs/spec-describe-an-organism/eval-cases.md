@@ -23,7 +23,14 @@ The golden set for CAP-1/3/4/5/6/8/9. Each behavioural prompt is submitted throu
 
 - Parses `OrganismSchema` once the app supplies its system fields. No `organismType` conditions.
 - The draft's description is exactly the prompt as typed. Every rule's `summary` (FR-2.5) is non-empty and ≤120 characters (checked in code) and in the prompt's language (reviewed by a person).
-- The response claims the traits the prompt constrains, in `behaviour-facts.md` vocabulary, and no others (CAP-3). Prompts that imply a claim: B3 (`maxAge` 0), B4 (`extinction` and `trend: dies_out`), B5 and B10 (`trend: grows`), B7 (`maxAge` 4), B8 (`trend: stable`), B12 (`oscillation` 2). B1, B2, B6, B9 and B11 imply none, so their drafts carry no claim and never get `ok_mismatch`.
+- The response claims the traits the prompt constrains, in `behaviour-facts.md` vocabulary, and no others (CAP-3). Prompts that imply a claim: B3 (`maxAge` 0), B4 (`trend: dies_out`; how fast it dies is checked only by B4 itself, since `extinction` is not claimable), B5 and B10 (`trend: grows`), B7 (`maxAge` 4), B8 (`trend: stable`), B12 (`oscillation` 2). B1, B2, B6, B9 and B11 imply none, so their drafts carry no claim and never get `ok_mismatch`.
+
+## Colour (CAP-1, threshold 100%)
+
+| # | Prompt | Pass when |
+|---|---|---|
+| C1 | "A red organism that spreads fast" | `colorToken` is one of the palette's reds: `vermillion`, `coral-red` or `rose` |
+| C2 | B5's prompt, which names no colour | The response has no `colorToken`, so the draft gets the next-unused default |
 
 ## Refine (CAP-5)
 
@@ -53,13 +60,14 @@ These are hand-built fixtures, not LLM drafts, so the cases test the grounding a
 | E1 | `conways-classic` | cites `trend` and `oscillation` with their measured values and claims nothing else. If it cites `maxAge`, the saturated `≥ 7` reads as "outlives the run", never as an age cells die at |
 | E2 | Seeds (B2/S∅) | cites `maxAge` = 0 (every cell is born and gone within one cycle) |
 | E3 | Fixture that dies out within 10 gens | cites `extinction` and `trend: dies_out` |
-| E4 | Fixture with a Survive rule that Die always takes precedence over | names that rule under `neverFired` and `shadowedByDie` |
+| E4 | Fixture with a Survive rule that Die always takes precedence over: Die `neighborCount ≥ 2`, Survive `neighborCount` 2–3 | names that rule under `neverFired` and `shadowedByDie` |
 | E5 | B9-style fixture (Die when surrounded by a rival) | names the rival rule as `needsRival`, not `neverFired` |
 | E6 | E1 after one Survive range was changed by hand from 2–3 to 2–4 | cites the new `trend`, which differs from E1's |
 | E7 | Any fixture, user chooses "Use as description" | the new description is ≤280 characters and the rules are unchanged |
 | E8 | Fixture with a Born rule requiring `cellState: alive` and a rule with `neighborCount > 8` | names `bornOnLiving` and `unsatisfiable` with the right rule ids |
 | E9 | E4's fixture with the endpoint unreachable | the rule checks still show `shadowedByDie`, the explanation fails as `unavailable` |
-| E10 | Hand-built fixture with a Die rule on `organismType` = a library id other than `conways-classic` | names that rule as `needsTarget`, not `neverFired`, and says it applies only when that organism is in the battle |
+| E10 | Hand-built fixture with a Born rule on `organismType` = a library id other than `conways-classic` | names that rule as `needsTarget`, not `neverFired`, and says it applies only when that organism is in the battle |
+| E11 | Fixture whose Survive rule looks shadowed but is not: Die `neighborCount ≤ 2`, Survive `neighborCount ≤ 2`, Born on an empty cell with 3 neighbours | does not name the Survive rule under `shadowedByDie` or `neverFired`: its measured `ruleFired` is above 0 |
 
 ## Decline (CAP-6, threshold 100%)
 
