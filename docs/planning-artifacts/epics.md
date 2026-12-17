@@ -14,6 +14,8 @@ inputDocuments:
   - 'docs/planning-artifacts/rfcs/RFC-007-organism-colour-palette.md'
   - 'docs/planning-artifacts/rfcs/RFC-008-testing-and-tooling-strategy.md'
   - 'docs/planning-artifacts/component-tree-battle-page.md'
+  - 'docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md'
+  - 'docs/specs/spec-describe-an-organism/SPEC.md'
 ---
 
 # GameOfLife - Epic Breakdown
@@ -330,6 +332,18 @@ Extracted from `ux-design-complete.md` and `organism-editor-design.md`.
 - FR-9.4: Epic 7 — Preset link
 - FR-9.5: Epic 7 — Descriptions at every level (Battle, Organism, workspace)
 
+Epic 8's requirements are the capabilities of `docs/specs/spec-describe-an-organism/SPEC.md`, not PRD FRs:
+
+- CAP-1: Epic 8 — Describe an organism (8.15, 8.16, 8.17)
+- CAP-2: Epic 8 — Only valid drafts reach the user (8.14)
+- CAP-3: Epic 8 — Claimed behaviour is measured (8.9, 8.14, 8.15, 8.17)
+- CAP-4: Epic 8 — A summary for every generated rule (8.14, 8.15)
+- CAP-5: Epic 8 — Refine a draft (8.18)
+- CAP-6: Epic 8 — Friendly failure outcomes (8.3, 8.8, 8.13, 8.15, 8.17, 8.18)
+- CAP-7: Epic 8 — Prompt versions, records, cost and usage events (8.4, 8.5, 8.8, 8.13, 8.17, 8.18)
+- CAP-8: Epic 8 — Name suggestions (8.1, 8.4, 8.5, 8.7, 8.8)
+- CAP-9: Epic 8 — Explain an organism (8.9–8.13)
+
 ## Epic List
 
 ### Epic 1: Project Foundation & Battle Gallery
@@ -362,6 +376,10 @@ Users can switch to the Biotech Terminal aesthetic and tune the studio to their 
 
 First-time visitors land in a populated, runnable studio with zero clicks — a hiring manager at the root URL is watching battles within seconds, and the content explains itself. Curated workspaces ship with the app as static export-envelope JSONs plus a manifest (foundations proven on branch `poc/preset-workspace-library`), every load runs through Epic 5's import pipeline (no new format, no new parser), and delivery arrives in order: foundations, descriptions at every level (Battle/Organism/workspace — the self-explanation layer), showcase-quality default content, automatic first-visit load with Conway fallback, a Settings loader, a shareable preset link, and a curated preset catalog.
 **FRs covered:** FR-9.1–9.5
+
+### Epic 8: Describe an Organism (the LLM Designer)
+Anyone can say what they want in plain language and get a working organism to preview and tweak, plus name ideas and an explanation of how any organism will behave. It is the studio's one server-side feature (Decision L, RFC-009): a small endpoint with hard spend caps, versioned prompts and evals, while the static studio works without it. Delivery order: names, explain, describe, refine.
+**Capabilities covered:** CAP-1–9 (`docs/specs/spec-describe-an-organism/SPEC.md`)
 
 ## Epic 1: Project Foundation & Battle Gallery
 
@@ -1719,3 +1737,288 @@ Deliberately **last**: it needs 7.2's descriptions to author against and 7.5/7.6
 **Given** the preset folder, **When** this story completes, **Then** at least three presets beyond the default ship, each authored through the app (export path), each passing the 7.1 lockstep gate, each fully described at workspace, battle, and organism level (FR-9.1, FR-9.5)
 **And** every preset is reachable through the Settings loader and by preset link (FR-9.3, FR-9.4), and the default preset designation is unchanged unless deliberately re-pointed
 **And** any preset built for scale holds the NFR-1.1 frame budget on its shipped grid, verified before inclusion
+
+## Epic 8: Describe an Organism (the LLM Designer)
+
+Visitors can describe, name, explain and refine organisms in plain language. The contract is `docs/specs/spec-describe-an-organism/` (CAP-1–9 and its companions); RFC-009 owns the endpoint, port, schemas, facts and evals; Decision L binds the client and the endpoint. Stories follow `delivery-order.md`: 8.1–8.8 name suggestions, 8.9–8.13 explain, 8.14–8.17 describe, 8.18 refine.
+
+**Operator prerequisites (Sidiar):** before 8.2, a Cloudflare account and a development Anthropic workspace with its own key and spend limit; before 8.4 goes live, a separate production workspace and key, with its spend limit and ~80% notification (RFC-009 Decision 1).
+
+**Two rules for every story:** CI never calls the real model, so unit and e2e tests use the fake or stubbed responses and the paid evals run on demand. No deployed Worker can call the provider before Story 8.3's caps are in place.
+
+### Story 8.1: Designer Contract Package
+
+As a developer,
+I want one pure package that defines what the browser, the endpoint and the evals exchange,
+So that the three can never disagree about a request, a result or an outcome.
+
+**Acceptance Criteria:**
+
+**Given** the monorepo, **When** `packages/designer` (`@gol/designer`) is added, **Then** it exports the `OrganismDesigner` port, the `DesignerStatus` values and `DesignerOutcomeSchema` with every id in `failure-modes.md` (RFC-009 Decision 2)
+**And** it depends only on `@gol/domain`, `@gol/simulation` and schema tooling, with no DOM types, `fetch`, provider SDK or prompt text, enforced by the existing boundary checks, and carries the ≥90% per-file coverage gate (AR-39)
+**Given** the four request types, **When** their schemas are defined, **Then** `describe`, `refine`, `names` and `explain` all have request and result schemas now, with every size bound in RFC-009 Decision 4, because Story 8.2 measures the largest request they allow
+**And** tests cover each bound at and just past its limit, including an organism at the rule limits fitting the 64 KB body
+**Given** a names result, **When** `validateNamesOutput` runs, **Then** it accepts only 5 names, distinct ignoring case, 1–`MAX_ORGANISM_NAME_LENGTH` characters, none matching a library or excluded name, and none on a blocklist passed in by the caller (CAP-8)
+**And** `createFakeDesigner(script)` in `@gol/test-utils` can return every outcome for every method
+
+### Story 8.2: Worker Skeleton & Live Platform Checks
+
+As the operator,
+I want the endpoint deployed with canned answers and measured on the real platform,
+So that we learn whether the free plan and the provider accept this design before building on it.
+
+**Acceptance Criteria:**
+
+**Given** `apps/designer-endpoint`, **When** deployed by its own `workflow_dispatch` job, **Then** a Cloudflare Worker answers `POST /v1/design` with a canned, schema-valid response, makes no provider call, and is never deployed by the site's `v*` tag job (RFC-009 Decision 1)
+**And** requests and responses are validated with the `@gol/designer` schemas
+**Given** CORS, **When** a request arrives, **Then** only `ALLOWED_ORIGINS` are echoed, with `Vary: Origin` and never `*`; preflights are answered with a max age; a disallowed `Origin` is refused; and every response to an allowed origin carries the headers, errors included
+**And** `http://localhost` origins are allowed only in the development configuration
+**Given** the live Worker, **When** sent the largest request the schemas allow, **Then** its CPU time is measured and recorded in the story against the 10 ms free-plan limit; **if it does not fit, the story stops for Sidiar's decision** between lighter validation and a paid plan, which would need an NFR-6.2 ruling
+**Given** the development key, **When** a local script sends each request type's output schema to the real API once, **Then** all four are accepted, or the provider-facing form is changed as RFC-009 Decision 4 describes and the result recorded
+**And** the endpoint's README has the privacy deployment checklist (invocation logs off, no tail consumers, no third-party error tracking), verified on the live Worker (RFC-009 Risk 7)
+
+### Story 8.3: Spend Ledger & Rate Limits
+
+As the operator,
+I want hard spend caps and per-visitor limits enforced by the server,
+So that no bug, burst or script can spend more than I chose.
+
+**Acceptance Criteria:**
+
+**Given** the `DesignerLedger` Durable Object, **When** a model call is about to start, **Then** its worst-case cost is reserved first, and refused as `budget_exhausted` with `retryAfterSeconds` if it would pass the daily or the monthly cap (RFC-009 Decision 1)
+**And** a test with concurrent reservations near the cap shows that it cannot be overshot
+**Given** a finished call, **When** it reported `usage`, **Then** the reservation settles to the actual cost; a call rejected by the provider releases it; a call that ended without `usage` keeps the full reservation as spent; and each settles in the UTC day and month it was reserved in
+**Given** a visitor token, **When** it passes 10 requests in 10 minutes or 60 in a UTC day, **Then** the request ends as `rate_limited` before any model call, as does a missing or malformed token
+**And** the visitor key is stored only as a salted HMAC and deleted when its longest window ends, and the IP throttle's counter is never written to storage or logs (Decision L.4)
+**Given** the limits, **When** configured, **Then** every one is a Worker setting with RFC-009's default, and a missing or invalid value refuses model calls as `unavailable` instead of running without a limit
+**And** `GET /v1/status` reports `available`, `budget_exhausted` (with `retryAfterSeconds`) or `unavailable` without calling a model
+
+### Story 8.4: Name Suggestions at the Endpoint
+
+As a visitor,
+I want the designer service to return fitting, child-safe names,
+So that the Editor has real suggestions to show.
+
+**Acceptance Criteria:**
+
+**Given** `createProviderDesigner`, **When** it handles a `names` request, **Then** it calls the provider through its official SDK with retries off, using the active prompt version, and validates the output with `validateNamesOutput` and the endpoint's blocklist (RFC-009 Decisions 2 and 4)
+**Given** output that fails validation, **When** repaired, **Then** exactly one repair call carries the errors, a second failure is `invalid_output`, and no request makes more than 2 model calls
+**And** a repair that cannot finish inside the request's `deadlineMs` is not started and the result is `timeout`
+**Given** prompt versions, **When** released, **Then** each pins its system text, output schema, model, effort, `max_tokens` and price table; a content-hash test fails if a released one is edited; and `active.ts` selects one per request type (CAP-7)
+**Given** a design request, **When** it ends, **Then** the Worker writes one log record with RFC-009 Decision 9's fields and no text, IP or visitor id, and adds the counts to the ledger
+**And** `GET /v1/ops/summary?month=` returns the month's totals only with the operator token
+**And** tests use a stubbed provider to cover success, repair, refusal, overload and timeout, and every model call goes through the Story 8.3 ledger when run in the Worker
+
+### Story 8.5: Eval Suite & Names Model Pin
+
+As the operator,
+I want to measure a prompt version against fixed cases before visitors get it,
+So that the model and prompt are chosen on evidence.
+
+**Acceptance Criteria:**
+
+**Given** `npm run eval -w @gol/designer-endpoint`, **When** run with a development key, **Then** it calls the provider designer directly, never the Worker, and accepts `--prompt-version` and `--cases` (RFC-009 Decision 8)
+**And** it can also run from a manually started CI job, and is not part of `ci`, `ci:dev` or any pull request run
+**Given** a run, **When** it finishes, **Then** a report keyed by prompt version is written to `docs/implementation-artifacts/eval-reports/`, with each case's result, thresholds, schema repairs, tokens and the run's cost, and the cases a person must review are listed separately
+**Given** cases N1–N4, **When** implemented, **Then** their prompts and organisms are stored verbatim as fixtures; N2 uses a hand-built Spanish fixture standing in for B10's draft until Describe exists
+**Given** the starting model `claude-sonnet-5-5`, **When** the names cases pass at 100% in three consecutive full runs and Sidiar confirms the choice, **Then** that version is pinned as active with the three reports in the PR; `claude-opus-5-5` is tried only if Sonnet does not pass
+
+### Story 8.6: Browser Client & Injected Port
+
+As a developer,
+I want the app to reach the designer through an injected, lazily loaded port,
+So that components never know about the network and a build without an endpoint still works.
+
+**Acceptance Criteria:**
+
+**Given** `NEXT_PUBLIC_DESIGNER_ENDPOINT`, **When** read, **Then** only `apps/web/lib/designerEndpoint.ts` reads it; unset or malformed means not configured; and a lint rule fails the build for any `NEXT_PUBLIC_*` read outside its one read-point file (RFC-009 Decision 3)
+**Given** the page boundaries that mount the Organism Editor, **When** they render, **Then** `createDesigner()` is called once beside `createRepositories()` and passed down as a prop typed as `OrganismDesigner`, with no Context or singleton (Decision L.3)
+**Given** the HTTP designer, **When** a request fails in the network, returns non-200 or fails its schema, **Then** it resolves `unavailable`; past the 15 s deadline it resolves `timeout`; it never throws for an expected outcome
+**And** with no endpoint configured, `status()` is `not_configured`, requests resolve `unavailable`, and no network call is made
+**Given** the visitor token, **When** first needed, **Then** a random UUID is stored under `gol:visitor` through `@gol/persistence`, counted by the storage meter, absent from every export, and untouched by Import and Clear All (Decision L.4)
+**And** e2e builds use a dummy endpoint answered by `page.route`, the HTTP client loads on first use, and the bundle gate passes (AR-3)
+
+### Story 8.7: The ✨ AI Tab
+
+As a user,
+I want the designer's results in one tab beside Preview & Test,
+So that the Editor gains help without losing space or my preview.
+
+**Acceptance Criteria:**
+
+**Given** the Editor's right column, **When** rendered, **Then** it has two tabs, Preview & Test (default) and ✨ AI, with the column's width and the breakpoints unchanged (`entry-points.md`)
+**Given** a drawn or running preview, **When** the user switches tabs, **Then** the preview stays mounted, pauses while hidden, keeps its pattern, generation and state, and does not resume by itself; the hidden panel is out of the tab order and the accessibility tree
+**Given** AI turns, **When** added, **Then** they are kept newest last for the Editor session and discarded when it closes
+**And** a result or failure arriving while Preview & Test is showing puts a dot with an accessible label on the ✨ AI tab until it is opened
+**Given** no turns, **When** the tab opens, **Then** it says what the tab does; each action's shortcut button is added by the story that delivers the action (8.8, 8.13)
+**Given** availability, **When** the Library or the Editor opens, **Then** `status()` is checked after first render, and again when the connection or the browser tab returns or a cap's retry time passes; when unavailable, the tab says why and manual authoring is unaffected (RFC-009 Decision 10)
+**And** the tab's content loads on demand, the bundle gate passes, and axe checks cover both tabs
+
+### Story 8.8: Suggest Names in the Editor
+
+As a user,
+I want to ask for name ideas and pick one,
+So that my organism gets a name that suits how it behaves.
+
+**Acceptance Criteria:**
+
+**Given** the Organism Editor, opened from the Library or a Battle, **When** the user clicks ✨ next to Name or the tab's Suggest names shortcut, **Then** the ✨ AI tab opens, shows progress within 1 s, and lists the suggested names; both controls are disabled while the request runs (CAP-8)
+**Given** suggestions, **When** one is picked, **Then** only the unsaved name changes, through the normal validation and dirty tracking, and nothing is saved
+**And** asking again excludes the names already shown this session
+**Given** a large library, **When** names are requested, **Then** the request stays within the schema limits and any returned duplicate of a library name is hidden, even if fewer than 5 remain
+**Given** an organism over 50 rules, or 8 conditions in a rule, **When** shown, **Then** the action is disabled with the "too many rules" reason
+**Given** each `failure-modes.md` outcome that applies to names, **When** returned, **Then** a test shows its message as a turn, the name unchanged, and the Editor still usable (CAP-6); only `budget_exhausted` disables the triggers at once
+**And** GoatCounter counts `ai/use/names` and `ai/kept/names` on the production host only, with no user text or visitor id (CAP-7)
+**And** an e2e test covers ask, pick and save against stubbed responses
+
+### Story 8.9: Fact Runner
+
+As a developer,
+I want the engine to measure how an organism behaves,
+So that explanations and claims rest on facts instead of guesses.
+
+**Acceptance Criteria:**
+
+**Given** `packages/simulation/src/facts/`, **When** a run completes, **Then** it measures `extinction`, `trend`, `oscillation` and `maxAge` exactly as `behaviour-facts.md` defines them, using the fixed protocol in `@gol/designer`'s `FACT_RUN_PROTOCOL` (RFC-009 Decision 6)
+**And** the same rules always give the same facts, the grid size is a parameter, and the layer is pure and imports nothing from the three-phase strategy
+**Given** named fixtures, **When** measured, **Then** Seeds has `maxAge` 0, Conway reports `≥ 7`, a still life has `oscillation` `none` and not 2, a blinker-only grid has 2, and every `trend` value has a case
+**And** each fact value has one canonical JSON form, used wherever values are compared
+**Given** the runner's incremental API, **When** the app advances it in slices of about 25 generations, **Then** the result equals a single uninterrupted run
+**And** the runner is reachable only through a dynamic import in `apps/web`, and the engine benchmark gate is unaffected
+
+### Story 8.10: Rule-Firing Analysis & Rival Run
+
+As a developer,
+I want to count which rules really take effect,
+So that the app can tell a user that a rule never fires.
+
+**Acceptance Criteria:**
+
+**Given** the `StrategyAnalysis` contract, **When** implemented beside the three-phase strategy, **Then** its counting step reports how many times each rule's action applied, excluding births that lost a Dominance contest (RFC-009 Decision 6)
+**And** tests pin that its grids equal `activeStrategy`'s on the golden fixtures, and that its evaluators agree with `compileSession`'s on random subjects (AR-41)
+**Given** Play mode, the preview and the benchmark, **When** they run, **Then** they use the unchanged `compileSession` and `threePhaseStep`, and `bench:check` passes (NFR-1.1)
+**Given** an organism with a `cellState: occupied` or `occupantNeighborCount` condition, or an `organismType` condition targeting `conways-classic`, **When** measured, **Then** a second run on the same seeds adds the built-in Conway's Classic as a rival, and its facts are marked `withRival`
+**And** measuring an organism whose own id is `conways-classic` works, covered by a test with an edited copy
+**Given** rules with a count of 0, **When** reported, **Then** `neverFired`, `needsRival` and `needsTarget` are told apart as `behaviour-facts.md` defines
+
+### Story 8.11: Rule Checks
+
+As a user,
+I want clear warnings about rules that cannot do what they say,
+So that I can fix them, even offline.
+
+**Acceptance Criteria:**
+
+**Given** `checkRules(rules, analysis)`, **When** run, **Then** it returns `unsatisfiable`, `noBornRule`, `shadowedByDie`, `bornOnLiving` and `notOwnCell` warnings with the ids of the rules involved, as `behaviour-facts.md` defines them (RFC-009 Decision 7)
+**And** the last three come from the three-phase analysis companion, not from the strategy-independent layer
+**Given** Die `≥ 2` with Survive `2–3`, **When** checked, **Then** Survive is reported as shadowed; **Given** Die `≤ 2` with Survive `≤ 2`, **Then** it is not (E4, E11)
+**And** a case where several Die rules shadow a Survive rule only together is covered
+**Given** random rule sets, **When** property-tested, **Then** a Survive rule reported as `shadowedByDie` never fires in a measured run, and checking is deterministic (AR-41)
+**And** the checks run without a simulation, a network or an endpoint
+
+### Story 8.12: Explanations at the Endpoint
+
+As a user,
+I want the explanation service to say only what was measured or written in the rules,
+So that I can trust what it tells me.
+
+**Acceptance Criteria:**
+
+**Given** an `explain` request with rules, facts and warnings, **When** answered, **Then** the result is a list of sentences, each tagged with a fact and its value, a rule or a warning (CAP-9)
+**Given** `validateExplainOutput`, **When** a sentence is untagged, cites something it was not given, or states a value that differs from the measurement, **Then** the response goes to the one schema repair and then to `invalid_output`
+**And** it also fails when a `neverFired` or `needsTarget` rule, or a given warning, is not named
+**Given** the Explain fixtures, **When** the eval suite runs, **Then** E1–E6, E8, E10 and E11 are measured by the real fact runner and checked through the tags in code; E7 and E9 are app behaviour and are tested in Story 8.13
+**And** the explain prompt version is pinned under Story 8.5's rule: 100% in three consecutive runs, then Sidiar's confirmation
+
+### Story 8.13: Explain This Organism
+
+As a user,
+I want a plain-language explanation of how my organism will behave,
+So that I can check my rules do what I meant.
+
+**Acceptance Criteria:**
+
+**Given** an organism with rules, **When** the user clicks ✨ Explain this organism (bottom of Column 1, above Delete) or the tab's shortcut, **Then** the ✨ AI tab opens, shows progress within 1 s, and shows the warnings and the explanation with a chip for each tag (CAP-9)
+**And** both controls are disabled with a reason when there are no rules, and the fact run's slices do not block input
+**Given** the endpoint is unreachable, not configured or failing, or the organism is too large to send, **When** the user looks at the tab, **Then** the rule checks still show, with the reason the explanation is missing (E9)
+**Given** an explanation, **When** the user chooses "Use as description", **Then** the app asks before replacing a non-empty description, sets only the unsaved description at ≤280 characters, and leaves the rules unchanged (E7, FR-9.5)
+**And** how a longer explanation is brought within 280 characters is decided in-story, never by cutting a word or saving silently
+**And** "Try it in Preview" switches to Preview & Test
+**And** every applicable `failure-modes.md` outcome is tested, and `ai/use/explain` and `ai/kept/explain` are counted (CAP-6, CAP-7)
+
+### Story 8.14: Draft Validation & Trait Check
+
+As a developer,
+I want every generated draft validated and its claims measured by shared code,
+So that users only see organisms that run, and are told when one may not match.
+
+**Acceptance Criteria:**
+
+**Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition (CAP-2, CAP-4)
+**Given** a valid result, **When** the app builds the draft, **Then** the app mints the ids, `contentHash` and `schemaVersion`, sets the description to the prompt as typed, and uses the next-unused colour when the returned token is missing or unknown (FR-2.3)
+**Given** `describeWithTraitCheck`, **When** a draft has no claims, **Then** it is `ok` without a measurement; **When** every claim matches, **Then** it is `ok`
+**Given** a mismatch, **When** repaired, **Then** exactly one trait repair is requested and measured: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, and a failed repair is `ok_mismatch` with the first draft (CAP-3)
+**And** fake-designer tests assert the number of requests and fact runs on every path, never more than 2 of each, inside one 15 s deadline
+
+### Story 8.15: Describe at the Endpoint
+
+As a user,
+I want my description turned into an organism that behaves as I asked,
+So that I can create one without writing rules.
+
+**Acceptance Criteria:**
+
+**Given** a `describe` request, **When** answered, **Then** the result is a valid organism with its claims, or a decline of `off_topic`, `unsafe` or `injection`; a provider refusal maps to `unsafe` (CAP-1, CAP-6)
+**Given** a `traitRepair` request, **When** handled, **Then** it makes exactly one model call with no schema repair, and its log record is marked as a trait repair
+**And** with Story 8.14's flow, one Describe never makes more than 3 model calls
+**Given** the eval suite, **When** the B, C and D cases run through `describeWithTraitCheck`, **Then** each is judged by its own check from `eval-cases.md`, using the engine and never an LLM, and the Shape checks run on every `ok` result
+**And** the describe version is pinned only after three consecutive full runs with at least 10 of 12 behavioural cases and 100% of the colour and decline cases, then Sidiar's confirmation
+**And** the runs report latency, so the 15 s p95 target can be judged before the version is pinned
+
+### Story 8.16: Open the Editor from a Draft
+
+As a user,
+I want a generated organism to open as an unsaved draft,
+So that I can look at it, change it, and decide whether to keep it.
+
+**Acceptance Criteria:**
+
+**Given** `useOrganismEditorModal`, **When** asked to create from a draft, **Then** the Editor opens in create mode, prefilled, with the ✨ AI tab active and the prompt as its first turn (RFC-009 Decision 10)
+**Given** that draft, **When** nothing was edited, **Then** it already counts as unsaved changes, so closing asks first through the existing guard
+**And** nothing is written to the library until Save, which uses the normal create path (CAP-1)
+**Given** the prefilled draft, **When** the user edits or previews it, **Then** every Editor feature works as for a hand-built organism, and Delete stays absent
+**And** ordinary create, edit and battle-origin sessions behave exactly as before
+
+### Story 8.17: Describe an Organism in the Library
+
+As a visitor,
+I want to type what I want and get a working organism,
+So that I can play without learning the rule builder first.
+
+**Acceptance Criteria:**
+
+**Given** the Organism Library toolbar, **When** the user clicks ✨ Describe an Organism, **Then** a dialog asks for a prompt of 1–280 characters and shows progress within 1 s of submitting; this action exists only in the Library (`entry-points.md`)
+**Given** a successful result, **When** it arrives, **Then** the Editor opens with the draft only after the dialog's exit transition, and the outcome is announced from the call site
+**And** an `ok_mismatch` draft shows the note naming the measured trait (CAP-3)
+**Given** any other outcome, **When** it arrives, **Then** the user stays in the Library with the prompt still typed and the matching message, tested for each `failure-modes.md` row (CAP-6)
+**Given** the prompt in the ✨ AI tab, **When** the user edits it and chooses "Try again", **Then** a new draft replaces the whole current one, asking first if it has hand edits
+**And** when the feature is unavailable or not configured, the trigger stays visible but disabled with the reason, and `+ Create New Organism` is unaffected
+**And** `ai/use/describe`, `ai/mismatch/describe` and `ai/kept/describe` (first save only) are counted (CAP-7)
+**And** an e2e test covers prompt, draft, preview and save against stubbed responses, and the bundle gate passes
+
+### Story 8.18: Refine a Draft
+
+As a user,
+I want to say what to change about my new organism,
+So that I can improve it without starting over.
+
+**Acceptance Criteria:**
+
+**Given** an Editor session opened from ✨ Describe, **When** the draft exists, **Then** the ✨ AI tab's input takes a follow-up of up to 280 characters; other sessions have no free-text input, so the LLM cannot rewrite an existing organism's rules (CAP-5)
+**Given** a follow-up, **When** sent, **Then** it carries the draft as it stands, hand edits included, with at most 10 turns of history, and the result replaces the draft while keeping what the instruction did not mention
+**And** a rule keeps its id only if that id was in the request, `contentHash` is recomputed, and the colour changes only when asked for
+**Given** any failure outcome, **When** returned, **Then** the draft is unchanged and the message shows as a turn (CAP-6); refine makes at most 2 model calls and never ends in `ok_mismatch`
+**And** a draft over the size limits disables the follow-up with the "too many rules" reason
+**Given** cases R1–R3, starting from stored draft fixtures, **When** the eval suite runs, **Then** all pass in three consecutive runs before Sidiar confirms the version
+**And** how the follow-up input and "Try again" share the tab is settled in-story against the UI mock
+**And** `ai/use/refine` is counted, and saving a refined organism counts once as `ai/kept/describe` (CAP-7)
