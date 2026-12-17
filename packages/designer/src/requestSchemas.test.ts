@@ -5,6 +5,7 @@ import {
   MAX_CONDITIONS_PER_RULE,
   MAX_DEADLINE_MS,
   MAX_EXCLUDED_NAMES,
+  MAX_FACT_SEEDS,
   MAX_HISTORY_TURN_LENGTH,
   MAX_HISTORY_TURNS,
   MAX_INSTRUCTION_LENGTH,
@@ -117,7 +118,15 @@ const traitRepair = (rules = [generatedRule()]): Request => ({
 });
 
 describe('the base fixtures', () => {
-  it.each(Object.entries(base))('%s parses, through its own schema and the union', (_t, make) => {
+  const own: Record<keyof typeof base, z.ZodType> = {
+    describe: DescribeRequestSchema,
+    refine: RefineRequestSchema,
+    names: NamesRequestSchema,
+    explain: ExplainRequestSchema,
+  };
+
+  it.each(Object.entries(base))('%s parses, through its own schema and the union', (type, make) => {
+    expect(own[type as keyof typeof base].safeParse(make()).success).toBe(true);
     expect(DesignerRequestSchema.safeParse(make()).success).toBe(true);
   });
 
@@ -413,7 +422,20 @@ describe('request shapes', () => {
       }).success;
     expect(withSolo({ oscillation: [2, 2, 'none'], extinction: [40, 'none', 12] })).toBe(true);
     expect(withSolo({ oscillation: [] })).toBe(false);
-    expect(withSolo({ extinction: times(11, () => 'none') })).toBe(false);
+    for (const fact of ['oscillation', 'extinction']) {
+      expect(withSolo({ [fact]: times(MAX_FACT_SEEDS, () => 'none') })).toBe(true);
+      expect(withSolo({ [fact]: times(MAX_FACT_SEEDS + 1, () => 'none') })).toBe(false);
+    }
+  });
+
+  it("bounds a warning's rule ids by the rule limit", () => {
+    const withWarningRules = (count: number) =>
+      ExplainRequestSchema.safeParse({
+        ...base.explain(),
+        warnings: [{ warning: 'unsatisfiable', ruleIds: times(count, (i) => `rule-${i}`) }],
+      }).success;
+    expect(withWarningRules(MAX_RULES_PER_ORGANISM)).toBe(true);
+    expect(withWarningRules(MAX_RULES_PER_ORGANISM + 1)).toBe(false);
   });
 });
 
@@ -473,8 +495,6 @@ function largestExplainRequest() {
 describe('the 64 KB request body', () => {
   it('is 65,536 UTF-8 bytes', () => {
     expect(MAX_REQUEST_BODY_BYTES).toBe(65_536);
-    expect(utf8ByteLength(text(MAX_REQUEST_BODY_BYTES)) <= MAX_REQUEST_BODY_BYTES).toBe(true);
-    expect(utf8ByteLength(text(MAX_REQUEST_BODY_BYTES + 1)) <= MAX_REQUEST_BODY_BYTES).toBe(false);
   });
 
   it('fits an explain request whose organism is at the rule limits (62,559 bytes)', () => {

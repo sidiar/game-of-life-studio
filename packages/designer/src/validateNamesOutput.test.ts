@@ -127,6 +127,12 @@ describe('validateNamesOutput', () => {
     expect(errorsOf(withFirst(42))).toEqual(['name 1 is not a string']);
   });
 
+  it('counts the hole of a sparse array as a missing name', () => {
+    const sparse: unknown[] = [...FIVE];
+    delete sparse[0];
+    expect(errorsOf(sparse)).toEqual(['name 1 is not a string']);
+  });
+
   it('reports every fault in one pass, for the single repair call', () => {
     expect(
       errorsOf(['Coral Bloom', 'coral bloom', 7, 'x'.repeat(51), ''], {

@@ -265,6 +265,15 @@ export default tseslint.config(
             'No dynamic import() in @gol/designer — no-restricted-imports cannot see it, so it ' +
             'would bypass the dependency boundary above.',
         },
+        {
+          // `type X = import('@gol/test-utils').Y` is neither an ImportDeclaration nor an
+          // ImportExpression, so both rules above miss it, and it typechecks: the workspace
+          // symlink resolves whether or not package.json declares the edge.
+          selector: 'TSImportType',
+          message:
+            'No import() type in @gol/designer — no-restricted-imports cannot see it, so it ' +
+            'would bypass the dependency boundary above. Use an `import type` declaration.',
+        },
       ],
       // A second line behind the package's `"types": []` (packages/designer/tsconfig.json), which
       // already makes these compile errors: the contract never talks to the network or the page.

@@ -45,8 +45,7 @@ export { createSeededRng, FIXED_SEED } from './seededRng';
 
 // The scripted, recording `OrganismDesigner` fake (Story 8.1, RFC-009 Decision 2): every
 // `failure-modes.md` outcome for every port method, from plain-data scripts that e2e can also turn
-// into `page.route` bodies. Appended as one contiguous block at the end of the barrel (the
-// two-lane `[[sync.rules]]`).
+// into `page.route` bodies.
 export { createFakeDesigner } from './fakeDesigner';
 export type {
   FakeDesigner,

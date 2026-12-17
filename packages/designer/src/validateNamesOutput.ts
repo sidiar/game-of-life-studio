@@ -62,18 +62,21 @@ export function validateNamesOutput(
   const seen = new Set<string>();
   const accepted: string[] = [];
 
-  names.forEach((name: unknown, index) => {
+  // An indexed loop, not `forEach`: `forEach` skips the holes of a sparse array, so five slots with
+  // one missing would pass the count check above and return four names.
+  for (let index = 0; index < names.length; index += 1) {
+    const name: unknown = names[index];
     const label = `name ${index + 1}`;
     if (typeof name !== 'string') {
       errors.push(`${label} is not a string`);
-      return;
+      continue;
     }
     accepted.push(name);
     const quoted = JSON.stringify(name);
     const trimmed = name.trim();
     if (trimmed.length === 0) {
       errors.push(`${label} is empty`);
-      return;
+      continue;
     }
     if (trimmed !== name) errors.push(`${label} ${quoted} has leading or trailing whitespace`);
     if (trimmed.length > MAX_ORGANISM_NAME_LENGTH) {
@@ -86,7 +89,7 @@ export function validateNamesOutput(
     if (library.has(key)) errors.push(`${label} ${quoted} is already a library name`);
     if (excluded.has(key)) errors.push(`${label} ${quoted} was already suggested`);
     if (isBlocked(name, key, blocked)) errors.push(`${label} ${quoted} is not allowed`);
-  });
+  }
 
   return errors.length === 0 ? { ok: true, names: accepted } : { ok: false, errors };
 }

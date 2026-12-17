@@ -82,7 +82,8 @@ describe('DescribeOutputSchema', () => {
       rules: [{ ...rule, id: 'r', contentHash: 'h' }],
     });
     expect(parsed).not.toHaveProperty('id');
-    expect(parsed.kind === 'organism' && parsed.rules[0]).not.toHaveProperty('contentHash');
+    if (parsed.kind !== 'organism') throw new Error('expected the organism variant');
+    expect(parsed.rules[0]).toEqual(rule);
   });
 
   it('accepts each claimable fact with its own value shape, and nothing else', () => {

@@ -200,11 +200,40 @@ describe('createFakeDesigner', () => {
     });
   });
 
-  it('is a script of plain data that survives a JSON round trip unchanged', () => {
+  it('answers the same from a script that went through JSON, as an e2e route body does', async () => {
     const script: FakeDesignerScript = {
       describe: [{ outcome: 'ok', result: organism, promptVersion: 'describe@1' }],
       status: [{ status: 'budget_exhausted', retryAfterSeconds: 86_400 }],
     };
-    expect(JSON.parse(JSON.stringify(script))).toEqual(script);
+    const designer = createFakeDesigner(JSON.parse(JSON.stringify(script)) as FakeDesignerScript);
+    await expect(designer.describe(describeRequest, signal)).resolves.toEqual(script.describe?.[0]);
+    await expect(designer.status(signal)).resolves.toEqual(script.status?.[0]);
+  });
+
+  it('answers with the parsed response, without keys the wire schema strips', async () => {
+    const designer = createFakeDesigner({
+      suggestNames: [
+        {
+          outcome: 'ok',
+          result: { names: ['A', 'B', 'C', 'D', 'E'], stray: 1 },
+          retryAfterSeconds: 7,
+        } as unknown as DesignerResult<never>,
+      ],
+      status: [{ status: 'available', retryAfterSeconds: 3 } as unknown as DesignerStatus],
+    });
+    await expect(designer.suggestNames(namesRequest, signal)).resolves.toEqual({
+      outcome: 'ok',
+      result: { names: ['A', 'B', 'C', 'D', 'E'] },
+    });
+    await expect(designer.status(signal)).resolves.toEqual({ status: 'available' });
+  });
+
+  it('records the request as it was sent, even if the caller edits it afterwards', async () => {
+    const designer = createFakeDesigner({ suggestNames: [{ outcome: 'unavailable' }] });
+    const request: NamesRequest = { ...namesRequest, exclude: ['Coral'] };
+    await designer.suggestNames(request, signal);
+    request.exclude.push('Added later');
+    expect(designer.calls[0]?.request).toEqual({ ...namesRequest, exclude: ['Coral'] });
+    expect(designer.calls[0]?.signal).toBe(signal);
   });
 });

@@ -24,7 +24,9 @@ import { ESLint } from 'eslint';
 // the filename is what selects the rules under test. It need not exist on disk; lintText resolves
 // config by path. `minReject` / `minAccept` are floor guards, same reasoning as check-spec-ids.mjs:
 // if the cases ever stop being loaded, every assertion passes vacuously and this script becomes a
-// rubber stamp.
+// rubber stamp. `MIN_BOUNDARIES` is the same guard one level up: the per-boundary floors live inside
+// the entries, so deleting a whole entry would otherwise take its floor with it.
+const MIN_BOUNDARIES = 2;
 const BOUNDARIES = [
   {
     name: 'engine boundary (AR-16/AR-40)',
@@ -53,7 +55,7 @@ const BOUNDARIES = [
     name: 'designer boundary (RFC-009 Decision 2)',
     file: 'packages/designer/src/__boundary_probe__.ts',
     block: 'the packages/designer/src/ block',
-    minReject: 6,
+    minReject: 7,
     minAccept: 4,
     mustReject: [
       [
@@ -71,6 +73,7 @@ const BOUNDARIES = [
         `import { a } from '../../simulation/src/x';\nexport const q = a;\n`,
       ],
       ['network global', `export const f = () => fetch('x');\n`],
+      ['type-level import()', `export type Q = import('@gol/test-utils').A;\n`],
     ],
     mustAccept: [
       ['@gol/domain', `import { a } from '@gol/domain';\nexport const q = a;\n`],
@@ -92,9 +95,13 @@ const BOUNDARY_RULES = new Set([
   'no-restricted-globals',
 ]);
 
+// lintText returns NO result for a path no config block matches (with `warnIgnored: false`). Read as
+// "no errors", that would pass every mustAccept case for a probe path that is not linted at all, so
+// it is a failure of its own.
 const boundaryErrors = async (file, code) => {
   const [result] = await eslint.lintText(code, { filePath: file, warnIgnored: false });
-  return (result?.messages ?? []).filter((m) => m.severity === 2 && BOUNDARY_RULES.has(m.ruleId));
+  if (!result) throw new Error(`${file} is not linted by any block in eslint.config.mjs`);
+  return result.messages.filter((m) => m.severity === 2 && BOUNDARY_RULES.has(m.ruleId));
 };
 
 for (const boundary of BOUNDARIES) {
@@ -125,6 +132,12 @@ for (const boundary of BOUNDARIES) {
         `${boundary.mustAccept.length} accept) — cases must only be added`,
     );
   }
+}
+
+if (BOUNDARIES.length < MIN_BOUNDARIES) {
+  failures.push(
+    `boundary list shrank (${BOUNDARIES.length} of ${MIN_BOUNDARIES}) — boundaries must only be added`,
+  );
 }
 
 if (failures.length > 0) {

@@ -68,20 +68,33 @@ function roundTrip<T>(value: T): T {
 }
 
 /**
- * Validate a script on the way in, like `fakeRepositories.ts`'s `parseSeed`: an `ok` result the
- * real schemas would reject must fail here, at the fixture, not pass through the fake and let a
- * test exercise a response no endpoint could send.
+ * Parse a script on the way in, like `fakeRepositories.ts`'s `parseSeed`: an `ok` result the real
+ * schemas would reject must fail here, at the fixture, not pass through the fake and let a test
+ * exercise a response no endpoint could send. The fake answers with the PARSED entries, not the
+ * script as written: the schemas strip keys they do not know, so an answer carries exactly what a
+ * client that parsed the same body would hold, and a stray field in a fixture cannot reach the
+ * code under test.
  */
-function validateScript(script: FakeDesignerScript): void {
+function parseScript(script: FakeDesignerScript): Record<FakeDesignerMethod, unknown[]> {
+  const queues: Record<FakeDesignerMethod, unknown[]> = {
+    describe: [],
+    refine: [],
+    suggestNames: [],
+    explain: [],
+    status: [],
+  };
   for (const method of FAKE_DESIGNER_METHODS) {
     (script[method] ?? []).forEach((entry, index) => {
-      if (!SCHEMAS[method].safeParse(roundTrip(entry)).success) {
+      const parsed = SCHEMAS[method].safeParse(roundTrip(entry));
+      if (!parsed.success) {
         throw new Error(
           `createFakeDesigner: scripted ${method} answer ${index + 1} is not a valid response.`,
         );
       }
+      queues[method].push(parsed.data);
     });
   }
+  return queues;
 }
 
 /**
@@ -91,8 +104,7 @@ function validateScript(script: FakeDesignerScript): void {
  * test never meant to take. Every scripted answer resolves; none rejects.
  */
 export function createFakeDesigner(script: FakeDesignerScript): FakeDesigner {
-  validateScript(script);
-  const queues = roundTrip(script);
+  const queues = parseScript(script);
   const cursors: Record<FakeDesignerMethod, number> = {
     describe: 0,
     refine: 0,
@@ -102,40 +114,53 @@ export function createFakeDesigner(script: FakeDesignerScript): FakeDesigner {
   };
   const calls: FakeDesignerCall[] = [];
 
-  function next<T>(method: FakeDesignerMethod, entries: readonly T[] | undefined): T {
+  // `T` is the method's declared answer type. The cast is sound because `parseScript` has already
+  // parsed every entry with that method's own response schema.
+  function next<T>(method: FakeDesignerMethod): T {
+    const entries = queues[method];
     const index = cursors[method];
-    const entry = entries?.[index];
+    const entry = entries[index];
     if (entry === undefined) {
       throw new Error(
         `createFakeDesigner: ${method} was called ${index + 1} time(s), but the script has ` +
-          `${entries?.length ?? 0} answer(s) for it.`,
+          `${entries.length} answer(s) for it.`,
       );
     }
     cursors[method] = index + 1;
-    return roundTrip(entry);
+    return roundTrip(entry) as T;
+  }
+
+  // The log keeps a copy of each request, so it shows what was sent even if the caller reuses or
+  // edits the object afterwards. The signal is kept by reference: a test asserts on its identity.
+  function record(
+    method: FakeDesignerMethod,
+    request: FakeDesignerCall['request'],
+    signal: DesignerAbortSignal,
+  ) {
+    calls.push({ method, request: roundTrip(request), signal });
   }
 
   return {
     calls,
     async describe(request, signal) {
-      calls.push({ method: 'describe', request, signal });
-      return next('describe', queues.describe);
+      record('describe', request, signal);
+      return next('describe');
     },
     async refine(request, signal) {
-      calls.push({ method: 'refine', request, signal });
-      return next('refine', queues.refine);
+      record('refine', request, signal);
+      return next('refine');
     },
     async suggestNames(request, signal) {
-      calls.push({ method: 'suggestNames', request, signal });
-      return next('suggestNames', queues.suggestNames);
+      record('suggestNames', request, signal);
+      return next('suggestNames');
     },
     async explain(request, signal) {
-      calls.push({ method: 'explain', request, signal });
-      return next('explain', queues.explain);
+      record('explain', request, signal);
+      return next('explain');
     },
     async status(signal) {
       calls.push({ method: 'status', signal });
-      return next('status', queues.status);
+      return next('status');
     },
   };
 }
