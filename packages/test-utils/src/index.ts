@@ -42,3 +42,15 @@ export { seedDevFixtures } from './seedDevFixtures';
 // decision 4). createSeededRng's return type is structural, so it satisfies the real interface when
 // it lands without this package ever publishing a competing declaration.
 export { createSeededRng, FIXED_SEED } from './seededRng';
+
+// The scripted, recording `OrganismDesigner` fake (Story 8.1, RFC-009 Decision 2): every
+// `failure-modes.md` outcome for every port method, from plain-data scripts that e2e can also turn
+// into `page.route` bodies. Appended as one contiguous block at the end of the barrel (the
+// two-lane `[[sync.rules]]`).
+export { createFakeDesigner } from './fakeDesigner';
+export type {
+  FakeDesigner,
+  FakeDesignerCall,
+  FakeDesignerMethod,
+  FakeDesignerScript,
+} from './fakeDesigner';
