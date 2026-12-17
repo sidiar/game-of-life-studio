@@ -7,7 +7,7 @@ name = "bmad"              # BMad Method v6 — .claude/skills/implement-next-st
 
 [models]
 # Claude Code model aliases, by role. The skill's Models section has the reasons.
-create        = "opus"     # Step 1 and Opening a lane
+create        = "fable"    # Step 1 and Opening a lane
 dev           = "sonnet"   # Step 2 default
 dev_escalated = "opus"     # Step 2 when the story is architecture-shaping
 sync          = "sonnet"   # Step S
