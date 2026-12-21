@@ -32,17 +32,19 @@ export const ColorTokenSchema = z.string().min(1).max(MAX_COLOR_TOKEN_LENGTH);
 const CONTROL = /\p{Cc}/u;
 
 /**
- * Text with no control character (`\p{Cc}`, a newline say). `JSON.stringify` writes a C0 control
- * character as a 6-byte `\u00XX` escape, so without this a request's text could weigh twice its
- * 3-byte worst case and the field limits would not bound the body (second review, 2026-12-21). A
- * `.refine()`, so it is dropped from the JSON Schema the provider sees (FD9 of Story 8.1).
+ * Text with no control character (`\p{Cc}`: C0, DEL and C1, so a newline and a tab too).
+ * `JSON.stringify` writes most C0 characters as a 6-byte `\u00XX` escape (a newline or a tab takes
+ * 2), so without this a field's text could weigh twice its 3-byte worst case (second review,
+ * 2026-12-21). A `.refine()`, so it is dropped from the JSON Schema the provider sees (FD9 of
+ * Story 8.1).
  */
 export const noControlCharacters = <T extends z.ZodString>(text: T): T =>
   text.refine((value) => !CONTROL.test(value), { message: 'must not contain a control character' });
 
 /**
  * `@gol/domain`'s condition, with its `organismType` pattern (a library id) bounded like a rule
- * id. Domain bounds neither; a request and a result do, so the field limits bound the body.
+ * id. Domain bounds neither; a request and a result do. A `.refine()` on the condition, so the
+ * JSON Schema carries no `maxLength` for it and the issue's path is the condition, not `pattern`.
  */
 export const BoundedConditionSchema = ConditionSchema.refine(
   (condition) =>
@@ -51,7 +53,10 @@ export const BoundedConditionSchema = ConditionSchema.refine(
   { message: `an organismType pattern is at most ${MAX_ORGANISM_TYPE_PATTERN_LENGTH} characters` },
 );
 
-/** One claim per claimable trait at most. */
+/**
+ * At most `MAX_TRAIT_CLAIMS` claims, the number of claimable traits. Only the count is bounded
+ * here: two claims about the same trait still parse, and are Story 8.14's validator's to refuse.
+ */
 export const TraitClaimsSchema = z.array(TraitClaimSchema).max(MAX_TRAIT_CLAIMS);
 
 /**

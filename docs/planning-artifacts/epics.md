@@ -1756,7 +1756,7 @@ So that the three can never disagree about a request, a result or an outcome.
 
 **Given** the monorepo, **When** `packages/designer` (`@gol/designer`) is added, **Then** it exports the `OrganismDesigner` port, the `DesignerStatus` values and `DesignerOutcomeSchema` with every id in `failure-modes.md` (RFC-009 Decision 2)
 **And** it depends only on `@gol/domain`, `@gol/simulation` and schema tooling, with no DOM types, `fetch`, provider SDK or prompt text, enforced by the existing boundary checks, and carries the ≥90% per-file coverage gate (AR-39)
-**Given** the four request types, **When** their schemas are defined, **Then** `describe`, `refine`, `names` and `explain` all have request and result schemas now, with every size bound in RFC-009 Decision 4, because Story 8.2 measures the largest request they allow
+**Given** the four request types, **When** their schemas are defined, **Then** `describe`, `refine`, `names` and `explain` all have request and result schemas now, with every size bound in RFC-009 Decision 4, because Story 8.2 measures the largest request they allow (a body at the 98,304-byte cap: the field bounds multiply, so the cap is the limit; Story 8.1 review, owner decision 2026-12-21)
 **And** tests cover each bound at and just past its limit, including an organism at the rule limits fitting the 96 KB body (raised from 64 KB so that it fits in any script: owner decision 2026-12-21, Story 8.1 review)
 **Given** a names result, **When** `validateNamesOutput` runs, **Then** it accepts only 5 names, distinct ignoring case, 1–`MAX_ORGANISM_NAME_LENGTH` characters, none matching a library or excluded name, and none on a blocklist passed in by the caller (CAP-8)
 **And** `createFakeDesigner(script)` in `@gol/test-utils` can return every outcome for every method
@@ -1773,7 +1773,7 @@ So that we learn whether the free plan and the provider accept this design befor
 **And** requests and responses are validated with the `@gol/designer` schemas
 **Given** CORS, **When** a request arrives, **Then** only `ALLOWED_ORIGINS` are echoed, with `Vary: Origin` and never `*`; preflights are answered with a max age; a disallowed `Origin` is refused; and every response to an allowed origin carries the headers, errors included
 **And** `http://localhost` origins are allowed only in the development configuration
-**Given** the live Worker, **When** sent the largest request the schemas allow, **Then** its CPU time is measured and recorded in the story against the 10 ms free-plan limit; **if it does not fit, the story stops for Sidiar's decision** between lighter validation and a paid plan, which would need an NFR-6.2 ruling
+**Given** the live Worker, **When** sent a schema-valid body at the cap (`MAX_REQUEST_BODY_BYTES`, 98,304 bytes: the largest the endpoint accepts, since the field bounds multiply far past it; Story 8.1 review, owner decision 2026-12-21), **Then** its CPU time is measured and recorded in the story against the 10 ms free-plan limit; **if it does not fit, the story stops for Sidiar's decision** between lighter validation and a paid plan, which would need an NFR-6.2 ruling
 **Given** the development key, **When** a local script sends each request type's output schema to the real API once, **Then** all four are accepted, or the provider-facing form is changed as RFC-009 Decision 4 describes and the result recorded
 **And** the endpoint's README has the privacy deployment checklist (invocation logs off, no tail consumers, no third-party error tracking), verified on the live Worker (RFC-009 Risk 7)
 
@@ -1868,6 +1868,7 @@ So that my organism gets a name that suits how it behaves.
 **And** asking again excludes the names already shown this session
 **Given** a large library, **When** names are requested, **Then** the request stays within the schema limits and any returned duplicate of a library name is hidden, even if fewer than 5 remain
 **Given** an organism over 50 rules, or 8 conditions in a rule, **When** shown, **Then** the action is disabled with the "too many rules" reason
+**And** the client measures each request body with `utf8ByteLength` before sending: a names request sends as many library names as fit under `MAX_REQUEST_BODY_BYTES`, and an organism whose body is still over the cap, or that has a rule id or `organismType` pattern over 128 characters, disables the action with its reason in the same way, never sent (Story 8.1 review, owner decision 2026-12-21)
 **Given** each `failure-modes.md` outcome that applies to names, **When** returned, **Then** a test shows its message as a turn, the name unchanged, and the Editor still usable (CAP-6); only `budget_exhausted` disables the triggers at once
 **And** GoatCounter counts `ai/use/names` and `ai/kept/names` on the production host only, with no user text or visitor id (CAP-7)
 **And** an e2e test covers ask, pick and save against stubbed responses
@@ -1942,6 +1943,7 @@ So that I can check my rules do what I meant.
 **Given** an organism with rules, **When** the user clicks ✨ Explain this organism (bottom of Column 1, above Delete) or the tab's shortcut, **Then** the ✨ AI tab opens, shows progress within 1 s, and shows the warnings and the explanation with a chip for each tag (CAP-9)
 **And** both controls are disabled with a reason when there are no rules, and the fact run's slices do not block input
 **Given** the endpoint is unreachable, not configured or failing, or the organism is too large to send, **When** the user looks at the tab, **Then** the rule checks still show, with the reason the explanation is missing (E9)
+**And** "too large to send" is measured, not guessed: over the rule limits, a request body over `MAX_REQUEST_BODY_BYTES` by `utf8ByteLength`, or a rule id or `organismType` pattern over 128 characters; such a request is never sent (Story 8.1 review, owner decision 2026-12-21)
 **Given** an explanation, **When** the user chooses "Use as description", **Then** the app asks before replacing a non-empty description, sets only the unsaved description at ≤280 characters, and leaves the rules unchanged (E7, FR-9.5)
 **And** how a longer explanation is brought within 280 characters is decided in-story, never by cutting a word or saving silently
 **And** "Try it in Preview" switches to Preview & Test
@@ -2005,6 +2007,7 @@ So that I can play without learning the rule builder first.
 **Given** any other outcome, **When** it arrives, **Then** the user stays in the Library with the prompt still typed and the matching message, tested for each `failure-modes.md` row (CAP-6)
 **Given** the prompt in the ✨ AI tab, **When** the user edits it and chooses "Try again", **Then** a new draft replaces the whole current one, asking first if it has hand edits
 **And** when the feature is unavailable or not configured, the trigger stays visible but disabled with the reason, and `+ Create New Organism` is unaffected
+**And** the client measures each request body with `utf8ByteLength` before sending, the trait repair included; a body over `MAX_REQUEST_BODY_BYTES` is never sent, and the action shows its reason (Story 8.1 review, owner decision 2026-12-21)
 **And** `ai/use/describe`, `ai/mismatch/describe` and `ai/kept/describe` (first save only) are counted (CAP-7)
 **And** an e2e test covers prompt, draft, preview and save against stubbed responses, and the bundle gate passes
 
@@ -2020,7 +2023,7 @@ So that I can improve it without starting over.
 **Given** a follow-up, **When** sent, **Then** it carries the draft as it stands, hand edits included, with at most 10 turns of history, and the result replaces the draft while keeping what the instruction did not mention
 **And** a rule keeps its id only if that id was in the request, `contentHash` is recomputed, and the colour changes only when asked for
 **Given** any failure outcome, **When** returned, **Then** the draft is unchanged and the message shows as a turn (CAP-6); refine makes at most 2 model calls and never ends in `ok_mismatch`
-**And** a draft over the size limits disables the follow-up with the "too many rules" reason
+**And** a draft over the size limits disables the follow-up with the "too many rules" reason; the size limits are the rule limits, a request body over `MAX_REQUEST_BODY_BYTES` measured with `utf8ByteLength` before sending, and a rule id or `organismType` pattern over 128 characters (Story 8.1 review, owner decision 2026-12-21)
 **Given** cases R1–R3, starting from stored draft fixtures, **When** the eval suite runs, **Then** all pass in three consecutive runs before Sidiar confirms the version
 **And** how the follow-up input and "Try again" share the tab is settled in-story against the UI mock
 **And** `ai/use/refine` is counted, and saving a refined organism counts once as `ai/kept/describe` (CAP-7)

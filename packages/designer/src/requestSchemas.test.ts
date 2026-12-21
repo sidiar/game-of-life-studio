@@ -409,7 +409,7 @@ const rows: Row[] = [
     ],
   ]),
 
-  // Bounds added on the second review (2026-12-21) so the field limits bound the body: rule id and
+  // Bounds added on the second review (2026-12-21), so no field is open-ended: rule id and
   // organismType pattern ≤ 128, palette token ≤ 64, warnings ≤ 50, claims ≤ 3.
   [
     'explain rule id ≤ 128',
@@ -576,8 +576,8 @@ describe('every size bound of RFC-009 Decision 4, at and just past its limit', (
   });
 });
 
-// Second review (2026-12-21): request text rejects control characters, the characters
-// `JSON.stringify` writes as 6-byte `\u00XX` escapes, so the field limits bound the body.
+// Second review (2026-12-21): request text rejects control characters (`\p{Cc}`), most of which
+// `JSON.stringify` writes as 6-byte `\u00XX` escapes.
 describe('control characters in request text', () => {
   const withDraftOf =
     (make: () => Request, key: string) =>
@@ -716,8 +716,11 @@ describe('request shapes', () => {
 
 // The largest request the APP builds: an organism at the rule limits, with realistic worst-case
 // strings (36-character UUID ids, 3 seeds, warnings and fact lists naming the organism's own rules)
-// rather than made small enough to pass. Story 8.2 times a body at the cap, not this one. The string limits count UTF-16 units and the body cap counts UTF-8
-// bytes, so the builder takes the character every string is made of (1 byte in ASCII, 3 in CJK)
+// rather than made small enough to pass. Story 8.2 times a body at the cap, not this one. An
+// imported organism may carry ids of up to 128 characters, and at the rule limits its body is then
+// over the cap (measured on the third review: 119,219 bytes with 128-character rule ids), which is
+// why the client measures each body before sending. The string limits count UTF-16 units and the
+// body cap counts UTF-8 bytes, so the builder takes the character every string is made of (1 byte in ASCII, 3 in CJK)
 // and whether every condition is the longest one, `organismType` with a UUID pattern; the default
 // alternates it with a numeric `range` at 65534.
 function largestExplainRequest({
@@ -770,6 +773,17 @@ function largestExplainRequest({
 }
 
 const CJK = '\u6c34'; // 水: one UTF-16 unit, three UTF-8 bytes
+
+// The values the owner decided on the second review (2026-12-21), pinned like the body cap: the
+// bound rows above use the constants, so a changed value would pass every one of them.
+describe('the field bounds of the second review', () => {
+  it('are 128 for a rule id and an organismType pattern, 64 for a palette token, 3 claims', () => {
+    expect(MAX_RULE_ID_LENGTH).toBe(128);
+    expect(MAX_ORGANISM_TYPE_PATTERN_LENGTH).toBe(128);
+    expect(MAX_COLOR_TOKEN_LENGTH).toBe(64);
+    expect(MAX_TRAIT_CLAIMS).toBe(3);
+  });
+});
 
 describe('the 96 KB request body', () => {
   it('is 98,304 UTF-8 bytes', () => {

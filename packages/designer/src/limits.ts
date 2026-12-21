@@ -33,11 +33,12 @@ export const MAX_DEADLINE_MS = 15_000;
  * organism at the rule limits is larger in a non-Latin script. The largest organism-bearing request
  * measured (an `explain` with 3-byte text in every string and all 8 conditions of every rule on
  * `organismType`, see `requestSchemas.test.ts`) is 77,819 bytes, so an organism inside the rule
- * limits fits in any script and no feature fails by language (owner decision, 2026-12-21).
+ * limits, with the app's own 36-character ids, fits in any script and no feature fails by language
+ * (owner decision, 2026-12-21).
  *
  * The cap, not the field limits, bounds the cost (owner decision on the second review,
- * 2026-12-21). Every string and list has a bound of its own and request text rejects control
- * characters (6-byte JSON escapes), but the bounds multiply: an `explain` with every list full and
+ * 2026-12-21). Every request string and list has a bound of its own and request text rejects
+ * control characters (up to 6-byte JSON escapes), but the bounds multiply: an `explain` with every list full and
  * every field at its limit is over 1.2 MB. So Story 8.3's ledger reserves on a full
  * `MAX_REQUEST_BODY_BYTES` body, Story 8.2 times a body at the cap, and the client (Stories 8.8,
  * 8.13, 8.17, 8.18) measures each body with `utf8ByteLength` before sending: over the cap, the
@@ -57,7 +58,7 @@ export const MAX_COLOR_TOKEN_LENGTH = 64;
  * lists, a warning's `ruleIds`, a fact tag. 128, not 64: `@gol/domain` does not bound ids, and an
  * imported organism may carry longer ones than the app's 36-character UUIDs. The client handles an
  * organism over it like one over the rule limit: the action is disabled with its reason, never sent
- * (Stories 8.8 and 8.13).
+ * (Stories 8.8, 8.13 and 8.18).
  */
 export const MAX_RULE_ID_LENGTH = 128;
 

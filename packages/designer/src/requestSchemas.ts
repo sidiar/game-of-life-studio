@@ -33,12 +33,12 @@ import {
 } from './resultSchemas';
 import { VisitorTokenSchema } from './visitorToken';
 
-// The four request types of `POST /v1/design` (RFC-009 Decision 4). Each bounds its sizes so the
-// worst-case input cost the ledger reserves is bounded too; the body as a whole is capped
-// separately (`MAX_REQUEST_BODY_BYTES`), because a parsed object has no body to measure. Every
-// string has a length bound and every list a count bound, and request text (prompt, instruction,
-// history, names, description, summaries) rejects control characters, so the field limits bound
-// the body (second review, 2026-12-21).
+// The four request types of `POST /v1/design` (RFC-009 Decision 4). Every string has a length
+// bound and every list a count bound, and request text (prompt, instruction, history, names,
+// description, summaries) rejects control characters (second review, 2026-12-21). The bounds keep
+// each field sane, but they multiply, so they do not bound the body: the body as a whole is capped
+// separately (`MAX_REQUEST_BODY_BYTES`, which is what bounds the cost the ledger reserves), because
+// a parsed object has no body to measure.
 
 const RuleActionSchema = SurvivalRuleSchema.shape.payload.shape.action;
 
@@ -132,7 +132,7 @@ export const NamesRequestSchema = z.object({
   ...common,
   organism: NamesOrganismSchema,
   // For duplicates only. The client sends as many as fit (RFC-009 Decision 4), so an entry may be
-  // any stored name, including an empty one.
+  // an empty name; like all request text, it may not hold a control character.
   libraryNames: z.array(NameTextSchema).max(MAX_LIBRARY_NAMES),
   exclude: z.array(NameTextSchema).max(MAX_EXCLUDED_NAMES),
 });

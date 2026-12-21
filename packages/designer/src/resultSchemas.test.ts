@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CROSS_RUN_FACTS } from './factSchemas';
-import { MAX_COLOR_TOKEN_LENGTH } from './limits';
+import { MAX_COLOR_TOKEN_LENGTH, MAX_RULE_ID_LENGTH } from './limits';
 import { designerResponseSchema, WIRE_FAILURE_OUTCOMES } from './outcomes';
 import {
   DescribeDeclineOutputSchema,
@@ -186,6 +186,25 @@ describe('TaggedSentenceSchema', () => {
     ],
   ])('rejects %s', (_label, sentence) => {
     expect(TaggedSentenceSchema.safeParse(sentence).success).toBe(false);
+  });
+
+  // The rule-id bound of the second review reaches a tag through the shared `RuleIdSchema`.
+  it.each([
+    ['a rule tag', (ruleId: string) => ({ kind: 'rule', ruleId })],
+    [
+      'a fact tag',
+      (ruleId: string) => ({ kind: 'fact', fact: 'ruleFired', run: 'solo', value: 1, ruleId }),
+    ],
+    [
+      'a warning tag',
+      (ruleId: string) => ({ kind: 'warning', warning: 'noBornRule', ruleIds: [ruleId] }),
+    ],
+  ])('bounds the rule id of %s at 128 characters', (_label, tagOf) => {
+    const parses = (length: number) =>
+      TaggedSentenceSchema.safeParse({ text: 'A sentence.', tag: tagOf('x'.repeat(length)) })
+        .success;
+    expect(parses(MAX_RULE_ID_LENGTH)).toBe(true);
+    expect(parses(MAX_RULE_ID_LENGTH + 1)).toBe(false);
   });
 });
 
