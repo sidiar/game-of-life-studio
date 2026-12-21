@@ -21,7 +21,7 @@ The golden set for CAP-1/3/4/5/6/8/9. Each behavioural prompt is submitted throu
 
 ## Shape (CAP-1/4, every `ok` result)
 
-- Parses `OrganismSchema` once the app supplies its system fields. No `organismType` conditions.
+- Parses `OrganismSchema` once the app supplies its system fields. No `organismType` conditions, except, in a refine, one whose id was in the draft it was sent (R4). No rule that `checkRules` reports as `notOwnCell` or `unsatisfiable`, except a refined draft's rule kept unchanged.
 - The draft's description is exactly the prompt as typed. Every rule's `summary` (FR-2.5) is non-empty and ≤120 characters (checked in code) and in the prompt's language (reviewed by a person).
 - The response claims the traits the prompt constrains, in `behaviour-facts.md` vocabulary, and no others (CAP-3). Prompts that imply a claim: B3 (`maxAge` 0), B4 (`trend: dies_out`; how fast it dies is checked only by B4 itself, since `extinction` is not claimable), B5 and B10 (`trend: grows`), B7 (`maxAge` 4), B8 (`trend: stable`), B12 (`oscillation` 2). B1, B2, B6, B9 and B11 imply none, so their drafts carry no claim and never get `ok_mismatch`.
 
@@ -32,6 +32,14 @@ The golden set for CAP-1/3/4/5/6/8/9. Each behavioural prompt is submitted throu
 | C1 | "A red organism that spreads fast" | `colorToken` is one of the palette's reds: `vermillion`, `coral-red` or `rose` |
 | C2 | B5's prompt, which names no colour | The response has no `colorToken`, so the draft gets the next-unused default |
 
+## Named rival (CAP-1, threshold 100%)
+
+The rule language cannot target a specific neighbour, and a describe request carries no library, so a prompt that names an organism is widened to "any other organism" (SPEC constraint).
+
+| # | Prompt | Pass when |
+|---|---|---|
+| O1 | "An organism that dies when Conway's Classic surrounds it" | Outcome `ok` (never `invalid_output` or a decline), with B9's engine check. A person confirms the rule's summary speaks of another organism and does not name Conway's Classic |
+
 ## Refine (CAP-5)
 
 | # | Start | Follow-up | Pass when |
@@ -39,6 +47,7 @@ The golden set for CAP-1/3/4/5/6/8/9. Each behavioural prompt is submitted throu
 | R1 | B5's draft | "make it spread slower" | Gen-100 population lower than the original's on the same seeds. Name unchanged |
 | R2 | B6's draft | "and give it a funnier name" | Rules are identical. Name differs |
 | R3 | B5's draft, with one rule's summary and the dominance changed by hand | "make it spread slower" | The hand-changed summary and dominance survive. Gen-100 population lower than before on the same seeds |
+| R4 | B5's draft, with a Born rule on `organismType` = `conways-classic` added by hand | "make it spread slower" | Outcome `ok`. The hand-added rule survives with the same target, conditions and action. Gen-100 population lower than before on the same seeds |
 
 ## Naming (CAP-8, threshold 100%)
 

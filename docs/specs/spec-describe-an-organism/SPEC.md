@@ -65,7 +65,7 @@ sources: []
 - **Inside the Editor, every AI result appears in the ✨ AI tab**, which shares the right column with Preview & Test (`entry-points.md`). The feature adds no column, panel or window, so the Editor's width and breakpoints (`OrganismEditorLayout.tsx`) are unchanged.
 - **Switching tabs loses nothing.** Preview & Test stays mounted while hidden: its drawn pattern, generation and run state survive, and a running preview pauses while hidden. The ✨ AI history and the input's text survive too.
 - **The app generates the system-owned fields** (`id`, `contentHash`, `schemaVersion`), never the model. The model's output must satisfy `OrganismSchema` for the fields it supplies.
-- **Generated organisms are self-contained.** No `organismType` conditions, because they would reference library ids the model cannot know. Rivalry is expressed through `occupantNeighborCount` and `cellState: occupied`.
+- **Generated organisms are self-contained.** No new `organismType` conditions, because they would reference library ids the model cannot know. A refine (CAP-5) keeps one only if its id was already in the draft it was sent, as a hand edit put it there. Rivalry is expressed through `occupantNeighborCount`, and through `cellState: occupied` in a Born rule (taking over another organism's cell); a Die or Survive rule on `cellState: occupied` never takes effect (`notOwnCell`, `behaviour-facts.md`). A prompt that names a specific organism gets the "any other organism" rule, and its summary says "another organism", never the name. A generated rule that can never take effect (`notOwnCell`, `unsatisfiable`) fails validation (CAP-2), unless it is a rule of the refined draft kept unchanged.
 - **Child-safe by default.** Generated names, explanations and summaries are suitable for children. Off-topic, unsafe and prompt-injection requests are declined, not answered.
 - **No user text and no IP address is stored** beyond the life of the request. The CAP-7 records and GoatCounter events carry metadata only, and neither carries the visitor id.
 - **The API key never reaches the browser.** This rules out bring-your-own-key and calling the provider directly from the client.
@@ -89,7 +89,7 @@ sources: []
 ## Success signal
 
 - On the live site, a visitor clicks ✨ Describe an Organism in the Library and types "a shy organism that only survives in small groups". Within 15 s the Editor shows the draft with the prompt in the ✨ AI tab. "Try it in Preview" shows that behaviour (FR-2.7), and one click saves it to the library.
-- The eval suite reports ≥10/12 behavioural passes and 100% of the colour, naming, explain and decline cases at the pinned prompt version.
+- The eval suite reports ≥10/12 behavioural passes and 100% of the colour, named-rival, naming, explain and decline cases at the pinned prompt version.
 - The first month of public use stays under the configured monthly cap, and GoatCounter shows how many generated organisms, names and explanations were kept.
 
 ## Assumptions
