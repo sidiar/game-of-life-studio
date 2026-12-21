@@ -108,7 +108,7 @@ The operator can raise the limits for a period when more visitors are expected, 
 
 This stops other websites from using the endpoint through their visitors' browsers. It does not stop a script, which can send any `Origin` or none, so the caps and rate limits remain the protection against abuse. A fork deploys its own endpoint and lists its own origins. In e2e, the `page.route` answers include the same headers.
 
-**Hosting cost.** The Workers free plan and SQLite-backed Durable Objects on the free plan keep hosting at $0/month (NFR-6.2). The only spend is the provider's, under the cap. Free-plan limits that shape this design: **10 ms of CPU per invocation** (waiting on the provider does not count), which is why the endpoint never simulates (Decision 6), and the daily request quota, which is far above what the rate limits allow. Checked when this RFC was written: Durable Objects are available on Workers Free with the SQLite backend only (100,000 requests/day, 100,000 rows written/day; [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)). The 10 ms CPU figure is confirmed too ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time), checked 2026-12-16). Whether this endpoint fits inside it is not known yet: Cloudflare puts the average Worker at about 2.2 ms, and ones that handle authentication or parse large payloads at 10–20 ms. **The endpoint story therefore measures CPU time on a live Worker, with the largest request the schemas allow, before anything else is built on it.** If it does not fit, the options are lighter validation at the endpoint or the paid plan, and the paid plan needs an NFR-6.2 decision from the operator.
+**Hosting cost.** The Workers free plan and SQLite-backed Durable Objects on the free plan keep hosting at $0/month (NFR-6.2). The only spend is the provider's, under the cap. Free-plan limits that shape this design: **10 ms of CPU per invocation** (waiting on the provider does not count), which is why the endpoint never simulates (Decision 6), and the daily request quota, which is far above what the rate limits allow. Checked when this RFC was written: Durable Objects are available on Workers Free with the SQLite backend only (100,000 requests/day, 100,000 rows written/day; [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)). The 10 ms CPU figure is confirmed too ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time), checked 2026-12-16). Whether this endpoint fits inside it is not known yet: Cloudflare puts the average Worker at about 2.2 ms, and ones that handle authentication or parse large payloads at 10–20 ms. **The endpoint story therefore measures CPU time on a live Worker, with a schema-valid body at the 98,304-byte cap (the largest the endpoint accepts, Decision 4; Story 8.1's second review, 2026-12-21), before anything else is built on it.** If it does not fit, the options are lighter validation at the endpoint or the paid plan, and the paid plan needs an NFR-6.2 decision from the operator.
 
 **Alternatives rejected:**
 - **Workers KV for the counters.** It is eventually consistent, so two requests at the same moment can both pass a cap check. A "hard" cap built on it is not hard. Its free-plan write quota is also low.
@@ -125,15 +125,15 @@ This stops other websites from using the endpoint through their visitors' browse
 ```ts
 // @gol/designer — the port. Every method resolves; none throws for an expected outcome.
 export interface OrganismDesigner {
-  describe(request: DescribeRequest, signal: AbortSignal): Promise<DesignerResult<DescribeOutput>>;
-  refine(request: RefineRequest, signal: AbortSignal): Promise<DesignerResult<DescribeOutput>>;
-  suggestNames(request: NamesRequest, signal: AbortSignal): Promise<DesignerResult<NamesOutput>>;
-  explain(request: ExplainRequest, signal: AbortSignal): Promise<DesignerResult<ExplainOutput>>;
+  describe(request: DescribeInput, signal: AbortSignal): Promise<DesignerResult<DescribeResult>>;
+  refine(request: RefineInput, signal: AbortSignal): Promise<DesignerResult<DescribeResult>>;
+  suggestNames(request: NamesInput, signal: AbortSignal): Promise<DesignerResult<NamesOutput>>;
+  explain(request: ExplainInput, signal: AbortSignal): Promise<DesignerResult<ExplainOutput>>;
   status(signal: AbortSignal): Promise<DesignerStatus>; // available | budget_exhausted | unavailable | not_configured
 }
 ```
 
-(`AbortSignal` is declared structurally in the package, so it needs no DOM lib.)
+(`AbortSignal` is declared structurally in the package, so it needs no DOM lib. The port takes `DescribeInput` / `RefineInput` / `NamesInput` / `ExplainInput`, each the wire request without `type` and `visitor`: those are transport fields the HTTP client adds when it builds the body, so the provider designer and the eval suite never see a visitor. `deadlineMs` stays on the port. `DescribeResult` is the organism variant of `DescribeOutput`; a decline travels as its own outcome (Decision 4). Owner decisions on Story 8.1's review, 2026-12-21.)
 
 `status()` resolves `unavailable` when the browser is offline, the endpoint cannot be reached, or its answer fails the schema. Like every other method, it never throws. When the app calls it is in Decision 10.
 
@@ -180,12 +180,12 @@ The rule generalises the existing one: **each `NEXT_PUBLIC_*` variable has exact
 
 | `type` | Capability | Request (besides `visitor`) | `result` on `ok` |
 |---|---|---|---|
-| `describe` | CAP-1/3/4 | `prompt` (1–280 characters, FR-9.5); `palette` (token ids). Optional `traitRepair: { draft, claims, measured }` | `DescribeOutput` |
-| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280); `palette` | `DescribeOutput` |
+| `describe` | CAP-1/3/4 | `prompt` (1–280 characters, FR-9.5); `palette` (token ids). Optional `traitRepair: { draft, claims, measured }` | `DescribeResult`, the organism; a decline travels as its outcome (`off_topic` / `unsafe` / `injection`), never as a `result` (Story 8.1's review, owner decision 2026-12-21) |
+| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280); `palette` | `DescribeResult`, as for `describe` |
 | `names` | CAP-8 | `organism` (name, description, rules); `libraryNames` (for duplicates only); `exclude` (names already shown this session) | `{ names: [5 × string] }` |
 | `explain` | CAP-9 | `organism` (rules with ids, description, name); `facts`; `warnings` | `{ sentences: TaggedSentence[] }` |
 
-Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, names already shown ≤ 100, palette tokens ≤ 64, body ≤ 64 KB), so the worst-case input cost of Decision 1 is bounded too. An organism at the rule limits is about 42 KB, so it fits. The app itself has no such limits (the library is uncapped, M6, and so are an organism's rules), so the client keeps every request inside them:
+Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, names already shown ≤ 100, palette tokens ≤ 64 each ≤ 64 characters, rule ids and `organismType` patterns ≤ 128 characters, warnings ≤ 50, trait claims ≤ 3, no control characters in request text other than a line feed, a carriage return or a tab, and none at all in a generated name or rule summary, body ≤ 96 KB; the field bounds added on Story 8.1's second review, 2026-12-21, line breaks and tabs allowed in request text on its third review), and the body cap bounds the worst-case input cost of Decision 1. The string limits count characters and the body counts UTF-8 bytes, so the same organism is larger in a non-Latin script. Measured (Story 8.1), an `explain` request whose organism is at the rule limits, with both fact runs and five warnings each naming every rule, is 62,559 bytes with ASCII text and 77,819 bytes, the largest measured, with 3-byte (CJK) text in every string and every condition on `organismType`, against a cap of 98,304. So an organism at the rule limits, with the app's own 36-character ids, fits in any script, and no feature fails by language (body cap raised from 64 KB, owner decision 2026-12-21). The field limits multiply, so the largest body the schemas allow is far over the cap (an `explain` with every list full and every field at its limit measured 1,286,302 bytes); the body cap, not the field limits, is what bounds the cost. Each call still reserves on its actual input's UTF-8 byte length (Decision 1), so no reservation's input part exceeds 98,304 bytes; the cap is that ceiling, not a flat charge (owner decision on Story 8.1's third review, 2026-12-21). The endpoint's CPU time is measured on a body at the cap (owner decision on Story 8.1's second review, 2026-12-21). The app itself has no such limits (the library is uncapped, M6, and so are an organism's rules), so the client keeps every request inside them, and measures each body with `utf8ByteLength` before sending: a body over the cap, or an organism with a rule id or `organismType` pattern over 128 characters (an imported organism may carry such ids), disables the action with its reason, like too many rules:
 - **Library names never block a request.** The client sends the latest 100 names already shown, then as many library names as fit, up to 500. It checks the returned names against the full library and hides a duplicate, so a very large library can show fewer than 5.
 - **An organism over the rule limits** disables Suggest names, Explain and the follow-up, with the reason. It is never sent and reported as `unavailable`, which a retry could not fix. Explain's rule checks still run.
 
@@ -212,6 +212,8 @@ Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, l
            | { kind: 'rule', ruleId }
            | { kind: 'warning', warning, ruleIds } }
 ```
+
+`run` is required on a per-run fact and absent on the three cross-run facts, `neverFired`, `needsRival` and `needsTarget`, which are derived across both runs (owner decision 2026-12-21, Story 8.1).
 
 `validateExplainOutput` rejects the whole response (schema repair, then `invalid_output`) when any of these hold: a sentence has no tag; a fact tag names a fact or run it was not given, or a `value` that differs from the measured one (compared on a canonical form, Decision 6); a rule or warning id does not exist; a `neverFired` or `needsTarget` rule, or a warning it was given, is not named by some tag ("rules that never fired and every warning are named", CAP-9).
 

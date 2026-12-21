@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // ⚠️ `"types": []` is what makes "no DOM types, no `fetch`" (RFC-009 Decision 2) a compiler fact
+    // here rather than a convention. apps/web's `@types/node` is hoisted to the root node_modules,
+    // and TypeScript auto-includes every hoisted `@types/*` package into every program, so without
+    // this `fetch`, `AbortSignal`, `TextEncoder`, `structuredClone`, `Buffer` and `setTimeout` all
+    // typecheck inside a package whose lib is ES2022 only. Do not drop it to make a test compile.
+    "types": []
+  },
+  "include": ["src", "specImports.d.ts"]
+}

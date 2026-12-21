@@ -10,11 +10,30 @@
       "outputs": [".next/**", "!.next/cache/**", "out/**"],
       // .env* is gitignored, so it is absent from the default input set — but
       // Next loads it before evaluating next.config.mjs, so it changes the build.
-      "inputs": ["$TURBO_DEFAULT$", ".env", ".env.*"]
+      //
+      // ⚠️ The two packages/* globs are the workspace sources Next compiles into
+      // this build (`transpilePackages`). Neither build task has a ^build edge
+      // (the root turbo.json says why), so without them a change under
+      // packages/* alone is a cache HIT and turbo restores the previous out/
+      // (measured, Story 8.1 second review). They over-approximate on purpose:
+      // every package, tests included, rather than a list to keep in step.
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env",
+        ".env.*",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/*/package.json"
+      ]
     },
     // env + outputs are inherited from the root config; only inputs differ.
     "build:standalone": {
-      "inputs": ["$TURBO_DEFAULT$", ".env", ".env.*"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env",
+        ".env.*",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/*/package.json"
+      ]
     }
   }
 }

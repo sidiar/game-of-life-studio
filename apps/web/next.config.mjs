@@ -10,7 +10,17 @@ const nextConfig = {
   // CLI was removed in Next 14 — `output: 'export'` is the only mechanism.
   output: mode === 'standalone' ? 'export' : undefined,
   // @gol/* packages export TS source directly (just-in-time packages).
-  transpilePackages: ['@gol/domain', '@gol/simulation', '@gol/persistence', '@gol/test-utils'],
+  // `@gol/designer` is listed before any app code imports it (Story 8.1): the dev-only fixture seed
+  // (`lib/gallery/useWorkspaceSeed.ts`) dynamically imports @gol/test-utils, whose barrel imports
+  // @gol/designer's TS source, so without it `next dev` fails on that path while tests and the
+  // production build (where the branch is dead code) stay green.
+  transpilePackages: [
+    '@gol/domain',
+    '@gol/simulation',
+    '@gol/persistence',
+    '@gol/test-utils',
+    '@gol/designer',
+  ],
 };
 
 // Analyzer only activates with ANALYZE=true (`npm run analyze` -w web); normal

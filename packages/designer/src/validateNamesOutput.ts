@@ -1,0 +1,151 @@
+import { MAX_ORGANISM_NAME_LENGTH, NAME_SUGGESTION_COUNT } from './limits';
+
+/**
+ * The one key every "same name" question compares: distinctness inside a suggestion set, the
+ * library match, the excluded match and the blocklist match. The browser (Story 8.8), the Worker
+ * and the eval suite all call it, so it must give the same answer on every host: hence
+ * `toLowerCase()`, never `toLocaleLowerCase()`, whose result depends on the host's locale (Turkish
+ * `I`). NFC so a composed and a decomposed `é` are one name.
+ *
+ * ⚠️ Deliberately not apps/web's `organismNameMatches`, which serves search in one browser and
+ * folds by locale.
+ */
+export function nameKey(name: string): string {
+  return name.trim().normalize('NFC').toLowerCase();
+}
+
+export interface NamesValidationContext {
+  /** The library names the request carried; a suggestion may not duplicate one. */
+  readonly libraryNames: readonly string[];
+  /** Names already shown this session (CAP-8's "fresh set"). */
+  readonly exclude: readonly string[];
+  /**
+   * Words and names no suggestion may contain. Passed in because it ships only with the endpoint
+   * (RFC-009 Decision 4): no list, not even an empty default, lives in this package.
+   */
+  readonly blocklist: readonly string[];
+}
+
+export type NamesVerdict = { ok: true; names: string[] } | { ok: false; errors: string[] };
+
+/**
+ * CAP-8's checks on a names result: exactly 5 names, distinct ignoring case, each
+ * 1-`MAX_ORGANISM_NAME_LENGTH` characters with no surrounding whitespace, no control character and
+ * at least one visible character, none matching a library or excluded name, none on the blocklist.
+ *
+ * Never throws, and reports EVERY fault in one pass: the endpoint's single schema repair call
+ * carries these errors back to the model (RFC-009 Decision 5), and a repair told about one fault
+ * at a time would spend its only attempt fixing the first. An error names the offending
+ * suggestion, never a blocklist entry, so the list cannot leak through the repair prompt.
+ *
+ * A blocklist entry matches by WORDS: the name and the entry are each split into words on any run
+ * of characters that is not a letter, a combining mark or a digit (after removing format
+ * characters, see `wordKeys`), and the entry matches when its words equal the
+ * name's or appear in it as a contiguous run. So `spiral` blocks "Spiral-Fern", "Spiral!" and
+ * "Quiet_Spiral", and a two-word entry matches as a phrase. Whole-name equality alone could never
+ * anticipate what a model writes, and substring matching would reject innocent names that merely
+ * contain a short entry ("Coral" holds `oral`).
+ *
+ * A control character (`\p{Cc}`, a newline say) is rejected outright, and so is a name with nothing
+ * left once format characters (`\p{Cf}`, U+200B say) and whitespace are removed. Neither is folded
+ * into `nameKey`: stripping format characters there would change what counts as a duplicate
+ * everywhere it is used and break scripts that need ZWJ/ZWNJ (owner decision, 2026-12-21).
+ */
+export function validateNamesOutput(
+  output: unknown,
+  context: NamesValidationContext,
+): NamesVerdict {
+  const names = readNames(output);
+  if (!Array.isArray(names)) {
+    return { ok: false, errors: ['the result must be an object with a `names` array'] };
+  }
+
+  const errors: string[] = [];
+  if (names.length !== NAME_SUGGESTION_COUNT) {
+    errors.push(`expected exactly ${NAME_SUGGESTION_COUNT} names, got ${names.length}`);
+  }
+
+  const library = new Set(context.libraryNames.map(nameKey));
+  const excluded = new Set(context.exclude.map(nameKey));
+  const blocked = context.blocklist.map(wordKeys).filter((words) => words.length > 0);
+  const seen = new Set<string>();
+  const accepted: string[] = [];
+
+  // An indexed loop, not `forEach`: `forEach` skips the holes of a sparse array, so five slots with
+  // one missing would pass the count check above and return four names.
+  for (let index = 0; index < names.length; index += 1) {
+    const name: unknown = names[index];
+    const label = `name ${index + 1}`;
+    if (typeof name !== 'string') {
+      errors.push(`${label} is not a string`);
+      continue;
+    }
+    accepted.push(name);
+    const quoted = JSON.stringify(name);
+    const trimmed = name.trim();
+    if (trimmed.length === 0) {
+      errors.push(`${label} is empty`);
+      continue;
+    }
+    // Before the "nothing visible" exit below, so a name with both faults reports both.
+    if (CONTROL.test(name)) errors.push(`${label} ${quoted} contains a control character`);
+    if (trimmed.replace(INVISIBLE, '').length === 0) {
+      errors.push(`${label} ${quoted} has no visible characters`);
+      continue;
+    }
+    if (trimmed !== name) errors.push(`${label} ${quoted} has leading or trailing whitespace`);
+    if (trimmed.length > MAX_ORGANISM_NAME_LENGTH) {
+      errors.push(`${label} ${quoted} is longer than ${MAX_ORGANISM_NAME_LENGTH} characters`);
+    }
+
+    const key = nameKey(name);
+    if (seen.has(key)) errors.push(`${label} ${quoted} repeats an earlier name`);
+    seen.add(key);
+    if (library.has(key)) errors.push(`${label} ${quoted} is already a library name`);
+    if (excluded.has(key)) errors.push(`${label} ${quoted} was already suggested`);
+    if (isBlocked(name, blocked)) errors.push(`${label} ${quoted} is not allowed`);
+  }
+
+  return errors.length === 0 ? { ok: true, names: accepted } : { ok: false, errors };
+}
+
+function readNames(output: unknown): unknown {
+  if (typeof output !== 'object' || output === null || !('names' in output)) return undefined;
+  return output.names;
+}
+
+const CONTROL = /\p{Cc}/u;
+const INVISIBLE = /[\p{Cf}\s]/gu;
+const FORMAT = /\p{Cf}/gu;
+const NON_WORD = /[^\p{L}\p{M}\p{N}]+/u;
+
+/**
+ * The words of a name or a blocklist entry, each through `nameKey`, for the blocklist comparison
+ * only. Normalised to NFC first (a decomposed `é` must meet a composed one), then format characters
+ * (`\p{Cf}`: U+200B, a soft hyphen, ZWJ/ZWNJ) are removed, so "Spi\u200bral" is the word `spiral` it
+ * renders as; then the text is split on runs that are neither a letter, a combining mark nor a
+ * digit. Combining marks count as word characters, because the scripts that write vowels or tone as
+ * marks (Devanagari, Thai, Arabic) would otherwise be cut at each mark and matched on what is left
+ * (owner decision on the second review, 2026-12-21). `nameKey`, duplicate detection and the name
+ * the user sees keep their format characters.
+ */
+function wordKeys(text: string): string[] {
+  return text
+    .normalize('NFC')
+    .replace(FORMAT, '')
+    .split(NON_WORD)
+    .filter((word) => word.length > 0)
+    .map(nameKey);
+}
+
+function isBlocked(name: string, blocked: readonly string[][]): boolean {
+  const words = wordKeys(name);
+  return blocked.some((entry) => containsRun(words, entry));
+}
+
+function containsRun(words: readonly string[], run: readonly string[]): boolean {
+  for (let start = 0; start + run.length <= words.length; start += 1) {
+    if (run.every((word, offset) => words[start + offset] === word)) return true;
+  }
+  return false;
+}
