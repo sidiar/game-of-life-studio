@@ -1902,6 +1902,7 @@ So that the app can tell a user that a rule never fires.
 **Given** an organism with a `cellState: occupied` or `occupantNeighborCount` condition, or an `organismType` condition targeting `conways-classic`, **When** measured, **Then** a second run on the same seeds adds the built-in Conway's Classic as a rival, and its facts are marked `withRival`
 **And** measuring an organism whose own id is `conways-classic` works, covered by a test with an edited copy
 **Given** rules with a count of 0, **When** reported, **Then** `neverFired`, `needsRival` and `needsTarget` are told apart as `behaviour-facts.md` defines
+**And** a Born rule whose `organismType` names the organism's own id is measured like any rule and is never `needsTarget`, covered by a test (cross-organism review, 2026-12-21)
 
 ### Story 8.11: Rule Checks
 
@@ -1911,7 +1912,8 @@ So that I can fix them, even offline.
 
 **Acceptance Criteria:**
 
-**Given** `checkRules(rules, analysis)`, **When** run, **Then** it returns `unsatisfiable`, `noBornRule`, `shadowedByDie`, `bornOnLiving` and `notOwnCell` warnings with the ids of the rules involved, as `behaviour-facts.md` defines them (RFC-009 Decision 7)
+**Given** `checkRules(rules, selfId, analysis)`, **When** run, **Then** it returns `unsatisfiable`, `noBornRule`, `shadowedByDie`, `bornOnLiving` and `notOwnCell` warnings with the ids of the rules involved, as `behaviour-facts.md` defines them (RFC-009 Decision 7)
+**And** an `organismType` condition naming `selfId` counts as the organism's own cell and any other id as another organism's: a Born rule on its own id is `bornOnLiving`, and a Die or Survive rule on another id is `notOwnCell` (cross-organism review, 2026-12-21)
 **And** the last three come from the three-phase analysis companion, not from the strategy-independent layer
 **Given** Die `≥ 2` with Survive `2–3`, **When** checked, **Then** Survive is reported as shadowed; **Given** Die `≤ 2` with Survive `≤ 2`, **Then** it is not (E4, E11)
 **And** a case where several Die rules shadow a Survive rule only together is covered
@@ -1957,10 +1959,12 @@ So that users only see organisms that run, and are told when one may not match.
 
 **Acceptance Criteria:**
 
-**Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition (CAP-2, CAP-4)
+**Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition, except, for a refine, one whose id appears in a rule of the request's draft (CAP-2, CAP-4; owner decision D2, 2026-12-21)
+**And** a rule that `checkRules` (Story 8.11) reports as `notOwnCell` or `unsatisfiable` fails validation, so it goes to the schema repair, except a refine's rule whose conditions and action equal a rule in the request's draft (owner decision D4, 2026-12-21)
 **Given** a valid result, **When** the app builds the draft, **Then** the app mints the ids, `contentHash` and `schemaVersion`, sets the description to the prompt as typed, and uses the next-unused colour when the returned token is missing or unknown (FR-2.3)
 **And** a returned `colorToken` that is not in the palette registry, a hex value included, is replaced with the default (new draft) or kept (refined draft) colour BEFORE the draft passes through `OrganismSchema`, so it never costs a repair (Story 8.1 review, owner decision 2026-12-21)
 **Given** `describeWithTraitCheck`, **When** a draft has no claims, **Then** it is `ok` without a measurement; **When** every claim matches, **Then** it is `ok`
+**And** claims are measured on the solo run only, never the rival run, even for a draft with `occupantNeighborCount` or `cellState: occupied` rules (RFC-009 Decision 5; cross-organism review, 2026-12-21)
 **Given** a mismatch, **When** repaired, **Then** exactly one trait repair is requested and measured: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, and a failed repair is `ok_mismatch` with the first draft (CAP-3)
 **And** fake-designer tests assert the number of requests and fact runs on every path, never more than 2 of each, inside one 15 s deadline
 
@@ -1973,10 +1977,12 @@ So that I can create one without writing rules.
 **Acceptance Criteria:**
 
 **Given** a `describe` request, **When** answered, **Then** the outcome is `ok` with a valid organism and its claims as the `result`, or the model's decline mapped to its own outcome, `off_topic`, `unsafe` or `injection`, never an `ok` carrying a decline; a provider refusal maps to `unsafe` (CAP-1, CAP-6; Story 8.1 review, owner decision 2026-12-21)
+**Given** the describe output format sent to the provider, **When** built, **Then** its conditions have no `organismType` variant, so the model cannot write one and the ban costs no repair; `validateDescribeOutput` still rejects one (RFC-009 Decision 4; cross-organism review, 2026-12-21)
 **Given** a `traitRepair` request, **When** handled, **Then** it makes exactly one model call with no schema repair, and its log record is marked as a trait repair
 **And** with Story 8.14's flow, one Describe never makes more than 3 model calls
-**Given** the eval suite, **When** the B, C and D cases run through `describeWithTraitCheck`, **Then** each is judged by its own check from `eval-cases.md`, using the engine and never an LLM, and the Shape checks run on every `ok` result
-**And** the describe version is pinned only after three consecutive full runs with at least 10 of 12 behavioural cases and 100% of the colour and decline cases, then Sidiar's confirmation
+**And** `validateDescribeOutput`'s CPU time at the endpoint, rule checks included, is measured on a 50-rule output against the 10 ms limit (RFC-009 Decision 1)
+**Given** the eval suite, **When** the B, C, O and D cases run through `describeWithTraitCheck`, **Then** each is judged by its own check from `eval-cases.md`, using the engine and never an LLM, and the Shape checks run on every `ok` result
+**And** the describe version is pinned only after three consecutive full runs with at least 10 of 12 behavioural cases and 100% of the colour, named-rival (O1: widened to "another organism", owner decision D1) and decline cases, then Sidiar's confirmation
 **And** the runs report latency, so the 15 s p95 target can be judged before the version is pinned
 
 ### Story 8.16: Open the Editor from a Draft
@@ -2024,6 +2030,7 @@ So that I can improve it without starting over.
 **And** a rule keeps its id only if that id was in the request, `contentHash` is recomputed, and the colour changes only when asked for
 **Given** any failure outcome, **When** returned, **Then** the draft is unchanged and the message shows as a turn (CAP-6); refine makes at most 2 model calls and never ends in `ok_mismatch`
 **And** a draft over the size limits disables the follow-up with the "too many rules" reason; the size limits are the rule limits, a request body over `MAX_REQUEST_BODY_BYTES` measured with `utf8ByteLength` before sending, and a rule id or `organismType` pattern over 128 characters (Story 8.1 review, owner decision 2026-12-21)
-**Given** cases R1–R3, starting from stored draft fixtures, **When** the eval suite runs, **Then** all pass in three consecutive runs before Sidiar confirms the version
+**Given** a draft with a hand-written `organismType` rule, **When** refined, **Then** the refine output format allows the condition and the rule may be kept with its target; it is never refused for being kept, nor dropped by the app (owner decision D2, 2026-12-21)
+**Given** cases R1–R4, starting from stored draft fixtures, **When** the eval suite runs, **Then** all pass in three consecutive runs before Sidiar confirms the version
 **And** how the follow-up input and "Try again" share the tab is settled in-story against the UI mock
 **And** `ai/use/refine` is counted, and saving a refined organism counts once as `ai/kept/describe` (CAP-7)
