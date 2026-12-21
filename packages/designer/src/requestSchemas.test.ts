@@ -576,8 +576,8 @@ describe('every size bound of RFC-009 Decision 4, at and just past its limit', (
   });
 });
 
-// Second review (2026-12-21): request text rejects control characters (`\p{Cc}`), most of which
-// `JSON.stringify` writes as 6-byte `\u00XX` escapes. Third review (owner decision, 2026-12-21):
+// Second review (2026-12-21): request text rejects control characters (`\p{Cc}`); `JSON.stringify`
+// writes most of C0 as 6-byte `\u00XX` escapes. Third review (owner decision, 2026-12-21):
 // request text allows a line feed, a carriage return and a tab (2-byte escapes users type);
 // generated text (a name, a rule summary) still rejects every control character.
 describe('control characters in request and generated text', () => {
@@ -647,7 +647,7 @@ describe('control characters in request and generated text', () => {
   ];
 
   const breaksAndTabs = ['\n', '\r', '\t', '\r\n'];
-  const otherControls = ['\u0000', '\u0007', '\u000b', '\u001f', '\u007f', '\u0085'];
+  const otherControls = ['\u0000', '\u0007', '\b', '\u000b', '\f', '\u001f', '\u007f', '\u0085'];
 
   it.each(requestFields)(
     '%s allows a line break or a tab and rejects any other control character',
@@ -688,7 +688,7 @@ describe('control characters in request and generated text', () => {
     expect(DescribeRequestSchema.safeParse(request).success).toBe(true);
   });
 
-  it('accepts a library name holding a tab, so one stored name never blocks a names request', () => {
+  it('accepts a library name holding a tab, so such a stored name does not block a names request', () => {
     const request = { ...base.names(), libraryNames: ['Coral\tBloom', 'Fern'] };
     expect(NamesRequestSchema.safeParse(request).success).toBe(true);
   });
