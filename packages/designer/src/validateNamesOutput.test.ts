@@ -159,6 +159,34 @@ describe('validateNamesOutput', () => {
       ]);
     });
 
+    // Owner decision on the second review (2026-12-21): a combining mark is part of its word, so a
+    // script that writes vowels or tone as marks is not cut at each one and matched on the rest.
+    it.each([
+      ['Devanagari', '\u0915\u0940', '\u0915\u094d\u092f\u093e'], // की, क्या
+      ['Thai', '\u0e01\u0e31\u0e19', '\u0e01\u0e34\u0e19'], // กัน, กิน
+      ['Arabic', '\u0645\u064f\u0644\u0652\u0643', '\u0645\u064e\u0644\u0650\u0643'], // مُلْك, مَلِك
+    ])('keeps combining marks inside a word (%s)', (_script, entry, name) => {
+      expect(check(besides(name), { blocklist: [entry] }).ok).toBe(true);
+      expect(errorsOf(besides(entry), { blocklist: [entry] })).toEqual([
+        `name 1 ${JSON.stringify(entry)} is not allowed`,
+      ]);
+    });
+
+    it.each(['Spi\u200bral Fern', 'Spi\u00adral', 'Spir\u2060al'])(
+      'removes format characters before the split, so %j is caught',
+      (name) => {
+        expect(errorsOf(besides(name), { blocklist: ['spiral'] })).toEqual([
+          `name 1 ${JSON.stringify(name)} is not allowed`,
+        ]);
+      },
+    );
+
+    it('removes format characters from an entry too', () => {
+      expect(errorsOf(besides('Spiral'), { blocklist: ['spi\u200bral'] })).toEqual([
+        'name 1 "Spiral" is not allowed',
+      ]);
+    });
+
     it('does not match a substring of a word, so innocent names pass', () => {
       expect(check(FIVE, { blocklist: ['oral', 'piral'] }).ok).toBe(true);
     });

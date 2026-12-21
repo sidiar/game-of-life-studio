@@ -1,5 +1,4 @@
 import {
-  ConditionSchema,
   MAX_DOMINANCE,
   MAX_ORGANISM_DESCRIPTION_LENGTH,
   MAX_ORGANISM_NAME_LENGTH,
@@ -12,7 +11,6 @@ import {
   MeasuredTraitsSchema,
   RuleIdSchema,
   RuleWarningSchema,
-  TraitClaimSchema,
 } from './factSchemas';
 import {
   MAX_CONDITIONS_PER_RULE,
@@ -26,17 +24,26 @@ import {
   MAX_PROMPT_LENGTH,
   MAX_RULES_PER_ORGANISM,
 } from './limits';
-import { ColorTokenSchema, DescribeOrganismOutputSchema } from './resultSchemas';
+import {
+  BoundedConditionSchema,
+  ColorTokenSchema,
+  DescribeOrganismOutputSchema,
+  noControlCharacters,
+  TraitClaimsSchema,
+} from './resultSchemas';
 import { VisitorTokenSchema } from './visitorToken';
 
 // The four request types of `POST /v1/design` (RFC-009 Decision 4). Each bounds its sizes so the
 // worst-case input cost the ledger reserves is bounded too; the body as a whole is capped
-// separately (`MAX_REQUEST_BODY_BYTES`), because a parsed object has no body to measure.
+// separately (`MAX_REQUEST_BODY_BYTES`), because a parsed object has no body to measure. Every
+// string has a length bound and every list a count bound, and request text (prompt, instruction,
+// history, names, description, summaries) rejects control characters, so the field limits bound
+// the body (second review, 2026-12-21).
 
 const RuleActionSchema = SurvivalRuleSchema.shape.payload.shape.action;
 
 /** The domain's lower bound of 1 condition, plus the request's upper bound. */
-const RequestConditionsSchema = z.array(ConditionSchema).min(1).max(MAX_CONDITIONS_PER_RULE);
+const RequestConditionsSchema = z.array(BoundedConditionSchema).min(1).max(MAX_CONDITIONS_PER_RULE);
 
 /**
  * A rule as the Editor's unsaved draft holds it, flattened (`action` and `summary` beside the
@@ -46,7 +53,7 @@ const RequestConditionsSchema = z.array(ConditionSchema).min(1).max(MAX_CONDITIO
 const RequestRuleSchema = z.object({
   conditions: RequestConditionsSchema,
   action: RuleActionSchema,
-  summary: SurvivalRuleSchema.shape.payload.shape.summary,
+  summary: noControlCharacters(SurvivalRuleSchema.shape.payload.shape.summary),
 });
 
 /** The same rule with its id, which `explain` tags cite and a refine's `keepId` refers back to. */
@@ -56,24 +63,26 @@ const rulesOf = <T extends z.ZodType>(rule: T) => z.array(rule).max(MAX_RULES_PE
 
 // The organism in a request is the Editor's draft, not an `OrganismSchema` record: it may have no
 // id yet (create mode), and its name may be empty, because asking for a name is the point of CAP-8.
-const DraftNameSchema = z.string().max(MAX_ORGANISM_NAME_LENGTH);
-const DraftDescriptionSchema = z.string().max(MAX_ORGANISM_DESCRIPTION_LENGTH).optional();
+const NameTextSchema = noControlCharacters(z.string().max(MAX_ORGANISM_NAME_LENGTH));
+const DraftDescriptionSchema = noControlCharacters(
+  z.string().max(MAX_ORGANISM_DESCRIPTION_LENGTH),
+).optional();
 
 const NamesOrganismSchema = z.object({
-  name: DraftNameSchema,
+  name: NameTextSchema,
   description: DraftDescriptionSchema,
   rules: rulesOf(RequestRuleSchema),
 });
 
 const ExplainOrganismSchema = z.object({
-  name: DraftNameSchema,
+  name: NameTextSchema,
   description: DraftDescriptionSchema,
   rules: rulesOf(IdentifiedRequestRuleSchema),
 });
 
 /** A refine's draft carries everything the model may change, with rule ids for `keepId`. */
 const RefineDraftSchema = z.object({
-  name: DraftNameSchema,
+  name: NameTextSchema,
   description: DraftDescriptionSchema,
   dominance: z.number().int().min(MIN_DOMINANCE).max(MAX_DOMINANCE),
   agingEnabled: z.boolean(),
@@ -82,7 +91,7 @@ const RefineDraftSchema = z.object({
 });
 
 /** The palette's token ids, so the registry stays in apps/web and the endpoint holds no copy. */
-const PaletteSchema = z.array(z.string().min(1)).max(MAX_PALETTE_TOKENS);
+const PaletteSchema = z.array(ColorTokenSchema).max(MAX_PALETTE_TOKENS);
 
 /** What is left of the client's 15 s deadline (RFC-009 Decision 5). */
 const DeadlineMsSchema = z.number().int().positive().max(MAX_DEADLINE_MS);
@@ -92,14 +101,14 @@ const common = { visitor: VisitorTokenSchema, deadlineMs: DeadlineMsSchema };
 export const DescribeRequestSchema = z.object({
   type: z.literal('describe'),
   ...common,
-  prompt: z.string().min(1).max(MAX_PROMPT_LENGTH),
+  prompt: noControlCharacters(z.string().min(1).max(MAX_PROMPT_LENGTH)),
   palette: PaletteSchema,
   // Set only on the one trait repair (RFC-009 Decision 5): the first draft, what it claimed, and
   // what was measured. The endpoint answers it with exactly one model call.
   traitRepair: z
     .object({
       draft: DescribeOrganismOutputSchema,
-      claims: z.array(TraitClaimSchema),
+      claims: TraitClaimsSchema,
       measured: MeasuredTraitsSchema,
     })
     .optional(),
@@ -110,8 +119,10 @@ export const RefineRequestSchema = z.object({
   type: z.literal('refine'),
   ...common,
   draft: RefineDraftSchema,
-  history: z.array(z.string().max(MAX_HISTORY_TURN_LENGTH)).max(MAX_HISTORY_TURNS),
-  instruction: z.string().min(1).max(MAX_INSTRUCTION_LENGTH),
+  history: z
+    .array(noControlCharacters(z.string().max(MAX_HISTORY_TURN_LENGTH)))
+    .max(MAX_HISTORY_TURNS),
+  instruction: noControlCharacters(z.string().min(1).max(MAX_INSTRUCTION_LENGTH)),
   palette: PaletteSchema,
 });
 export type RefineRequest = z.infer<typeof RefineRequestSchema>;
@@ -122,8 +133,8 @@ export const NamesRequestSchema = z.object({
   organism: NamesOrganismSchema,
   // For duplicates only. The client sends as many as fit (RFC-009 Decision 4), so an entry may be
   // any stored name, including an empty one.
-  libraryNames: z.array(z.string().max(MAX_ORGANISM_NAME_LENGTH)).max(MAX_LIBRARY_NAMES),
-  exclude: z.array(z.string().max(MAX_ORGANISM_NAME_LENGTH)).max(MAX_EXCLUDED_NAMES),
+  libraryNames: z.array(NameTextSchema).max(MAX_LIBRARY_NAMES),
+  exclude: z.array(NameTextSchema).max(MAX_EXCLUDED_NAMES),
 });
 export type NamesRequest = z.infer<typeof NamesRequestSchema>;
 
@@ -132,7 +143,8 @@ export const ExplainRequestSchema = z.object({
   ...common,
   organism: ExplainOrganismSchema,
   facts: MeasuredFactsSchema,
-  warnings: z.array(RuleWarningSchema),
+  // Bounded by the rule limit, like every rule-keyed list (second review, 2026-12-21).
+  warnings: z.array(RuleWarningSchema).max(MAX_RULES_PER_ORGANISM),
 });
 export type ExplainRequest = z.infer<typeof ExplainRequestSchema>;
 

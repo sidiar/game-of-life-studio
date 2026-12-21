@@ -1,8 +1,8 @@
 import { MAX_ORGANISM_DESCRIPTION_LENGTH, MAX_ORGANISM_NAME_LENGTH } from '@gol/domain';
 
-// Every size bound RFC-009 Decision 4 puts on a designer request or result, in one place. They
-// bound the worst-case input cost the endpoint's ledger reserves before each model call (RFC-009
-// Decision 1), so they are part of the cap, not input hygiene. The app itself has no such limits
+// Every size bound RFC-009 Decision 4 puts on a designer request or result, in one place. They keep
+// each field sane; the body cap below is what bounds the worst-case input cost the endpoint's
+// ledger reserves before each model call (RFC-009 Decision 1). The app itself has no such limits
 // (the library is uncapped, M6), which is why the client keeps each request inside them rather
 // than relying on the endpoint to reject.
 
@@ -33,16 +33,42 @@ export const MAX_DEADLINE_MS = 15_000;
  * organism at the rule limits is larger in a non-Latin script. The largest organism-bearing request
  * measured (an `explain` with 3-byte text in every string and all 8 conditions of every rule on
  * `organismType`, see `requestSchemas.test.ts`) is 77,819 bytes, so an organism inside the rule
- * limits fits in any script and no feature fails by language (owner decision, 2026-12-21). The cap only
- * rejects an oversized body before parsing; model spend is bounded by the field limits, not by it.
+ * limits fits in any script and no feature fails by language (owner decision, 2026-12-21).
+ *
+ * The cap, not the field limits, bounds the cost (owner decision on the second review,
+ * 2026-12-21). Every string and list has a bound of its own and request text rejects control
+ * characters (6-byte JSON escapes), but the bounds multiply: an `explain` with every list full and
+ * every field at its limit is over 1.2 MB. So Story 8.3's ledger reserves on a full
+ * `MAX_REQUEST_BODY_BYTES` body, Story 8.2 times a body at the cap, and the client (Stories 8.8,
+ * 8.13, 8.17, 8.18) measures each body with `utf8ByteLength` before sending: over the cap, the
+ * action is disabled with its reason, like "too many rules", never sent (names keeps sending "as
+ * many library names as fit").
  */
 export const MAX_REQUEST_BODY_BYTES = 96 * 1024;
 
 /**
- * A palette token id, in a refine draft or a describe/refine result. A defence bound only (not in
- * RFC-009's list): the registry's ids are short kebab-case names.
+ * A palette token id: in a request's `palette`, a refine draft and a describe/refine result. The
+ * registry's ids are short kebab-case names.
  */
 export const MAX_COLOR_TOKEN_LENGTH = 64;
+
+/**
+ * A rule id, wherever one appears: a request rule, `keepId`, a `ruleFired` key, the three rule
+ * lists, a warning's `ruleIds`, a fact tag. 128, not 64: `@gol/domain` does not bound ids, and an
+ * imported organism may carry longer ones than the app's 36-character UUIDs. The client handles an
+ * organism over it like one over the rule limit: the action is disabled with its reason, never sent
+ * (Stories 8.8 and 8.13).
+ */
+export const MAX_RULE_ID_LENGTH = 128;
+
+/** An `organismType` condition's pattern, a library id: the same 128, for the same reason. */
+export const MAX_ORGANISM_TYPE_PATTERN_LENGTH = 128;
+
+/**
+ * Trait claims, in a describe/refine result and in a trait repair: one per claimable trait
+ * (`trend`, `oscillation`, `maxAge`).
+ */
+export const MAX_TRAIT_CLAIMS = 3;
 
 /** CAP-8: a names result is exactly this many suggestions. */
 export const NAME_SUGGESTION_COUNT = 5;

@@ -125,15 +125,15 @@ This stops other websites from using the endpoint through their visitors' browse
 ```ts
 // @gol/designer — the port. Every method resolves; none throws for an expected outcome.
 export interface OrganismDesigner {
-  describe(request: DescribeRequest, signal: AbortSignal): Promise<DesignerResult<DescribeOutput>>;
-  refine(request: RefineRequest, signal: AbortSignal): Promise<DesignerResult<DescribeOutput>>;
-  suggestNames(request: NamesRequest, signal: AbortSignal): Promise<DesignerResult<NamesOutput>>;
-  explain(request: ExplainRequest, signal: AbortSignal): Promise<DesignerResult<ExplainOutput>>;
+  describe(request: DescribeInput, signal: AbortSignal): Promise<DesignerResult<DescribeResult>>;
+  refine(request: RefineInput, signal: AbortSignal): Promise<DesignerResult<DescribeResult>>;
+  suggestNames(request: NamesInput, signal: AbortSignal): Promise<DesignerResult<NamesOutput>>;
+  explain(request: ExplainInput, signal: AbortSignal): Promise<DesignerResult<ExplainOutput>>;
   status(signal: AbortSignal): Promise<DesignerStatus>; // available | budget_exhausted | unavailable | not_configured
 }
 ```
 
-(`AbortSignal` is declared structurally in the package, so it needs no DOM lib.)
+(`AbortSignal` is declared structurally in the package, so it needs no DOM lib. The port takes `DescribeInput` / `RefineInput` / `NamesInput` / `ExplainInput`, each the wire request without `type` and `visitor`: those are transport fields the HTTP client adds when it builds the body, so the provider designer and the eval suite never see a visitor. `deadlineMs` stays on the port. `DescribeResult` is the organism variant of `DescribeOutput`; a decline travels as its own outcome (Decision 4). Owner decisions on Story 8.1's review, 2026-12-21.)
 
 `status()` resolves `unavailable` when the browser is offline, the endpoint cannot be reached, or its answer fails the schema. Like every other method, it never throws. When the app calls it is in Decision 10.
 
@@ -180,12 +180,12 @@ The rule generalises the existing one: **each `NEXT_PUBLIC_*` variable has exact
 
 | `type` | Capability | Request (besides `visitor`) | `result` on `ok` |
 |---|---|---|---|
-| `describe` | CAP-1/3/4 | `prompt` (1–280 characters, FR-9.5); `palette` (token ids). Optional `traitRepair: { draft, claims, measured }` | `DescribeOutput` |
-| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280); `palette` | `DescribeOutput` |
+| `describe` | CAP-1/3/4 | `prompt` (1–280 characters, FR-9.5); `palette` (token ids). Optional `traitRepair: { draft, claims, measured }` | `DescribeResult`, the organism; a decline travels as its outcome (`off_topic` / `unsafe` / `injection`), never as a `result` |
+| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280); `palette` | `DescribeResult`, as for `describe` |
 | `names` | CAP-8 | `organism` (name, description, rules); `libraryNames` (for duplicates only); `exclude` (names already shown this session) | `{ names: [5 × string] }` |
 | `explain` | CAP-9 | `organism` (rules with ids, description, name); `facts`; `warnings` | `{ sentences: TaggedSentence[] }` |
 
-Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, names already shown ≤ 100, palette tokens ≤ 64, body ≤ 96 KB), so the worst-case input cost of Decision 1 is bounded too. The string limits count characters and the body counts UTF-8 bytes, so the same organism is larger in a non-Latin script. Measured (Story 8.1), an `explain` request whose organism is at the rule limits, with both fact runs and five warnings each naming every rule, is 62,559 bytes with ASCII text and 77,819 bytes, the largest measured, with 3-byte (CJK) text in every string and every condition on `organismType`, against a cap of 98,304. So an organism at the rule limits fits in any script, and no feature fails by language (body cap raised from 64 KB, owner decision 2026-12-21). The cap only rejects an oversized body before parsing; the model's cost is bounded by the field limits. The app itself has no such limits (the library is uncapped, M6, and so are an organism's rules), so the client keeps every request inside them:
+Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, names already shown ≤ 100, palette tokens ≤ 64 each ≤ 64 characters, rule ids and `organismType` patterns ≤ 128 characters, warnings ≤ 50, trait claims ≤ 3, no control characters in request text, body ≤ 96 KB; the field bounds added on Story 8.1's second review, 2026-12-21), and the body cap bounds the worst-case input cost of Decision 1. The string limits count characters and the body counts UTF-8 bytes, so the same organism is larger in a non-Latin script. Measured (Story 8.1), an `explain` request whose organism is at the rule limits, with both fact runs and five warnings each naming every rule, is 62,559 bytes with ASCII text and 77,819 bytes, the largest measured, with 3-byte (CJK) text in every string and every condition on `organismType`, against a cap of 98,304. So an organism at the rule limits fits in any script, and no feature fails by language (body cap raised from 64 KB, owner decision 2026-12-21). The field limits multiply, so the largest body the schemas allow is far over the cap (an `explain` with every list full and every field at its limit measured 1,286,302 bytes); the body cap, not the field limits, is what bounds the cost. The ledger reserves on a full 98,304-byte body, and the endpoint's CPU time is measured on a body at the cap (owner decision on Story 8.1's second review, 2026-12-21). The app itself has no such limits (the library is uncapped, M6, and so are an organism's rules), so the client keeps every request inside them, and measures each body with `utf8ByteLength` before sending: a body over the cap disables the action with its reason, like too many rules:
 - **Library names never block a request.** The client sends the latest 100 names already shown, then as many library names as fit, up to 500. It checks the returned names against the full library and hides a duplicate, so a very large library can show fewer than 5.
 - **An organism over the rule limits** disables Suggest names, Explain and the follow-up, with the reason. It is never sent and reported as `unavailable`, which a retry could not fix. Explain's rule checks still run.
 

@@ -12,11 +12,14 @@ import {
   MAX_INSTRUCTION_LENGTH,
   MAX_LIBRARY_NAMES,
   MAX_ORGANISM_NAME_LENGTH,
+  MAX_ORGANISM_TYPE_PATTERN_LENGTH,
   MAX_PALETTE_TOKENS,
   MAX_PROMPT_LENGTH,
   MAX_REQUEST_BODY_BYTES,
+  MAX_RULE_ID_LENGTH,
   MAX_RULE_SUMMARY_LENGTH,
   MAX_RULES_PER_ORGANISM,
+  MAX_TRAIT_CLAIMS,
   NAME_SUGGESTION_COUNT,
 } from './limits';
 import {
@@ -117,6 +120,22 @@ const traitRepair = (rules = [generatedRule()]): Request => ({
     measured: { trend: 'stable' },
   },
 });
+
+const factsOf = () => ({ solo: run, neverFired: [], needsRival: [], needsTarget: [] });
+const warning = { warning: 'noBornRule', ruleIds: [] };
+const organismTypeCondition = (pattern: string) =>
+  ({ property: 'organismType', operator: 'eq', pattern }) as const;
+const ALL_CLAIMS = [
+  { fact: 'trend', value: 'grows' },
+  { fact: 'oscillation', value: 2 },
+  { fact: 'maxAge', value: 40 },
+  { fact: 'trend', value: 'stable' },
+];
+const claims = (count: number) => ALL_CLAIMS.slice(0, count);
+const withRepair = (patch: object): Request => {
+  const request = traitRepair();
+  return { ...request, traitRepair: { ...(request.traitRepair as object), ...patch } };
+};
 
 describe('the base fixtures', () => {
   const own: Record<keyof typeof base, z.ZodType> = {
@@ -390,6 +409,127 @@ const rows: Row[] = [
     ],
   ]),
 
+  // Bounds added on the second review (2026-12-21) so the field limits bound the body: rule id and
+  // organismType pattern ≤ 128, palette token ≤ 64, warnings ≤ 50, claims ≤ 3.
+  [
+    'explain rule id ≤ 128',
+    ExplainRequestSchema,
+    base.explain([{ ...identifiedRule(0), id: text(MAX_RULE_ID_LENGTH) }]),
+    base.explain([{ ...identifiedRule(0), id: text(MAX_RULE_ID_LENGTH + 1) }]),
+  ],
+  [
+    'refine rule id ≤ 128',
+    RefineRequestSchema,
+    base.refine([{ ...identifiedRule(0), id: text(MAX_RULE_ID_LENGTH) }]),
+    base.refine([{ ...identifiedRule(0), id: text(MAX_RULE_ID_LENGTH + 1) }]),
+  ],
+  [
+    'explain ruleFired key ≤ 128',
+    ExplainRequestSchema,
+    {
+      ...base.explain(),
+      facts: { ...factsOf(), solo: { ...run, ruleFired: { [text(MAX_RULE_ID_LENGTH)]: 1 } } },
+    },
+    {
+      ...base.explain(),
+      facts: { ...factsOf(), solo: { ...run, ruleFired: { [text(MAX_RULE_ID_LENGTH + 1)]: 1 } } },
+    },
+  ],
+  [
+    'explain rule list entry ≤ 128',
+    ExplainRequestSchema,
+    { ...base.explain(), facts: { ...factsOf(), neverFired: [text(MAX_RULE_ID_LENGTH)] } },
+    { ...base.explain(), facts: { ...factsOf(), neverFired: [text(MAX_RULE_ID_LENGTH + 1)] } },
+  ],
+  [
+    'explain warning rule id ≤ 128',
+    ExplainRequestSchema,
+    {
+      ...base.explain(),
+      warnings: [{ warning: 'unsatisfiable', ruleIds: [text(MAX_RULE_ID_LENGTH)] }],
+    },
+    {
+      ...base.explain(),
+      warnings: [{ warning: 'unsatisfiable', ruleIds: [text(MAX_RULE_ID_LENGTH + 1)] }],
+    },
+  ],
+  [
+    'generated keepId ≤ 128',
+    DescribeOutputSchema,
+    generatedDraft([{ ...generatedRule(), keepId: text(MAX_RULE_ID_LENGTH) } as never]),
+    generatedDraft([{ ...generatedRule(), keepId: text(MAX_RULE_ID_LENGTH + 1) } as never]),
+  ],
+  [
+    'explain warnings ≤ 50',
+    ExplainRequestSchema,
+    { ...base.explain(), warnings: times(MAX_RULES_PER_ORGANISM, () => warning) },
+    { ...base.explain(), warnings: times(MAX_RULES_PER_ORGANISM + 1, () => warning) },
+  ],
+  ...(
+    [
+      [
+        'refine',
+        RefineRequestSchema,
+        (c: unknown) => base.refine([{ ...identifiedRule(0), conditions: [c] } as never]),
+      ],
+      [
+        'names',
+        NamesRequestSchema,
+        (c: unknown) => base.names([{ ...requestRule(), conditions: [c] } as never]),
+      ],
+      [
+        'explain',
+        ExplainRequestSchema,
+        (c: unknown) => base.explain([{ ...identifiedRule(0), conditions: [c] } as never]),
+      ],
+      [
+        'traitRepair.draft',
+        DescribeRequestSchema,
+        (c: unknown) => traitRepair([{ ...generatedRule(), conditions: [c] } as never]),
+      ],
+      [
+        'generated',
+        DescribeOutputSchema,
+        (c: unknown) => generatedDraft([{ ...generatedRule(), conditions: [c] } as never]),
+      ],
+    ] as const
+  ).map(([label, schema, withCondition]): Row => [
+    `${label} organismType pattern ≤ 128`,
+    schema,
+    withCondition(organismTypeCondition(text(MAX_ORGANISM_TYPE_PATTERN_LENGTH))),
+    withCondition(organismTypeCondition(text(MAX_ORGANISM_TYPE_PATTERN_LENGTH + 1))),
+  ]),
+  [
+    'describe palette token ≤ 64',
+    DescribeRequestSchema,
+    { ...base.describe(), palette: [text(MAX_COLOR_TOKEN_LENGTH)] },
+    { ...base.describe(), palette: [text(MAX_COLOR_TOKEN_LENGTH + 1)] },
+  ],
+  [
+    'refine palette token ≤ 64',
+    RefineRequestSchema,
+    { ...base.refine(), palette: [text(MAX_COLOR_TOKEN_LENGTH)] },
+    { ...base.refine(), palette: [text(MAX_COLOR_TOKEN_LENGTH + 1)] },
+  ],
+  [
+    'generated claims ≤ 3',
+    DescribeOutputSchema,
+    { ...generatedDraft(), claims: claims(MAX_TRAIT_CLAIMS) },
+    { ...generatedDraft(), claims: claims(MAX_TRAIT_CLAIMS + 1) },
+  ],
+  [
+    'traitRepair claims ≤ 3',
+    DescribeRequestSchema,
+    withRepair({ claims: claims(MAX_TRAIT_CLAIMS) }),
+    withRepair({ claims: claims(MAX_TRAIT_CLAIMS + 1) }),
+  ],
+  [
+    'traitRepair.draft claims ≤ 3',
+    DescribeRequestSchema,
+    withRepair({ draft: { ...generatedDraft(), claims: claims(MAX_TRAIT_CLAIMS) } }),
+    withRepair({ draft: { ...generatedDraft(), claims: claims(MAX_TRAIT_CLAIMS + 1) } }),
+  ],
+
   // results
   [
     'names result: exactly 5 (upper)',
@@ -433,6 +573,73 @@ describe('every size bound of RFC-009 Decision 4, at and just past its limit', (
   it.each(rows)('%s', (_bound, schema, atLimit, pastLimit) => {
     expect(schema.safeParse(atLimit).success).toBe(true);
     expect(schema.safeParse(pastLimit).success).toBe(false);
+  });
+});
+
+// Second review (2026-12-21): request text rejects control characters, the characters
+// `JSON.stringify` writes as 6-byte `\u00XX` escapes, so the field limits bound the body.
+describe('control characters in request text', () => {
+  const withDraftOf =
+    (make: () => Request, key: string) =>
+    (patch: object): Request => ({ ...make(), [key]: { ...(make()[key] as object), ...patch } });
+  const refineDraft = withDraftOf(() => base.refine(), 'draft');
+  const namesOrganism = withDraftOf(() => base.names(), 'organism');
+  const explainOrganism = withDraftOf(() => base.explain(), 'organism');
+
+  const fields: [field: string, schema: z.ZodType, withText: (value: string) => unknown][] = [
+    ['describe prompt', DescribeRequestSchema, (v) => ({ ...base.describe(), prompt: v })],
+    ['refine instruction', RefineRequestSchema, (v) => ({ ...base.refine(), instruction: v })],
+    ['refine history turn', RefineRequestSchema, (v) => ({ ...base.refine(), history: [v] })],
+    ['refine draft name', RefineRequestSchema, (v) => refineDraft({ name: v })],
+    ['refine draft description', RefineRequestSchema, (v) => refineDraft({ description: v })],
+    [
+      'refine rule summary',
+      RefineRequestSchema,
+      (v) => base.refine([{ ...identifiedRule(0), summary: v }]),
+    ],
+    ['names organism name', NamesRequestSchema, (v) => namesOrganism({ name: v })],
+    ['names organism description', NamesRequestSchema, (v) => namesOrganism({ description: v })],
+    [
+      'names rule summary',
+      NamesRequestSchema,
+      (v) => base.names([{ ...requestRule(), summary: v }]),
+    ],
+    ['names library name', NamesRequestSchema, (v) => ({ ...base.names(), libraryNames: [v] })],
+    ['names excluded name', NamesRequestSchema, (v) => ({ ...base.names(), exclude: [v] })],
+    ['explain organism name', ExplainRequestSchema, (v) => explainOrganism({ name: v })],
+    [
+      'explain organism description',
+      ExplainRequestSchema,
+      (v) => explainOrganism({ description: v }),
+    ],
+    [
+      'explain rule summary',
+      ExplainRequestSchema,
+      (v) => base.explain([{ ...identifiedRule(0), summary: v }]),
+    ],
+    [
+      'traitRepair.draft name',
+      DescribeRequestSchema,
+      (v) => withRepair({ draft: { ...generatedDraft(), name: v } }),
+    ],
+    [
+      'traitRepair.draft rule summary',
+      DescribeRequestSchema,
+      (v) => traitRepair([{ ...generatedRule(), summary: v }]),
+    ],
+    ['generated name', DescribeOutputSchema, (v) => ({ ...generatedDraft(), name: v })],
+    [
+      'generated rule summary',
+      DescribeOutputSchema,
+      (v) => generatedDraft([{ ...generatedRule(), summary: v }]),
+    ],
+  ];
+
+  it.each(fields)('%s rejects a control character', (_field, schema, withText) => {
+    expect(schema.safeParse(withText('Coral \u6c34 Bloom\u200b')).success).toBe(true);
+    for (const control of ['\n', '\t', '\u0000', '\u001f', '\u007f', '\u0085']) {
+      expect(schema.safeParse(withText(`Coral${control}Bloom`)).success).toBe(false);
+    }
   });
 });
 
@@ -507,9 +714,9 @@ describe('request shapes', () => {
   });
 });
 
-// Story 8.2 measures the endpoint's CPU time with the largest request the schemas allow and reuses
-// this builder for it, so it is built at the limits with realistic worst-case strings rather than
-// made small enough to pass. The string limits count UTF-16 units and the body cap counts UTF-8
+// The largest request the APP builds: an organism at the rule limits, with realistic worst-case
+// strings (36-character UUID ids, 3 seeds, warnings and fact lists naming the organism's own rules)
+// rather than made small enough to pass. Story 8.2 times a body at the cap, not this one. The string limits count UTF-16 units and the body cap counts UTF-8
 // bytes, so the builder takes the character every string is made of (1 byte in ASCII, 3 in CJK)
 // and whether every condition is the longest one, `organismType` with a UUID pattern; the default
 // alternates it with a numeric `range` at 65534.
@@ -571,15 +778,14 @@ describe('the 96 KB request body', () => {
 
   // MEASURED, each an explain request with an organism at the rule limits (50 rules × 8
   // conditions), solo and rival fact runs naming every rule, and five warnings each naming all 50
-  // rules (more than a real organism produces). The last row is the largest of the four, the one
-  // Story 8.2 should time: 3-byte text in every string and every condition on `organismType`. It
-  // is why the cap is 96 KB and not 64 (owner decision, 2026-12-21): at 64 KB (65,536 bytes) the
+  // rules (more than a real organism produces). The last row is the largest of the four: 3-byte
+  // text in every string and every condition on `organismType`. It is why the cap is 96 KB and not 64 (owner decision, 2026-12-21): at 64 KB (65,536 bytes) the
   // last two did not fit, and the second had 377 bytes to spare.
   //
-  // It is NOT the schema maximum. The fixture runs the protocol's 3 seeds where the schema allows
-  // `MAX_FACT_SEEDS`, and the fields with no bound of their own (a rule id, an `organismType`
-  // pattern, the number of warnings) are held to realistic values; those are bounded by the body
-  // cap alone (second review, 2026-12-21, an open decision in the story file).
+  // It is NOT the schema maximum, and is not meant to be: the field limits multiply, so the largest
+  // body the schemas allow is over 1.2 MB (an `explain` with every list full and every field at its
+  // limit, measured on the second review). The body cap bounds the cost; the client measures each
+  // body and disables an action whose body is over it (owner decision, second review, 2026-12-21).
   it.each([
     ['ASCII text, mixed conditions', {}, 62_559],
     ['ASCII text, every condition organismType', { allOrganismType: true }, 65_159],

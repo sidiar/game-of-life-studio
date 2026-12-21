@@ -39,7 +39,8 @@ export type NamesVerdict = { ok: true; names: string[] } | { ok: false; errors: 
  * suggestion, never a blocklist entry, so the list cannot leak through the repair prompt.
  *
  * A blocklist entry matches by WORDS: the name and the entry are each split into words on any run
- * of characters that is not a letter or a digit, and the entry matches when its words equal the
+ * of characters that is not a letter, a combining mark or a digit (after removing format
+ * characters, see `wordKeys`), and the entry matches when its words equal the
  * name's or appear in it as a contiguous run. So `spiral` blocks "Spiral-Fern", "Spiral!" and
  * "Quiet_Spiral", and a two-word entry matches as a phrase. Whole-name equality alone could never
  * anticipate what a model writes, and substring matching would reject innocent names that merely
@@ -115,16 +116,23 @@ function readNames(output: unknown): unknown {
 
 const CONTROL = /\p{Cc}/u;
 const INVISIBLE = /[\p{Cf}\s]/gu;
-const NON_WORD = /[^\p{L}\p{N}]+/u;
+const FORMAT = /\p{Cf}/gu;
+const NON_WORD = /[^\p{L}\p{M}\p{N}]+/u;
 
 /**
- * The words of a name, each through `nameKey`. Normalised to NFC BEFORE the split: a decomposed
- * `é` is `e` plus a combining mark, which is not a letter, so splitting first would cut "Café" in
- * NFD into "Cafe" and miss an entry written in NFC.
+ * The words of a name or a blocklist entry, each through `nameKey`, for the blocklist comparison
+ * only. Normalised to NFC first (a decomposed `é` must meet a composed one), then format characters
+ * (`\p{Cf}`: U+200B, a soft hyphen, ZWJ/ZWNJ) are removed, so "Spi\u200bral" is the word `spiral` it
+ * renders as; then the text is split on runs that are neither a letter, a combining mark nor a
+ * digit. Combining marks count as word characters, because the scripts that write vowels or tone as
+ * marks (Devanagari, Thai, Arabic) would otherwise be cut at each mark and matched on what is left
+ * (owner decision on the second review, 2026-12-21). `nameKey`, duplicate detection and the name
+ * the user sees keep their format characters.
  */
 function wordKeys(text: string): string[] {
   return text
     .normalize('NFC')
+    .replace(FORMAT, '')
     .split(NON_WORD)
     .filter((word) => word.length > 0)
     .map(nameKey);

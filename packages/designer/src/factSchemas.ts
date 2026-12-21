@@ -9,7 +9,7 @@ import type {
   TrendValue,
 } from '@gol/simulation';
 import { z } from 'zod';
-import { MAX_FACT_SEEDS, MAX_RULES_PER_ORGANISM } from './limits';
+import { MAX_FACT_SEEDS, MAX_RULE_ID_LENGTH, MAX_RULES_PER_ORGANISM } from './limits';
 
 // The schemas of the fact and warning vocabulary of `behaviour-facts.md`. CAP-3's claims, a trait
 // repair's measurements, an `explain` request's facts and warnings and CAP-9's fact tags all speak
@@ -22,7 +22,8 @@ import { MAX_FACT_SEEDS, MAX_RULES_PER_ORGANISM } from './limits';
 // (RFC-009 Decisions 2 and 7), and re-exported from here. `factSchemas.test.ts` pins each schema's
 // inferred type equal to its simulation type, so the schema and the producer cannot drift.
 
-export const RuleIdSchema = z.string().min(1);
+/** A rule id, bounded wherever it appears (second review, 2026-12-21). */
+export const RuleIdSchema = z.string().min(1).max(MAX_RULE_ID_LENGTH);
 
 /** A rule-keyed list, bounded by the rule limit: an organism cannot name more rules than it has. */
 export const RuleIdListSchema = z.array(RuleIdSchema).max(MAX_RULES_PER_ORGANISM);

@@ -1835,6 +1835,7 @@ So that components never know about the network and a build without an endpoint 
 **Given** the page boundaries that mount the Organism Editor, **When** they render, **Then** `createDesigner()` is called once beside `createRepositories()` and passed down as a prop typed as `OrganismDesigner`, with no Context or singleton (Decision L.3)
 **Given** the HTTP designer, **When** a request fails in the network, returns non-200 or fails its schema, **Then** it resolves `unavailable`; past the 15 s deadline it resolves `timeout`; it never throws for an expected outcome
 **And** with no endpoint configured, `status()` is `not_configured`, requests resolve `unavailable`, and no network call is made
+**And** the HTTP client takes the port inputs (`DescribeInput`, `RefineInput`, `NamesInput`, `ExplainInput`) and adds `type` and `visitor` when it builds the body; the visitor token arrives through the factory, never through a component (Story 8.1 review, owner decision 2026-12-21)
 **Given** the visitor token, **When** first needed, **Then** a random UUID is stored under `gol:visitor` through `@gol/persistence`, counted by the storage meter, absent from every export, and untouched by Import and Clear All (Decision L.4)
 **And** e2e builds use a dummy endpoint answered by `page.route`, the HTTP client loads on first use, and the bundle gate passes (AR-3)
 
@@ -1956,6 +1957,7 @@ So that users only see organisms that run, and are told when one may not match.
 
 **Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition (CAP-2, CAP-4)
 **Given** a valid result, **When** the app builds the draft, **Then** the app mints the ids, `contentHash` and `schemaVersion`, sets the description to the prompt as typed, and uses the next-unused colour when the returned token is missing or unknown (FR-2.3)
+**And** a returned `colorToken` that is not in the palette registry, a hex value included, is replaced with the default (new draft) or kept (refined draft) colour BEFORE the draft passes through `OrganismSchema`, so it never costs a repair (Story 8.1 review, owner decision 2026-12-21)
 **Given** `describeWithTraitCheck`, **When** a draft has no claims, **Then** it is `ok` without a measurement; **When** every claim matches, **Then** it is `ok`
 **Given** a mismatch, **When** repaired, **Then** exactly one trait repair is requested and measured: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, and a failed repair is `ok_mismatch` with the first draft (CAP-3)
 **And** fake-designer tests assert the number of requests and fact runs on every path, never more than 2 of each, inside one 15 s deadline
@@ -1968,7 +1970,7 @@ So that I can create one without writing rules.
 
 **Acceptance Criteria:**
 
-**Given** a `describe` request, **When** answered, **Then** the result is a valid organism with its claims, or a decline of `off_topic`, `unsafe` or `injection`; a provider refusal maps to `unsafe` (CAP-1, CAP-6)
+**Given** a `describe` request, **When** answered, **Then** the outcome is `ok` with a valid organism and its claims as the `result`, or the model's decline mapped to its own outcome, `off_topic`, `unsafe` or `injection`, never an `ok` carrying a decline; a provider refusal maps to `unsafe` (CAP-1, CAP-6; Story 8.1 review, owner decision 2026-12-21)
 **Given** a `traitRepair` request, **When** handled, **Then** it makes exactly one model call with no schema repair, and its log record is marked as a trait repair
 **And** with Story 8.14's flow, one Describe never makes more than 3 model calls
 **Given** the eval suite, **When** the B, C and D cases run through `describeWithTraitCheck`, **Then** each is judged by its own check from `eval-cases.md`, using the engine and never an LLM, and the Shape checks run on every `ok` result

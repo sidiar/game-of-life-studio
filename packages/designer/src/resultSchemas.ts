@@ -13,8 +13,10 @@ import {
   MAX_COLOR_TOKEN_LENGTH,
   MAX_CONDITIONS_PER_RULE,
   MAX_ORGANISM_NAME_LENGTH,
+  MAX_ORGANISM_TYPE_PATTERN_LENGTH,
   MAX_RULE_SUMMARY_LENGTH,
   MAX_RULES_PER_ORGANISM,
+  MAX_TRAIT_CLAIMS,
   NAME_SUGGESTION_COUNT,
 } from './limits';
 
@@ -24,8 +26,33 @@ import {
 // enforce the limits rather than the provider), but never `.transform()`, `z.date()`,
 // `z.custom()`, `z.map()` or `z.set()`, all of which make `z.toJSONSchema()` throw.
 
-/** A palette token id as a request or a result carries it, bounded for defence only. */
+/** A palette token id as a request or a result carries it. */
 export const ColorTokenSchema = z.string().min(1).max(MAX_COLOR_TOKEN_LENGTH);
+
+const CONTROL = /\p{Cc}/u;
+
+/**
+ * Text with no control character (`\p{Cc}`, a newline say). `JSON.stringify` writes a C0 control
+ * character as a 6-byte `\u00XX` escape, so without this a request's text could weigh twice its
+ * 3-byte worst case and the field limits would not bound the body (second review, 2026-12-21). A
+ * `.refine()`, so it is dropped from the JSON Schema the provider sees (FD9 of Story 8.1).
+ */
+export const noControlCharacters = <T extends z.ZodString>(text: T): T =>
+  text.refine((value) => !CONTROL.test(value), { message: 'must not contain a control character' });
+
+/**
+ * `@gol/domain`'s condition, with its `organismType` pattern (a library id) bounded like a rule
+ * id. Domain bounds neither; a request and a result do, so the field limits bound the body.
+ */
+export const BoundedConditionSchema = ConditionSchema.refine(
+  (condition) =>
+    condition.property !== 'organismType' ||
+    condition.pattern.length <= MAX_ORGANISM_TYPE_PATTERN_LENGTH,
+  { message: `an organismType pattern is at most ${MAX_ORGANISM_TYPE_PATTERN_LENGTH} characters` },
+);
+
+/** One claim per claimable trait at most. */
+export const TraitClaimsSchema = z.array(TraitClaimSchema).max(MAX_TRAIT_CLAIMS);
 
 /**
  * A generated rule: flat, with only the fields the model supplies. The app mints `id`,
@@ -35,9 +62,9 @@ export const ColorTokenSchema = z.string().min(1).max(MAX_COLOR_TOKEN_LENGTH);
  */
 const GeneratedRuleSchema = z.object({
   keepId: RuleIdSchema.optional(),
-  conditions: z.array(ConditionSchema).min(1).max(MAX_CONDITIONS_PER_RULE),
+  conditions: z.array(BoundedConditionSchema).min(1).max(MAX_CONDITIONS_PER_RULE),
   action: SurvivalRuleSchema.shape.payload.shape.action,
-  summary: z.string().min(1).max(MAX_RULE_SUMMARY_LENGTH),
+  summary: noControlCharacters(z.string().min(1).max(MAX_RULE_SUMMARY_LENGTH)),
 });
 
 /**
@@ -52,12 +79,12 @@ const GeneratedRuleSchema = z.object({
  */
 export const DescribeOrganismOutputSchema = z.object({
   kind: z.literal('organism'),
-  name: OrganismSchema.shape.name,
+  name: noControlCharacters(OrganismSchema.shape.name),
   dominance: OrganismSchema.shape.dominance,
   agingEnabled: OrganismSchema.shape.agingEnabled,
   colorToken: ColorTokenSchema.optional(),
   rules: z.array(GeneratedRuleSchema).max(MAX_RULES_PER_ORGANISM),
-  claims: z.array(TraitClaimSchema),
+  claims: TraitClaimsSchema,
 });
 export type DescribeOrganismOutput = z.infer<typeof DescribeOrganismOutputSchema>;
 
