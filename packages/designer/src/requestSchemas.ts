@@ -28,14 +28,15 @@ import {
   BoundedConditionSchema,
   ColorTokenSchema,
   DescribeOrganismOutputSchema,
-  noControlCharacters,
+  noControlCharactersExceptBreaksAndTabs as requestText,
   TraitClaimsSchema,
 } from './resultSchemas';
 import { VisitorTokenSchema } from './visitorToken';
 
 // The four request types of `POST /v1/design` (RFC-009 Decision 4). Every string has a length
 // bound and every list a count bound, and request text (prompt, instruction, history, names,
-// description, summaries) rejects control characters (second review, 2026-12-21). The bounds keep
+// description, summaries) rejects control characters other than a line break or a tab (second
+// review, 2026-12-21; line breaks and tabs allowed on the third review). The bounds keep
 // each field sane, but they multiply, so they do not bound the body: the body as a whole is capped
 // separately (`MAX_REQUEST_BODY_BYTES`, which is what bounds the cost the ledger reserves), because
 // a parsed object has no body to measure.
@@ -53,7 +54,7 @@ const RequestConditionsSchema = z.array(BoundedConditionSchema).min(1).max(MAX_C
 const RequestRuleSchema = z.object({
   conditions: RequestConditionsSchema,
   action: RuleActionSchema,
-  summary: noControlCharacters(SurvivalRuleSchema.shape.payload.shape.summary),
+  summary: requestText(SurvivalRuleSchema.shape.payload.shape.summary),
 });
 
 /** The same rule with its id, which `explain` tags cite and a refine's `keepId` refers back to. */
@@ -63,8 +64,8 @@ const rulesOf = <T extends z.ZodType>(rule: T) => z.array(rule).max(MAX_RULES_PE
 
 // The organism in a request is the Editor's draft, not an `OrganismSchema` record: it may have no
 // id yet (create mode), and its name may be empty, because asking for a name is the point of CAP-8.
-const NameTextSchema = noControlCharacters(z.string().max(MAX_ORGANISM_NAME_LENGTH));
-const DraftDescriptionSchema = noControlCharacters(
+const NameTextSchema = requestText(z.string().max(MAX_ORGANISM_NAME_LENGTH));
+const DraftDescriptionSchema = requestText(
   z.string().max(MAX_ORGANISM_DESCRIPTION_LENGTH),
 ).optional();
 
@@ -101,7 +102,7 @@ const common = { visitor: VisitorTokenSchema, deadlineMs: DeadlineMsSchema };
 export const DescribeRequestSchema = z.object({
   type: z.literal('describe'),
   ...common,
-  prompt: noControlCharacters(z.string().min(1).max(MAX_PROMPT_LENGTH)),
+  prompt: requestText(z.string().min(1).max(MAX_PROMPT_LENGTH)),
   palette: PaletteSchema,
   // Set only on the one trait repair (RFC-009 Decision 5): the first draft, what it claimed, and
   // what was measured. The endpoint answers it with exactly one model call.
@@ -119,10 +120,8 @@ export const RefineRequestSchema = z.object({
   type: z.literal('refine'),
   ...common,
   draft: RefineDraftSchema,
-  history: z
-    .array(noControlCharacters(z.string().max(MAX_HISTORY_TURN_LENGTH)))
-    .max(MAX_HISTORY_TURNS),
-  instruction: noControlCharacters(z.string().min(1).max(MAX_INSTRUCTION_LENGTH)),
+  history: z.array(requestText(z.string().max(MAX_HISTORY_TURN_LENGTH))).max(MAX_HISTORY_TURNS),
+  instruction: requestText(z.string().min(1).max(MAX_INSTRUCTION_LENGTH)),
   palette: PaletteSchema,
 });
 export type RefineRequest = z.infer<typeof RefineRequestSchema>;
@@ -132,7 +131,8 @@ export const NamesRequestSchema = z.object({
   ...common,
   organism: NamesOrganismSchema,
   // For duplicates only. The client sends as many as fit (RFC-009 Decision 4), so an entry may be
-  // an empty name; like all request text, it may not hold a control character.
+  // an empty name; like all request text, it may hold a line break or a tab but no other control
+  // character.
   libraryNames: z.array(NameTextSchema).max(MAX_LIBRARY_NAMES),
   exclude: z.array(NameTextSchema).max(MAX_EXCLUDED_NAMES),
 });

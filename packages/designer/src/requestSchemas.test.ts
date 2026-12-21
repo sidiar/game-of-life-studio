@@ -577,8 +577,10 @@ describe('every size bound of RFC-009 Decision 4, at and just past its limit', (
 });
 
 // Second review (2026-12-21): request text rejects control characters (`\p{Cc}`), most of which
-// `JSON.stringify` writes as 6-byte `\u00XX` escapes.
-describe('control characters in request text', () => {
+// `JSON.stringify` writes as 6-byte `\u00XX` escapes. Third review (owner decision, 2026-12-21):
+// request text allows a line feed, a carriage return and a tab (2-byte escapes users type);
+// generated text (a name, a rule summary) still rejects every control character.
+describe('control characters in request and generated text', () => {
   const withDraftOf =
     (make: () => Request, key: string) =>
     (patch: object): Request => ({ ...make(), [key]: { ...(make()[key] as object), ...patch } });
@@ -586,37 +588,46 @@ describe('control characters in request text', () => {
   const namesOrganism = withDraftOf(() => base.names(), 'organism');
   const explainOrganism = withDraftOf(() => base.explain(), 'organism');
 
-  const fields: [field: string, schema: z.ZodType, withText: (value: string) => unknown][] = [
-    ['describe prompt', DescribeRequestSchema, (v) => ({ ...base.describe(), prompt: v })],
-    ['refine instruction', RefineRequestSchema, (v) => ({ ...base.refine(), instruction: v })],
-    ['refine history turn', RefineRequestSchema, (v) => ({ ...base.refine(), history: [v] })],
-    ['refine draft name', RefineRequestSchema, (v) => refineDraft({ name: v })],
-    ['refine draft description', RefineRequestSchema, (v) => refineDraft({ description: v })],
+  const requestFields: [field: string, schema: z.ZodType, withText: (value: string) => unknown][] =
     [
-      'refine rule summary',
-      RefineRequestSchema,
-      (v) => base.refine([{ ...identifiedRule(0), summary: v }]),
-    ],
-    ['names organism name', NamesRequestSchema, (v) => namesOrganism({ name: v })],
-    ['names organism description', NamesRequestSchema, (v) => namesOrganism({ description: v })],
-    [
-      'names rule summary',
-      NamesRequestSchema,
-      (v) => base.names([{ ...requestRule(), summary: v }]),
-    ],
-    ['names library name', NamesRequestSchema, (v) => ({ ...base.names(), libraryNames: [v] })],
-    ['names excluded name', NamesRequestSchema, (v) => ({ ...base.names(), exclude: [v] })],
-    ['explain organism name', ExplainRequestSchema, (v) => explainOrganism({ name: v })],
-    [
-      'explain organism description',
-      ExplainRequestSchema,
-      (v) => explainOrganism({ description: v }),
-    ],
-    [
-      'explain rule summary',
-      ExplainRequestSchema,
-      (v) => base.explain([{ ...identifiedRule(0), summary: v }]),
-    ],
+      ['describe prompt', DescribeRequestSchema, (v) => ({ ...base.describe(), prompt: v })],
+      ['refine instruction', RefineRequestSchema, (v) => ({ ...base.refine(), instruction: v })],
+      ['refine history turn', RefineRequestSchema, (v) => ({ ...base.refine(), history: [v] })],
+      ['refine draft name', RefineRequestSchema, (v) => refineDraft({ name: v })],
+      ['refine draft description', RefineRequestSchema, (v) => refineDraft({ description: v })],
+      [
+        'refine rule summary',
+        RefineRequestSchema,
+        (v) => base.refine([{ ...identifiedRule(0), summary: v }]),
+      ],
+      ['names organism name', NamesRequestSchema, (v) => namesOrganism({ name: v })],
+      ['names organism description', NamesRequestSchema, (v) => namesOrganism({ description: v })],
+      [
+        'names rule summary',
+        NamesRequestSchema,
+        (v) => base.names([{ ...requestRule(), summary: v }]),
+      ],
+      ['names library name', NamesRequestSchema, (v) => ({ ...base.names(), libraryNames: [v] })],
+      ['names excluded name', NamesRequestSchema, (v) => ({ ...base.names(), exclude: [v] })],
+      ['explain organism name', ExplainRequestSchema, (v) => explainOrganism({ name: v })],
+      [
+        'explain organism description',
+        ExplainRequestSchema,
+        (v) => explainOrganism({ description: v }),
+      ],
+      [
+        'explain rule summary',
+        ExplainRequestSchema,
+        (v) => base.explain([{ ...identifiedRule(0), summary: v }]),
+      ],
+    ];
+
+  // The model's own output, also when a trait repair carries it back in a request.
+  const generatedFields: [
+    field: string,
+    schema: z.ZodType,
+    withText: (value: string) => unknown,
+  ][] = [
     [
       'traitRepair.draft name',
       DescribeRequestSchema,
@@ -635,11 +646,59 @@ describe('control characters in request text', () => {
     ],
   ];
 
-  it.each(fields)('%s rejects a control character', (_field, schema, withText) => {
+  const breaksAndTabs = ['\n', '\r', '\t', '\r\n'];
+  const otherControls = ['\u0000', '\u0007', '\u000b', '\u001f', '\u007f', '\u0085'];
+
+  it.each(requestFields)(
+    '%s allows a line break or a tab and rejects any other control character',
+    (_field, schema, withText) => {
+      expect(schema.safeParse(withText('Coral \u6c34 Bloom\u200b')).success).toBe(true);
+      for (const allowed of breaksAndTabs) {
+        expect(schema.safeParse(withText(`Coral${allowed}Bloom`)).success).toBe(true);
+      }
+      for (const control of otherControls) {
+        expect(schema.safeParse(withText(`Coral${control}Bloom`)).success).toBe(false);
+      }
+    },
+  );
+
+  it.each(generatedFields)('%s rejects every control character', (_field, schema, withText) => {
     expect(schema.safeParse(withText('Coral \u6c34 Bloom\u200b')).success).toBe(true);
-    for (const control of ['\n', '\t', '\u0000', '\u001f', '\u007f', '\u0085']) {
+    for (const control of [...breaksAndTabs, ...otherControls]) {
       expect(schema.safeParse(withText(`Coral${control}Bloom`)).success).toBe(false);
     }
+  });
+
+  const multiLine = 'Grows in rings.\nFades at the edge.';
+
+  it('accepts a multi-line organism description in names, explain and refine', () => {
+    expect(NamesRequestSchema.safeParse(namesOrganism({ description: multiLine })).success).toBe(
+      true,
+    );
+    expect(
+      ExplainRequestSchema.safeParse(explainOrganism({ description: multiLine })).success,
+    ).toBe(true);
+    expect(RefineRequestSchema.safeParse(refineDraft({ description: multiLine })).success).toBe(
+      true,
+    );
+  });
+
+  it('accepts a two-line describe prompt', () => {
+    const request = { ...base.describe(), prompt: 'A coral that spreads\r\nand then fades' };
+    expect(DescribeRequestSchema.safeParse(request).success).toBe(true);
+  });
+
+  it('accepts a library name holding a tab, so one stored name never blocks a names request', () => {
+    const request = { ...base.names(), libraryNames: ['Coral\tBloom', 'Fern'] };
+    expect(NamesRequestSchema.safeParse(request).success).toBe(true);
+  });
+
+  it('still rejects a request whose text holds another control character (U+0007)', () => {
+    const result = NamesRequestSchema.safeParse(namesOrganism({ description: 'Coral\u0007Bloom' }));
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(
+      'must not contain a control character other than a line break or a tab',
+    );
   });
 });
 

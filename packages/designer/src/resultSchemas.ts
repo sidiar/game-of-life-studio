@@ -32,14 +32,29 @@ export const ColorTokenSchema = z.string().min(1).max(MAX_COLOR_TOKEN_LENGTH);
 const CONTROL = /\p{Cc}/u;
 
 /**
- * Text with no control character (`\p{Cc}`: C0, DEL and C1, so a newline and a tab too).
- * `JSON.stringify` writes most C0 characters as a 6-byte `\u00XX` escape (a newline or a tab takes
- * 2), so without this a field's text could weigh twice its 3-byte worst case (second review,
- * 2026-12-21). A `.refine()`, so it is dropped from the JSON Schema the provider sees (FD9 of
+ * Text with no control character (`\p{Cc}`: C0, DEL and C1, so a newline and a tab too), for
+ * generated text: a name and a rule summary the model wrote. `JSON.stringify` writes most C0
+ * characters as a 6-byte `\u00XX` escape (a newline or a tab takes 2), so without this a field's
+ * text could weigh twice its 3-byte worst case (second review, 2026-12-21). Request text uses the
+ * looser `noControlCharactersExceptBreaksAndTabs` below (third review). A `.refine()`, so it is dropped from the JSON Schema the provider sees (FD9 of
  * Story 8.1).
  */
 export const noControlCharacters = <T extends z.ZodString>(text: T): T =>
   text.refine((value) => !CONTROL.test(value), { message: 'must not contain a control character' });
+
+const CONTROL_OTHER_THAN_BREAK_OR_TAB = /[^\P{Cc}\n\r\t]/u;
+
+/**
+ * Request text: no control character other than a line feed, a carriage return or a tab. Users
+ * type those (a description is a `<textarea>`, a prompt may be pasted across lines), and
+ * `JSON.stringify` writes each as a 2-byte escape; every other `\p{Cc}` character, most of which
+ * take the 6-byte `\u00XX` escape, is still rejected (owner decision on the third review,
+ * 2026-12-21). Generated text (a name, a rule summary) stays strict with `noControlCharacters`.
+ */
+export const noControlCharactersExceptBreaksAndTabs = <T extends z.ZodString>(text: T): T =>
+  text.refine((value) => !CONTROL_OTHER_THAN_BREAK_OR_TAB.test(value), {
+    message: 'must not contain a control character other than a line break or a tab',
+  });
 
 /**
  * `@gol/domain`'s condition, with its `organismType` pattern (a library id) bounded like a rule
