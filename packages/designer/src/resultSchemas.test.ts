@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { CROSS_RUN_FACTS } from './factSchemas';
+import { MAX_COLOR_TOKEN_LENGTH } from './limits';
+import { designerResponseSchema } from './outcomes';
 import {
   DescribeOutputSchema,
+  DescribeResultSchema,
   ExplainOutputSchema,
   NamesOutputSchema,
   TaggedSentenceSchema,
@@ -25,6 +29,7 @@ const organism = {
 describe('result schemas are representable as JSON Schema (Story 8.2 sends them to the provider)', () => {
   it.each([
     ['DescribeOutputSchema', DescribeOutputSchema],
+    ['DescribeResultSchema', DescribeResultSchema],
     ['NamesOutputSchema', NamesOutputSchema],
     ['TaggedSentenceSchema', TaggedSentenceSchema],
     ['ExplainOutputSchema', ExplainOutputSchema],
@@ -65,14 +70,25 @@ describe('DescribeOutputSchema', () => {
     expect(withSummary('x'.repeat(121))).toBe(false);
   });
 
-  it('constrains name, dominance and colour as OrganismSchema does', () => {
+  it('constrains name and dominance as OrganismSchema does', () => {
     expect(DescribeOutputSchema.safeParse({ ...organism, name: 'x'.repeat(51) }).success).toBe(
       false,
     );
     expect(DescribeOutputSchema.safeParse({ ...organism, dominance: 0 }).success).toBe(false);
+  });
+
+  it('parses a hex colorToken: an unknown token the client falls back from, not a failure', () => {
     expect(DescribeOutputSchema.safeParse({ ...organism, colorToken: '#ff0000' }).success).toBe(
-      false,
+      true,
     );
+  });
+
+  it('bounds colorToken at 1-64 characters', () => {
+    const withToken = (colorToken: string) =>
+      DescribeOutputSchema.safeParse({ ...organism, colorToken }).success;
+    expect(withToken('x'.repeat(MAX_COLOR_TOKEN_LENGTH))).toBe(true);
+    expect(withToken('x'.repeat(MAX_COLOR_TOKEN_LENGTH + 1))).toBe(false);
+    expect(withToken('')).toBe(false);
   });
 
   it('never accepts the system fields the app mints', () => {
@@ -100,6 +116,28 @@ describe('DescribeOutputSchema', () => {
   });
 });
 
+describe('the wire result of describe and refine', () => {
+  const response = designerResponseSchema(DescribeResultSchema);
+
+  it('is the organism variant only: a decline never rides on `ok`', () => {
+    expect(response.safeParse({ outcome: 'ok', result: organism }).success).toBe(true);
+    expect(
+      response.safeParse({ outcome: 'ok', result: { kind: 'decline', reason: 'off_topic' } })
+        .success,
+    ).toBe(false);
+    expect(DescribeResultSchema.safeParse({ kind: 'decline', reason: 'unsafe' }).success).toBe(
+      false,
+    );
+  });
+
+  it.each(['off_topic', 'unsafe', 'injection'])(
+    'carries a %s decline as its own outcome',
+    (outcome) => {
+      expect(response.safeParse({ outcome }).success).toBe(true);
+    },
+  );
+});
+
 describe('TaggedSentenceSchema', () => {
   it.each([
     ['a fact tag', { kind: 'fact', fact: 'trend', run: 'solo', value: 'stable' }],
@@ -112,7 +150,10 @@ describe('TaggedSentenceSchema', () => {
       { kind: 'fact', fact: 'oscillation', run: 'solo', value: [2, 2, 'none'] },
     ],
     ['a saturated age', { kind: 'fact', fact: 'maxAge', run: 'solo', value: { atLeast: 7 } }],
-    ['a rule-list fact', { kind: 'fact', fact: 'neverFired', run: 'solo', value: ['r1', 'r2'] }],
+    ...CROSS_RUN_FACTS.map((fact): [string, unknown] => [
+      `a cross-run fact without a run (${fact})`,
+      { kind: 'fact', fact, value: ['r1'] },
+    ]),
     ['a rule tag', { kind: 'rule', ruleId: 'r1' }],
     ['a warning tag', { kind: 'warning', warning: 'noBornRule', ruleIds: [] }],
   ])('accepts %s', (_label, tag) => {

@@ -185,7 +185,7 @@ The rule generalises the existing one: **each `NEXT_PUBLIC_*` variable has exact
 | `names` | CAP-8 | `organism` (name, description, rules); `libraryNames` (for duplicates only); `exclude` (names already shown this session) | `{ names: [5 × string] }` |
 | `explain` | CAP-9 | `organism` (rules with ids, description, name); `facts`; `warnings` | `{ sentences: TaggedSentence[] }` |
 
-Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, names already shown ≤ 100, palette tokens ≤ 64, body ≤ 64 KB), so the worst-case input cost of Decision 1 is bounded too. An organism at the rule limits is about 42 KB, so it fits. The app itself has no such limits (the library is uncapped, M6, and so are an organism's rules), so the client keeps every request inside them:
+Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, library names ≤ 500, names already shown ≤ 100, palette tokens ≤ 64, body ≤ 96 KB), so the worst-case input cost of Decision 1 is bounded too. The string limits count characters and the body counts UTF-8 bytes, so the same organism is larger in a non-Latin script. Measured (Story 8.1), an `explain` request whose organism is at the rule limits, with both fact runs and five warnings each naming every rule, is 62.6 KB with ASCII text and 77.8 KB, the worst case, with 3-byte (CJK) text in every string and every condition on `organismType`. So an organism at the rule limits fits in any script, and no feature fails by language (body cap raised from 64 KB, owner decision 2026-12-21). The cap only rejects an oversized body before parsing; the model's cost is bounded by the field limits. The app itself has no such limits (the library is uncapped, M6, and so are an organism's rules), so the client keeps every request inside them:
 - **Library names never block a request.** The client sends the latest 100 names already shown, then as many library names as fit, up to 500. It checks the returned names against the full library and hides a duplicate, so a very large library can show fewer than 5.
 - **An organism over the rule limits** disables Suggest names, Explain and the follow-up, with the reason. It is never sent and reported as `unavailable`, which a retry could not fix. Explain's rule checks still run.
 
@@ -212,6 +212,8 @@ Each request schema bounds its sizes (rules ≤ 50, conditions per rule ≤ 8, l
            | { kind: 'rule', ruleId }
            | { kind: 'warning', warning, ruleIds } }
 ```
+
+`run` is required on a per-run fact and absent on the three cross-run facts, `neverFired`, `needsRival` and `needsTarget`, which are derived across both runs (owner decision 2026-12-21, Story 8.1).
 
 `validateExplainOutput` rejects the whole response (schema repair, then `invalid_output`) when any of these hold: a sentence has no tag; a fact tag names a fact or run it was not given, or a `value` that differs from the measured one (compared on a canonical form, Decision 6); a rule or warning id does not exist; a `neverFired` or `needsTarget` rule, or a warning it was given, is not named by some tag ("rules that never fired and every warning are named", CAP-9).
 

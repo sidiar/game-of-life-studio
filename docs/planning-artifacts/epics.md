@@ -1757,7 +1757,7 @@ So that the three can never disagree about a request, a result or an outcome.
 **Given** the monorepo, **When** `packages/designer` (`@gol/designer`) is added, **Then** it exports the `OrganismDesigner` port, the `DesignerStatus` values and `DesignerOutcomeSchema` with every id in `failure-modes.md` (RFC-009 Decision 2)
 **And** it depends only on `@gol/domain`, `@gol/simulation` and schema tooling, with no DOM types, `fetch`, provider SDK or prompt text, enforced by the existing boundary checks, and carries the ≥90% per-file coverage gate (AR-39)
 **Given** the four request types, **When** their schemas are defined, **Then** `describe`, `refine`, `names` and `explain` all have request and result schemas now, with every size bound in RFC-009 Decision 4, because Story 8.2 measures the largest request they allow
-**And** tests cover each bound at and just past its limit, including an organism at the rule limits fitting the 64 KB body
+**And** tests cover each bound at and just past its limit, including an organism at the rule limits fitting the 96 KB body (raised from 64 KB so that it fits in any script: owner decision 2026-12-21, Story 8.1 review)
 **Given** a names result, **When** `validateNamesOutput` runs, **Then** it accepts only 5 names, distinct ignoring case, 1–`MAX_ORGANISM_NAME_LENGTH` characters, none matching a library or excluded name, and none on a blocklist passed in by the caller (CAP-8)
 **And** `createFakeDesigner(script)` in `@gol/test-utils` can return every outcome for every method
 

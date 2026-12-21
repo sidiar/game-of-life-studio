@@ -1,14 +1,14 @@
 import {
   DESIGNER_STATUSES,
   WIRE_FAILURE_OUTCOMES,
-  type DescribeOrganismOutput,
-  type DescribeRequest,
+  type DescribeInput,
+  type DescribeResult,
   type DesignerAbortSignal,
   type DesignerResult,
   type DesignerStatus,
-  type ExplainRequest,
-  type NamesRequest,
-  type RefineRequest,
+  type ExplainInput,
+  type NamesInput,
+  type RefineInput,
 } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import { createFakeDesigner, type FakeDesignerScript } from './fakeDesigner';
@@ -21,22 +21,20 @@ const signal: DesignerAbortSignal = {
   removeEventListener: () => undefined,
 };
 
-const VISITOR = '3f2b8c1e-9a4d-4b6e-8f10-2c3d4e5f6a7b';
-const common = { visitor: VISITOR, deadlineMs: 15_000 };
-const rule: NamesRequest['organism']['rules'][number] = {
+// Port inputs carry no `type` and no `visitor`: those are the HTTP client's to add.
+const common = { deadlineMs: 15_000 };
+const rule: NamesInput['organism']['rules'][number] = {
   conditions: [{ property: 'neighborCount', operator: 'eq', pattern: 3 }],
   action: 'born',
   summary: 'Born with three neighbours',
 };
 
-const describeRequest: DescribeRequest = {
-  type: 'describe',
+const describeRequest: DescribeInput = {
   ...common,
   prompt: 'A coral that grows in rings',
   palette: [],
 };
-const refineRequest: RefineRequest = {
-  type: 'refine',
+const refineRequest: RefineInput = {
   ...common,
   draft: {
     name: '',
@@ -49,15 +47,13 @@ const refineRequest: RefineRequest = {
   instruction: 'Slower',
   palette: [],
 };
-const namesRequest: NamesRequest = {
-  type: 'names',
+const namesRequest: NamesInput = {
   ...common,
   organism: { name: '', rules: [rule] },
   libraryNames: [],
   exclude: [],
 };
-const explainRequest: ExplainRequest = {
-  type: 'explain',
+const explainRequest: ExplainInput = {
   ...common,
   organism: { name: 'Coral', rules: [{ ...rule, id: 'r1' }] },
   facts: {
@@ -75,7 +71,7 @@ const explainRequest: ExplainRequest = {
   warnings: [],
 };
 
-const organism: DescribeOrganismOutput = {
+const organism: DescribeResult = {
   kind: 'organism',
   name: 'Coral Bloom',
   dominance: 5,
@@ -87,7 +83,7 @@ const organism: DescribeOrganismOutput = {
 // One `ok` answer per request method, and how to call it.
 const METHODS = {
   describe: {
-    ok: { kind: 'decline', reason: 'off_topic' },
+    ok: organism,
     call: (d: ReturnType<typeof createFakeDesigner>) => d.describe(describeRequest, signal),
     request: describeRequest,
   },
@@ -179,6 +175,21 @@ describe('createFakeDesigner', () => {
     ).toThrow('scripted describe answer 2 is not a valid response');
   });
 
+  it('rejects an ok carrying a decline: a decline is scripted as its own outcome', async () => {
+    expect(() =>
+      createFakeDesigner({
+        describe: [
+          {
+            outcome: 'ok',
+            result: { kind: 'decline', reason: 'off_topic' },
+          } as unknown as DesignerResult<never>,
+        ],
+      }),
+    ).toThrow('scripted describe answer 1 is not a valid response');
+    const designer = createFakeDesigner({ refine: [{ outcome: 'injection' }] });
+    await expect(designer.refine(refineRequest, signal)).resolves.toEqual({ outcome: 'injection' });
+  });
+
   it('rejects ok_mismatch in a script: no port method returns it', () => {
     expect(() =>
       createFakeDesigner({
@@ -230,7 +241,7 @@ describe('createFakeDesigner', () => {
 
   it('records the request as it was sent, even if the caller edits it afterwards', async () => {
     const designer = createFakeDesigner({ suggestNames: [{ outcome: 'unavailable' }] });
-    const request: NamesRequest = { ...namesRequest, exclude: ['Coral'] };
+    const request: NamesInput = { ...namesRequest, exclude: ['Coral'] };
     await designer.suggestNames(request, signal);
     request.exclude.push('Added later');
     expect(designer.calls[0]?.request).toEqual({ ...namesRequest, exclude: ['Coral'] });

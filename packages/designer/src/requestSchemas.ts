@@ -26,7 +26,7 @@ import {
   MAX_PROMPT_LENGTH,
   MAX_RULES_PER_ORGANISM,
 } from './limits';
-import { DescribeOrganismOutputSchema } from './resultSchemas';
+import { ColorTokenSchema, DescribeOrganismOutputSchema } from './resultSchemas';
 import { VisitorTokenSchema } from './visitorToken';
 
 // The four request types of `POST /v1/design` (RFC-009 Decision 4). Each bounds its sizes so the
@@ -77,7 +77,7 @@ const RefineDraftSchema = z.object({
   description: DraftDescriptionSchema,
   dominance: z.number().int().min(MIN_DOMINANCE).max(MAX_DOMINANCE),
   agingEnabled: z.boolean(),
-  colorToken: z.string().min(1),
+  colorToken: ColorTokenSchema,
   rules: rulesOf(IdentifiedRequestRuleSchema),
 });
 

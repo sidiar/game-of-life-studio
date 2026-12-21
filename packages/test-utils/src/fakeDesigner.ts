@@ -1,20 +1,20 @@
 import {
   designerResponseSchema,
-  DescribeOutputSchema,
+  DescribeResultSchema,
   DesignerStatusSchema,
   ExplainOutputSchema,
   NamesOutputSchema,
-  type DescribeOutput,
-  type DescribeRequest,
+  type DescribeInput,
+  type DescribeResult,
   type DesignerAbortSignal,
   type DesignerResult,
   type DesignerStatus,
+  type ExplainInput,
   type ExplainOutput,
-  type ExplainRequest,
+  type NamesInput,
   type NamesOutput,
-  type NamesRequest,
   type OrganismDesigner,
-  type RefineRequest,
+  type RefineInput,
 } from '@gol/designer';
 
 /**
@@ -23,8 +23,8 @@ import {
  * bodies (RFC-009 Decision 2), which only works if a script can be written out as JSON.
  */
 export interface FakeDesignerScript {
-  describe?: readonly DesignerResult<DescribeOutput>[];
-  refine?: readonly DesignerResult<DescribeOutput>[];
+  describe?: readonly DesignerResult<DescribeResult>[];
+  refine?: readonly DesignerResult<DescribeResult>[];
   suggestNames?: readonly DesignerResult<NamesOutput>[];
   explain?: readonly DesignerResult<ExplainOutput>[];
   status?: readonly DesignerStatus[];
@@ -32,10 +32,13 @@ export interface FakeDesignerScript {
 
 export type FakeDesignerMethod = keyof FakeDesignerScript;
 
-/** One call as the fake received it. `request` is absent for `status()`, which takes none. */
+/**
+ * One call as the fake received it: the port's input, without the wire's `type` and `visitor`,
+ * which only the HTTP client adds. `request` is absent for `status()`, which takes none.
+ */
 export interface FakeDesignerCall {
   method: FakeDesignerMethod;
-  request?: DescribeRequest | RefineRequest | NamesRequest | ExplainRequest;
+  request?: DescribeInput | RefineInput | NamesInput | ExplainInput;
   signal: DesignerAbortSignal;
 }
 
@@ -53,8 +56,10 @@ const FAKE_DESIGNER_METHODS = [
 ] as const satisfies readonly FakeDesignerMethod[];
 
 const SCHEMAS = {
-  describe: designerResponseSchema(DescribeOutputSchema),
-  refine: designerResponseSchema(DescribeOutputSchema),
+  // The wire result: a scripted `ok` carrying a decline is rejected here, as the client would reject
+  // it; a decline is scripted as its own outcome (`{ outcome: 'off_topic' }`).
+  describe: designerResponseSchema(DescribeResultSchema),
+  refine: designerResponseSchema(DescribeResultSchema),
   suggestNames: designerResponseSchema(NamesOutputSchema),
   explain: designerResponseSchema(ExplainOutputSchema),
   status: DesignerStatusSchema,

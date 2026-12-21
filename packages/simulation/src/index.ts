@@ -132,3 +132,17 @@ export type {
   StepRenderer,
 } from './loop/simulationLoop';
 export { stepGridBuffers } from './loop/stepGridBuffers';
+
+// The fact and warning vocabulary (RFC-009 Decisions 6-7) — plain types, declared with their
+// producer: the fact runner and the rule checks (Stories 8.9-8.11) return these values, and
+// @gol/designer's Zod schemas are pinned equal to them rather than declaring a second copy.
+export type {
+  ExtinctionValue,
+  MaxAgeValue,
+  MeasuredFacts,
+  OscillationValue,
+  RuleWarning,
+  RuleWarningId,
+  RunFacts,
+  TrendValue,
+} from './facts/types';

@@ -11,7 +11,14 @@
  * validators. No `fetch`, no provider SDK, no prompt text.
  */
 
-export type { DesignerAbortSignal, OrganismDesigner } from './organismDesigner';
+export type {
+  DescribeInput,
+  DesignerAbortSignal,
+  ExplainInput,
+  NamesInput,
+  OrganismDesigner,
+  RefineInput,
+} from './organismDesigner';
 
 export {
   DESIGNER_STATUSES,
@@ -33,6 +40,7 @@ export type {
 } from './outcomes';
 
 export {
+  MAX_COLOR_TOKEN_LENGTH,
   MAX_CONDITIONS_PER_RULE,
   MAX_DEADLINE_MS,
   MAX_EXCLUDED_NAMES,
@@ -56,6 +64,7 @@ export type { VisitorToken } from './visitorToken';
 
 export {
   ClaimableFactSchema,
+  CROSS_RUN_FACTS,
   ExtinctionValueSchema,
   FactIdSchema,
   FactRunSchema,
@@ -74,6 +83,7 @@ export {
 } from './factSchemas';
 export type {
   ClaimableFact,
+  CrossRunFact,
   ExtinctionValue,
   FactId,
   FactRun,
@@ -106,9 +116,11 @@ export type {
 } from './requestSchemas';
 
 export {
+  ColorTokenSchema,
   DescribeDeclineOutputSchema,
   DescribeOrganismOutputSchema,
   DescribeOutputSchema,
+  DescribeResultSchema,
   ExplainOutputSchema,
   NamesOutputSchema,
   TaggedSentenceSchema,
@@ -117,6 +129,7 @@ export type {
   DescribeDeclineOutput,
   DescribeOrganismOutput,
   DescribeOutput,
+  DescribeResult,
   ExplainOutput,
   NamesOutput,
   TaggedSentence,

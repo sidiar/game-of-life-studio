@@ -13,6 +13,8 @@ const errorsOf = (names: unknown, context: Partial<NamesValidationContext> = {})
 };
 
 const withFirst = (name: unknown) => [name, ...FIVE.slice(1)];
+/** Four clean names sharing no word with the blocklist tests' entries. */
+const besides = (name: string) => [name, 'Tide Walker', 'Ember Moss', 'Coral Bloom', 'Amber Reef'];
 
 // 'é' composed (U+00E9) and decomposed (e + U+0301): the same name to a reader.
 const COMPOSED = 'Caf\u00e9 Crawler';
@@ -55,6 +57,28 @@ describe('validateNamesOutput', () => {
     expect(check(withFirst(name)).ok).toBe(ok);
   });
 
+  it('rejects a name containing a control character, such as a newline', () => {
+    expect(errorsOf(withFirst('Coral\nBloom'))).toEqual([
+      'name 1 "Coral\\nBloom" contains a control character',
+    ]);
+    expect(errorsOf(withFirst('Coral\u0007'))).toEqual([
+      'name 1 "Coral\\u0007" contains a control character',
+    ]);
+  });
+
+  it('rejects a name with nothing visible once format characters and whitespace are removed', () => {
+    expect(errorsOf(withFirst('\u200b'))).toEqual(['name 1 "\u200b" has no visible characters']);
+    expect(errorsOf(withFirst('\u200b \u00ad\u200d'))).toEqual([
+      'name 1 "\u200b \u00ad\u200d" has no visible characters',
+    ]);
+  });
+
+  it('keeps a format character inside a visible name, and nameKey does not strip it', () => {
+    // ZWNJ is meaningful in Persian; stripping format characters would break such names.
+    expect(check(withFirst('\u0645\u06cc\u200c\u0631\u0648\u062f')).ok).toBe(true);
+    expect(nameKey('Foo\u200b')).not.toBe(nameKey('Foo'));
+  });
+
   it('rejects surrounding whitespace rather than trimming it', () => {
     expect(errorsOf(withFirst(' Coral Bloom'))).toEqual([
       'name 1 " Coral Bloom" has leading or trailing whitespace',
@@ -92,6 +116,38 @@ describe('validateNamesOutput', () => {
     it('rejects a whole-word hit inside a name', () => {
       expect(errorsOf(FIVE, { blocklist: ['SPIRAL'] })).toEqual([
         'name 5 "Quiet Spiral" is not allowed',
+      ]);
+    });
+
+    it.each(['Spiral-Fern', 'Spiral!', "Spiral's Bloom", 'Quiet_Spiral', 'Fern/SPIRAL/2'])(
+      'splits words on any non-letter, non-digit run, so `spiral` blocks %j',
+      (name) => {
+        expect(errorsOf(besides(name), { blocklist: ['spiral'] })).toEqual([
+          `name 1 ${JSON.stringify(name)} is not allowed`,
+        ]);
+      },
+    );
+
+    it('matches a multi-word entry as a phrase: a contiguous run of words, in order', () => {
+      const blocklist = ['glass fern'];
+      expect(errorsOf(besides('Old Glass-Fern Grove'), { blocklist })).toEqual([
+        'name 1 "Old Glass-Fern Grove" is not allowed',
+      ]);
+      expect(errorsOf(besides('Glass Fern'), { blocklist })).toHaveLength(1);
+      expect(check(besides('Fern of Glass'), { blocklist }).ok).toBe(true);
+      expect(check(besides('Glass Old Fern'), { blocklist }).ok).toBe(true);
+    });
+
+    it('splits an entry the same way, and ignores an entry with no words at all', () => {
+      expect(errorsOf(FIVE, { blocklist: ['  Tide--walker!'] })).toEqual([
+        'name 2 "Tide Walker" is not allowed',
+      ]);
+      expect(check(FIVE, { blocklist: ['--', ''] }).ok).toBe(true);
+    });
+
+    it('matches across NFC and NFD forms', () => {
+      expect(errorsOf(withFirst(DECOMPOSED), { blocklist: ['caf\u00e9'] })).toEqual([
+        `name 1 ${JSON.stringify(DECOMPOSED)} is not allowed`,
       ]);
     });
 

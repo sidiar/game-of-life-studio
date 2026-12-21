@@ -30,17 +30,25 @@ export type NamesVerdict = { ok: true; names: string[] } | { ok: false; errors: 
 
 /**
  * CAP-8's checks on a names result: exactly 5 names, distinct ignoring case, each
- * 1-`MAX_ORGANISM_NAME_LENGTH` characters with no surrounding whitespace, none matching a library
- * or excluded name, none on the blocklist.
+ * 1-`MAX_ORGANISM_NAME_LENGTH` characters with no surrounding whitespace, no control character and
+ * at least one visible character, none matching a library or excluded name, none on the blocklist.
  *
  * Never throws, and reports EVERY fault in one pass: the endpoint's single schema repair call
  * carries these errors back to the model (RFC-009 Decision 5), and a repair told about one fault
  * at a time would spend its only attempt fixing the first. An error names the offending
  * suggestion, never a blocklist entry, so the list cannot leak through the repair prompt.
  *
- * A blocklist entry matches when its key equals the whole name's key or the key of any
- * whitespace-delimited word of it. Whole-name equality alone could never anticipate what a model
- * writes, and substring matching would reject innocent names that merely contain a short entry.
+ * A blocklist entry matches by WORDS: the name and the entry are each split into words on any run
+ * of characters that is not a letter or a digit, and the entry matches when its words equal the
+ * name's or appear in it as a contiguous run. So `spiral` blocks "Spiral-Fern", "Spiral!" and
+ * "Quiet_Spiral", and a two-word entry matches as a phrase. Whole-name equality alone could never
+ * anticipate what a model writes, and substring matching would reject innocent names that merely
+ * contain a short entry ("Coral" holds `oral`).
+ *
+ * A control character (`\p{Cc}`, a newline say) is rejected outright, and so is a name with nothing
+ * left once format characters (`\p{Cf}`, U+200B say) and whitespace are removed. Neither is folded
+ * into `nameKey`: stripping format characters there would change what counts as a duplicate
+ * everywhere it is used and break scripts that need ZWJ/ZWNJ (owner decision, 2026-12-21).
  */
 export function validateNamesOutput(
   output: unknown,
@@ -58,7 +66,7 @@ export function validateNamesOutput(
 
   const library = new Set(context.libraryNames.map(nameKey));
   const excluded = new Set(context.exclude.map(nameKey));
-  const blocked = new Set(context.blocklist.map(nameKey));
+  const blocked = context.blocklist.map(wordKeys).filter((words) => words.length > 0);
   const seen = new Set<string>();
   const accepted: string[] = [];
 
@@ -78,6 +86,11 @@ export function validateNamesOutput(
       errors.push(`${label} is empty`);
       continue;
     }
+    if (trimmed.replace(INVISIBLE, '').length === 0) {
+      errors.push(`${label} ${quoted} has no visible characters`);
+      continue;
+    }
+    if (CONTROL.test(name)) errors.push(`${label} ${quoted} contains a control character`);
     if (trimmed !== name) errors.push(`${label} ${quoted} has leading or trailing whitespace`);
     if (trimmed.length > MAX_ORGANISM_NAME_LENGTH) {
       errors.push(`${label} ${quoted} is longer than ${MAX_ORGANISM_NAME_LENGTH} characters`);
@@ -88,7 +101,7 @@ export function validateNamesOutput(
     seen.add(key);
     if (library.has(key)) errors.push(`${label} ${quoted} is already a library name`);
     if (excluded.has(key)) errors.push(`${label} ${quoted} was already suggested`);
-    if (isBlocked(name, key, blocked)) errors.push(`${label} ${quoted} is not allowed`);
+    if (isBlocked(name, blocked)) errors.push(`${label} ${quoted} is not allowed`);
   }
 
   return errors.length === 0 ? { ok: true, names: accepted } : { ok: false, errors };
@@ -99,10 +112,31 @@ function readNames(output: unknown): unknown {
   return output.names;
 }
 
-function isBlocked(name: string, key: string, blocked: ReadonlySet<string>): boolean {
-  if (blocked.has(key)) return true;
-  return name
-    .trim()
-    .split(/\s+/)
-    .some((word) => blocked.has(nameKey(word)));
+const CONTROL = /\p{Cc}/u;
+const INVISIBLE = /[\p{Cf}\s]/gu;
+const NON_WORD = /[^\p{L}\p{N}]+/u;
+
+/**
+ * The words of a name, each through `nameKey`. Normalised to NFC BEFORE the split: a decomposed
+ * `é` is `e` plus a combining mark, which is not a letter, so splitting first would cut "Café" in
+ * NFD into "Cafe" and miss an entry written in NFC.
+ */
+function wordKeys(text: string): string[] {
+  return text
+    .normalize('NFC')
+    .split(NON_WORD)
+    .filter((word) => word.length > 0)
+    .map(nameKey);
+}
+
+function isBlocked(name: string, blocked: readonly string[][]): boolean {
+  const words = wordKeys(name);
+  return blocked.some((entry) => containsRun(words, entry));
+}
+
+function containsRun(words: readonly string[], run: readonly string[]): boolean {
+  for (let start = 0; start + run.length <= words.length; start += 1) {
+    if (run.every((word, offset) => words[start + offset] === word)) return true;
+  }
+  return false;
 }

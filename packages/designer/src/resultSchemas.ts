@@ -10,6 +10,7 @@ import {
   TraitClaimSchema,
 } from './factSchemas';
 import {
+  MAX_COLOR_TOKEN_LENGTH,
   MAX_CONDITIONS_PER_RULE,
   MAX_ORGANISM_NAME_LENGTH,
   MAX_RULE_SUMMARY_LENGTH,
@@ -22,6 +23,9 @@ import {
 // stay representable as JSON Schema: `.refine()` is fine (it is dropped, and our validators
 // enforce the limits rather than the provider), but never `.transform()`, `z.date()`,
 // `z.custom()`, `z.map()` or `z.set()`, all of which make `z.toJSONSchema()` throw.
+
+/** A palette token id as a request or a result carries it, bounded for defence only. */
+export const ColorTokenSchema = z.string().min(1).max(MAX_COLOR_TOKEN_LENGTH);
 
 /**
  * A generated rule: flat, with only the fields the model supplies. The app mints `id`,
@@ -38,34 +42,53 @@ const GeneratedRuleSchema = z.object({
 
 /**
  * The model's organism. `name`, `dominance` and `agingEnabled` are constrained as `OrganismSchema`
- * constrains them. `colorToken` is present only when the user asked for a colour, and is not
- * checked against the palette registry here: that registry stays in apps/web, and an unknown token
- * falls back to a default rather than failing validation.
+ * constrains them. `colorToken` is present only when the user asked for a colour, and is only a
+ * bounded string here: not checked against the palette registry (which stays in apps/web), and not
+ * held to `OrganismSchema`'s no-raw-hex guard either. A missing or unknown token is never a
+ * validation failure (RFC-009 Decision 4), and a hex value is just an unknown token: Story 8.14's
+ * client checks every returned token against the registry and falls back (a new draft takes the
+ * next unused default, a refined one keeps its colour), so AR-46 still holds for every SAVED
+ * organism, and a hex colour costs neither the schema repair nor the whole draft.
  */
 export const DescribeOrganismOutputSchema = z.object({
   kind: z.literal('organism'),
   name: OrganismSchema.shape.name,
   dominance: OrganismSchema.shape.dominance,
   agingEnabled: OrganismSchema.shape.agingEnabled,
-  colorToken: OrganismSchema.shape.colorToken.optional(),
+  colorToken: ColorTokenSchema.optional(),
   rules: z.array(GeneratedRuleSchema).max(MAX_RULES_PER_ORGANISM),
   claims: z.array(TraitClaimSchema),
 });
 export type DescribeOrganismOutput = z.infer<typeof DescribeOrganismOutputSchema>;
 
-/** `off_topic`, `unsafe` and `injection` reach the client as the model's own decline. */
+/** The model's own decline: off topic, unsafe, or an injection attempt. */
 export const DescribeDeclineOutputSchema = z.object({
   kind: z.literal('decline'),
   reason: z.enum(['off_topic', 'unsafe', 'injection']),
 });
 export type DescribeDeclineOutput = z.infer<typeof DescribeDeclineOutputSchema>;
 
-/** The result of both `describe` and `refine`. */
+/**
+ * What the MODEL answers to `describe` and `refine`: an organism or a decline. This is the output
+ * format the provider designer sends (Story 8.2) and validates at the endpoint; it never crosses
+ * the wire as a `result`. The endpoint maps a decline to its own outcome (`{ outcome: 'off_topic' |
+ * 'unsafe' | 'injection' }`, Story 8.15), the route a provider refusal already takes to `unsafe`
+ * (RFC-009 Decision 4), so a decline has exactly one wire encoding and a client switching on
+ * `outcome` can never open the Editor on one.
+ */
 export const DescribeOutputSchema = z.discriminatedUnion('kind', [
   DescribeOrganismOutputSchema,
   DescribeDeclineOutputSchema,
 ]);
 export type DescribeOutput = z.infer<typeof DescribeOutputSchema>;
+
+/**
+ * The wire `result` of an `ok` response to `describe` and `refine`: the organism variant only.
+ * `designerResponseSchema(DescribeResultSchema)` therefore rejects `{ outcome: 'ok', result: {
+ * kind: 'decline' } }`.
+ */
+export const DescribeResultSchema = DescribeOrganismOutputSchema;
+export type DescribeResult = DescribeOrganismOutput;
 
 /** CAP-8's suggestions. Distinctness and the library, exclude and blocklist checks are in `validateNamesOutput`. */
 export const NamesOutputSchema = z.object({
@@ -84,7 +107,9 @@ export const TaggedSentenceSchema = z.object({
     z.object({
       kind: z.literal('fact'),
       fact: FactIdSchema,
-      run: FactRunSchema,
+      // Required on a per-run fact, absent on a `CROSS_RUN_FACTS` one. Optional here so the model
+      // is never made to invent a run; Story 8.12's `validateExplainOutput` enforces the rule.
+      run: FactRunSchema.optional(),
       value: FactValueSchema,
       ruleId: RuleIdSchema.optional(),
     }),

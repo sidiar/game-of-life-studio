@@ -2,6 +2,7 @@ import { MAX_ORGANISM_DESCRIPTION_LENGTH } from '@gol/domain';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  MAX_COLOR_TOKEN_LENGTH,
   MAX_CONDITIONS_PER_RULE,
   MAX_DEADLINE_MS,
   MAX_EXCLUDED_NAMES,
@@ -280,6 +281,20 @@ const rows: Row[] = [
     { ...base.names(), exclude: [text(MAX_ORGANISM_NAME_LENGTH + 1)] },
   ],
 
+  // colour token (refine draft); a defence bound, the generated one is in resultSchemas.test.ts
+  [
+    'refine draft colorToken ≤ 64',
+    RefineRequestSchema,
+    {
+      ...base.refine(),
+      draft: { ...(base.refine().draft as object), colorToken: text(MAX_COLOR_TOKEN_LENGTH) },
+    },
+    {
+      ...base.refine(),
+      draft: { ...(base.refine().draft as object), colorToken: text(MAX_COLOR_TOKEN_LENGTH + 1) },
+    },
+  ],
+
   // palette (describe, refine)
   [
     'describe palette ≤ 64',
@@ -439,19 +454,21 @@ describe('request shapes', () => {
   });
 });
 
-// RFC-009 Decision 4 estimates an organism at the rule limits at about 42 KB. Story 8.2 measures
-// the endpoint's CPU time with the largest request the schemas allow and reuses this fixture as
-// that request, so it is built at the limits with realistic worst-case strings rather than made
-// small enough to pass.
-//
-// MEASURED: 62,559 bytes, inside the 65,536-byte cap with 2,977 to spare. The organism alone is
-// 45,618 bytes (RFC-009's ~42 KB estimate is a little low); the facts of a solo and a rival run add
-// 6,878, and five warnings each naming all 50 rules (more than any real organism produces) 9,944.
-function largestExplainRequest() {
+// Story 8.2 measures the endpoint's CPU time with the largest request the schemas allow and reuses
+// this builder for it, so it is built at the limits with realistic worst-case strings rather than
+// made small enough to pass. The string limits count UTF-16 units and the body cap counts UTF-8
+// bytes, so the builder takes the character every string is made of (1 byte in ASCII, 3 in CJK)
+// and whether every condition is the longest one, `organismType` with a UUID pattern; the default
+// alternates it with a numeric `range` at 65534.
+function largestExplainRequest({
+  char = 'x',
+  allOrganismType = false,
+}: { char?: string; allOrganismType?: boolean } = {}) {
+  const fill = (length: number) => char.repeat(length);
   const rules = times(MAX_RULES_PER_ORGANISM, (r) => ({
     id: uuid(r),
     conditions: times(MAX_CONDITIONS_PER_RULE, (c) =>
-      c % 2 === 0
+      allOrganismType || c % 2 === 0
         ? ({ property: 'organismType', operator: 'eq', pattern: uuid(1000 + c) } as const)
         : ({
             property: 'occupantNeighborCount',
@@ -460,7 +477,7 @@ function largestExplainRequest() {
           } as const),
     ),
     action: 'survive' as const,
-    summary: text(MAX_RULE_SUMMARY_LENGTH),
+    summary: fill(MAX_RULE_SUMMARY_LENGTH),
   }));
   const ruleIds = rules.map((rule) => rule.id);
   const factRun = {
@@ -475,8 +492,8 @@ function largestExplainRequest() {
     visitor: VISITOR,
     deadlineMs: MAX_DEADLINE_MS,
     organism: {
-      name: text(MAX_ORGANISM_NAME_LENGTH),
-      description: text(MAX_ORGANISM_DESCRIPTION_LENGTH),
+      name: fill(MAX_ORGANISM_NAME_LENGTH),
+      description: fill(MAX_ORGANISM_DESCRIPTION_LENGTH),
       rules,
     },
     facts: {
@@ -492,16 +509,33 @@ function largestExplainRequest() {
   };
 }
 
-describe('the 64 KB request body', () => {
-  it('is 65,536 UTF-8 bytes', () => {
-    expect(MAX_REQUEST_BODY_BYTES).toBe(65_536);
+const CJK = '\u6c34'; // 水: one UTF-16 unit, three UTF-8 bytes
+
+describe('the 96 KB request body', () => {
+  it('is 98,304 UTF-8 bytes', () => {
+    expect(MAX_REQUEST_BODY_BYTES).toBe(98_304);
   });
 
-  it('fits an explain request whose organism is at the rule limits (62,559 bytes)', () => {
-    const request = largestExplainRequest();
+  // MEASURED, each an explain request with an organism at the rule limits (50 rules × 8
+  // conditions), solo and rival fact runs naming every rule, and five warnings each naming all 50
+  // rules (more than a real organism produces). The last row is the worst organism-bearing request
+  // the schemas allow, the one Story 8.2 should time: 3-byte text in every string and every
+  // condition on `organismType`. It is why the cap is 96 KB and not 64 (owner decision,
+  // 2026-12-21): at 64 KB the last three did not fit.
+  it.each([
+    ['ASCII text, mixed conditions', {}, 62_559],
+    ['ASCII text, every condition organismType', { allOrganismType: true }, 65_159],
+    ['3-byte (CJK) text, mixed conditions', { char: CJK }, 75_219],
+    [
+      '3-byte (CJK) text, every condition organismType',
+      { char: CJK, allOrganismType: true },
+      77_819,
+    ],
+  ] as const)('fits an organism at the rule limits: %s (%i bytes)', (_label, options, measured) => {
+    const request = largestExplainRequest(options);
     expect(ExplainRequestSchema.safeParse(request).success).toBe(true);
     const bytes = utf8ByteLength(JSON.stringify(request));
-    expect(bytes).toBe(62_559);
+    expect(bytes).toBe(measured);
     expect(bytes).toBeLessThanOrEqual(MAX_REQUEST_BODY_BYTES);
   });
 });
