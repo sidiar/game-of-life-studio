@@ -13,7 +13,16 @@
     // @gol/test-utils is a cycle in the package graph (RFC-009 Decision 2 puts
     // the fake in test-utils and has designer depend on simulation), and with
     // ^build on these tasks `turbo run build` fails with "Cyclic dependency
-    // detected" (Story 8.1).
+    // detected" (Story 8.1). Turbo still prints "WARNING  Circular package
+    // dependency detected" on every run; that is this cycle, and it is expected.
+    //
+    // ⚠️ ^build also did one thing silently: it put every dependency's sources
+    // into these tasks' cache keys. With no edge, a change under packages/*
+    // alone leaves web#build:standalone's hash unchanged, so turbo would restore
+    // the previous `out/**` and bundle:check, e2e and the deploy artifact would
+    // all read a stale export (CI restores .turbo across commits). apps/web's
+    // own turbo.json therefore lists packages/*/src as `inputs` of both tasks
+    // (Story 8.1 second review). Do not drop them there.
     "build": {
       "outputs": []
     },

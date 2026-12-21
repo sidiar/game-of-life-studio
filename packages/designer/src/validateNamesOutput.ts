@@ -86,11 +86,12 @@ export function validateNamesOutput(
       errors.push(`${label} is empty`);
       continue;
     }
+    // Before the "nothing visible" exit below, so a name with both faults reports both.
+    if (CONTROL.test(name)) errors.push(`${label} ${quoted} contains a control character`);
     if (trimmed.replace(INVISIBLE, '').length === 0) {
       errors.push(`${label} ${quoted} has no visible characters`);
       continue;
     }
-    if (CONTROL.test(name)) errors.push(`${label} ${quoted} contains a control character`);
     if (trimmed !== name) errors.push(`${label} ${quoted} has leading or trailing whitespace`);
     if (trimmed.length > MAX_ORGANISM_NAME_LENGTH) {
       errors.push(`${label} ${quoted} is longer than ${MAX_ORGANISM_NAME_LENGTH} characters`);

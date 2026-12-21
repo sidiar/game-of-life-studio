@@ -203,7 +203,7 @@ development_status:
   # docs/specs/spec-describe-an-organism/, RFC-009, Decision L). 8-2 needs a Cloudflare account and
   # a development Anthropic key from Sidiar, and stops for a ruling if the Worker misses the CPU limit.
   epic-8: in-progress
-  8-1-designer-contract-package: review
+  8-1-designer-contract-package: in-progress
   8-2-worker-skeleton-live-platform-checks: backlog
   8-3-spend-ledger-rate-limits: backlog
   8-4-name-suggestions-at-the-endpoint: backlog

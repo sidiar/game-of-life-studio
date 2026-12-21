@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CROSS_RUN_FACTS } from './factSchemas';
 import { MAX_COLOR_TOKEN_LENGTH } from './limits';
-import { designerResponseSchema } from './outcomes';
+import { designerResponseSchema, WIRE_FAILURE_OUTCOMES } from './outcomes';
 import {
+  DescribeDeclineOutputSchema,
   DescribeOutputSchema,
   DescribeResultSchema,
   ExplainOutputSchema,
@@ -128,6 +129,17 @@ describe('the wire result of describe and refine', () => {
     expect(DescribeResultSchema.safeParse({ kind: 'decline', reason: 'unsafe' }).success).toBe(
       false,
     );
+  });
+
+  // The endpoint maps a model decline to the outcome of the same id (Story 8.15), so every decline
+  // reason must BE a wire failure outcome: a fourth reason added without its outcome fails here.
+  it('has a wire failure outcome for every reason a model may decline with', () => {
+    const reasons = DescribeDeclineOutputSchema.shape.reason.options;
+    expect(reasons).toEqual(['off_topic', 'unsafe', 'injection']);
+    for (const reason of reasons) {
+      expect(WIRE_FAILURE_OUTCOMES).toContain(reason);
+      expect(response.safeParse({ outcome: reason }).success).toBe(true);
+    }
   });
 
   it.each(['off_topic', 'unsafe', 'injection'])(

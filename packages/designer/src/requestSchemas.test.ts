@@ -1,4 +1,4 @@
-import { MAX_ORGANISM_DESCRIPTION_LENGTH } from '@gol/domain';
+import { MAX_DOMINANCE, MAX_ORGANISM_DESCRIPTION_LENGTH, MIN_DOMINANCE } from '@gol/domain';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
@@ -295,6 +295,59 @@ const rows: Row[] = [
     },
   ],
 
+  [
+    'refine draft colorToken ≥ 1',
+    RefineRequestSchema,
+    { ...base.refine(), draft: { ...(base.refine().draft as object), colorToken: text(1) } },
+    { ...base.refine(), draft: { ...(base.refine().draft as object), colorToken: '' } },
+  ],
+
+  // the draft's own fields: the domain's limits, on a name that may be empty (refine, names, explain)
+  ...(
+    [
+      ['refine draft', RefineRequestSchema, base.refine, 'draft'],
+      ['names organism', NamesRequestSchema, base.names, 'organism'],
+      ['explain organism', ExplainRequestSchema, base.explain, 'organism'],
+    ] as const
+  ).flatMap(([label, schema, make, key]): Row[] => {
+    const withDraft = (patch: object) => ({
+      ...make(),
+      [key]: { ...(make()[key] as object), ...patch },
+    });
+    return [
+      [
+        `${label} name ≤ 50`,
+        schema,
+        withDraft({ name: text(MAX_ORGANISM_NAME_LENGTH) }),
+        withDraft({ name: text(MAX_ORGANISM_NAME_LENGTH + 1) }),
+      ],
+      [
+        `${label} description ≤ 280`,
+        schema,
+        withDraft({ description: text(MAX_ORGANISM_DESCRIPTION_LENGTH) }),
+        withDraft({ description: text(MAX_ORGANISM_DESCRIPTION_LENGTH + 1) }),
+      ],
+    ];
+  }),
+  [
+    'refine draft dominance ≤ MAX_DOMINANCE',
+    RefineRequestSchema,
+    { ...base.refine(), draft: { ...(base.refine().draft as object), dominance: MAX_DOMINANCE } },
+    {
+      ...base.refine(),
+      draft: { ...(base.refine().draft as object), dominance: MAX_DOMINANCE + 1 },
+    },
+  ],
+  [
+    'refine draft dominance ≥ MIN_DOMINANCE',
+    RefineRequestSchema,
+    { ...base.refine(), draft: { ...(base.refine().draft as object), dominance: MIN_DOMINANCE } },
+    {
+      ...base.refine(),
+      draft: { ...(base.refine().draft as object), dominance: MIN_DOMINANCE - 1 },
+    },
+  ],
+
   // palette (describe, refine)
   [
     'describe palette ≤ 64',
@@ -518,10 +571,15 @@ describe('the 96 KB request body', () => {
 
   // MEASURED, each an explain request with an organism at the rule limits (50 rules × 8
   // conditions), solo and rival fact runs naming every rule, and five warnings each naming all 50
-  // rules (more than a real organism produces). The last row is the worst organism-bearing request
-  // the schemas allow, the one Story 8.2 should time: 3-byte text in every string and every
-  // condition on `organismType`. It is why the cap is 96 KB and not 64 (owner decision,
-  // 2026-12-21): at 64 KB the last three did not fit.
+  // rules (more than a real organism produces). The last row is the largest of the four, the one
+  // Story 8.2 should time: 3-byte text in every string and every condition on `organismType`. It
+  // is why the cap is 96 KB and not 64 (owner decision, 2026-12-21): at 64 KB (65,536 bytes) the
+  // last two did not fit, and the second had 377 bytes to spare.
+  //
+  // It is NOT the schema maximum. The fixture runs the protocol's 3 seeds where the schema allows
+  // `MAX_FACT_SEEDS`, and the fields with no bound of their own (a rule id, an `organismType`
+  // pattern, the number of warnings) are held to realistic values; those are bounded by the body
+  // cap alone (second review, 2026-12-21, an open decision in the story file).
   it.each([
     ['ASCII text, mixed conditions', {}, 62_559],
     ['ASCII text, every condition organismType', { allOrganismType: true }, 65_159],

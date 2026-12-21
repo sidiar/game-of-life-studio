@@ -30,10 +30,10 @@ export const MAX_DEADLINE_MS = 15_000;
  * reservation all measure it with `utf8ByteLength`.
  *
  * 96 KB, not 64: the string limits count UTF-16 units and the cap counts UTF-8 bytes, so the same
- * organism at the rule limits is larger in a non-Latin script. The worst organism-bearing request
+ * organism at the rule limits is larger in a non-Latin script. The largest organism-bearing request
  * measured (an `explain` with 3-byte text in every string and all 8 conditions of every rule on
- * `organismType`, see `requestSchemas.test.ts`) is ~78 KB, so an organism inside the rule limits
- * fits in any script and no feature fails by language (owner decision, 2026-12-21). The cap only
+ * `organismType`, see `requestSchemas.test.ts`) is 77,819 bytes, so an organism inside the rule
+ * limits fits in any script and no feature fails by language (owner decision, 2026-12-21). The cap only
  * rejects an oversized body before parsing; model spend is bounded by the field limits, not by it.
  */
 export const MAX_REQUEST_BODY_BYTES = 96 * 1024;

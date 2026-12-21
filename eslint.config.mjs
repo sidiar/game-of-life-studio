@@ -214,7 +214,7 @@ export default tseslint.config(
   // share (RFC-009 Decision 2). It may reach @gol/domain and @gol/simulation and nothing else of
   // ours, and never a provider SDK: the package is in apps/web's dependency tree, so a provider
   // client imported here would ship in the browser bundle, and an import of @gol/test-utils would
-  // close the turbo `^build` cycle test-utils -> designer -> test-utils. "No prompt text" has no
+  // close a second package cycle, test-utils -> designer -> test-utils. "No prompt text" has no
   // mechanical check of its own; it holds because prompts live in apps/designer-endpoint and the
   // relative-path ban below keeps this package from reaching into apps/.
   //

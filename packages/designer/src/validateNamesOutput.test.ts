@@ -73,6 +73,14 @@ describe('validateNamesOutput', () => {
     ]);
   });
 
+  it('reports a control character as well when nothing else in the name is visible', () => {
+    // A tab between two format characters survives `trim`, so both faults are present.
+    expect(errorsOf(withFirst('\u200b\t\u200b'))).toEqual([
+      'name 1 "\u200b\\t\u200b" contains a control character',
+      'name 1 "\u200b\\t\u200b" has no visible characters',
+    ]);
+  });
+
   it('keeps a format character inside a visible name, and nameKey does not strip it', () => {
     // ZWNJ is meaningful in Persian; stripping format characters would break such names.
     expect(check(withFirst('\u0645\u06cc\u200c\u0631\u0648\u062f')).ok).toBe(true);
