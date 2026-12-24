@@ -7,8 +7,9 @@
 //   npx tsx scripts/sendCapBodies.ts <worker-url> <body> <count> [delay-ms]
 //   body: A | B | C | D | small | over
 //
-// D is A with an own `__proto__` key on every object the check walks, deleted in place by
-// `checkRequestShape` (third review, owner decision 2026-12-24): it rides every re-measurement.
+// D is A with an own `__proto__` key on every object the check walks, which `checkRequestShape`
+// deletes in place. Owner decision 2026-12-24 (Story 8.2's third review): D is measured with the
+// other bodies in every re-measurement (Stories 8.3 and 8.4 name it in their CPU criteria).
 //
 // `delay-ms` paces the requests: measured in Story 8.2, `wrangler tail` delivered only the first
 // ~12 events of 50 back-to-back requests and dropped the rest silently, so the run is paced.
@@ -36,7 +37,8 @@ const BODIES: Record<string, () => string> = {
 };
 
 const [url, name, countText, delayText = '0'] = process.argv.slice(2);
-const make = name === undefined ? undefined : BODIES[name];
+// An own key only: `toString` or `constructor` is not a body.
+const make = name !== undefined && Object.hasOwn(BODIES, name) ? BODIES[name] : undefined;
 const count = Number(countText);
 const delayMs = Number(delayText);
 if (url === undefined || make === undefined || !Number.isInteger(count) || count < 1) {

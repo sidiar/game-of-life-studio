@@ -74,9 +74,11 @@ function fitToCap(
 /**
  * An own `"__proto__"` key FIRST in `node` when `on` (body D), else `node` as it is. A computed key
  * makes an ordinary own property, which `JSON.stringify` writes and `JSON.parse` makes again (a
- * literal `__proto__:` would set the prototype instead). First, not last: V8 deletes the
- * last-added property on a fast path, and any other one moves the object to its slow (dictionary)
- * property mode, which is the case body D is there to time.
+ * literal `__proto__:` would set the prototype instead). First, not last, so that the delete is
+ * never of the last-added property, the one delete an engine could undo cheaply. Checked on Node 24
+ * (V8 13.6, `%HasFastProperties`): a parsed object is in the slow (dictionary) property mode after
+ * the delete wherever the key stood, so the position made no difference there; the Workers
+ * runtime's V8 was not checked, and first is the safe side. `capBodies.test.ts` pins the position.
  */
 function withProto<T extends object>(on: boolean, node: T): T {
   return on ? { ['__proto__']: 0, ...node } : node;
@@ -152,7 +154,10 @@ export function nodeDenseExplain(): unknown {
  * decision 2026-12-24): the request, the organism, 50 rules, 400 conditions, the facts, both runs,
  * their `maxAge` and `ruleFired`, 50 warnings; `PROTO_OBJECTS` in all. `checkRequestShape` deletes
  * each one in place, so this times the delete path at the cap. Such a body can come only from a
- * script; at the cap its ids and summaries are shorter than A's to make room for the keys.
+ * script. It is not A byte for byte: to make room for the keys its rule ids are shorter (18
+ * characters where A's are 21), and since each id is written 56 times that frees more than
+ * the keys take, so the summaries, which fill what is left, are longer than A's. The object nodes
+ * are the same (`capBodies.test.ts`).
  */
 export function nodeDenseWithProto(): unknown {
   return nodeDense(true);

@@ -18,7 +18,7 @@ describe.each([
   ['C string-heavy', stringHeavy],
   ['D node-dense explain, an own __proto__ key on every walked object', nodeDenseWithProto],
 ])('cap body %s', (_label, build) => {
-  it('is exactly MAX_REQUEST_BODY_BYTES and, as the Worker parses it, passes both checks', () => {
+  it('is exactly MAX_REQUEST_BODY_BYTES and, in its wire form, parses with the contract and passes the shape check', () => {
     const body = build();
     expect(bodyBytes(body)).toBe(MAX_REQUEST_BODY_BYTES);
     // The wire form, as the Worker gets it: `JSON.parse` makes `"__proto__"` an own key again.
@@ -42,12 +42,17 @@ describe('cap body D', () => {
   it('is body A with an own __proto__ key on every object the check walks, all deleted by it', () => {
     const a = JSON.parse(JSON.stringify(nodeDenseExplain())) as unknown;
     const d = JSON.parse(JSON.stringify(nodeDenseWithProto())) as unknown;
-    // The same object nodes as A (counted without the keys' own values, which are numbers).
+    // As many object nodes as A (the keys' own values are numbers, so they add none), and every
+    // one of them is an object the check walks: no object of the body is without the key.
     expect(objectNodes(d)).toHaveLength(objectNodes(a).length);
     expect(withOwnProto(a)).toBe(0);
     expect(PROTO_OBJECTS).toBe(509);
+    expect(objectNodes(d)).toHaveLength(PROTO_OBJECTS);
     expect(withOwnProto(d)).toBe(PROTO_OBJECTS);
-    // Every walked object: none is left after the check, and no prototype was changed.
+    // The key is the first one of every object (`withProto` says why), in the text that is sent.
+    expect(objectNodes(d).every((node) => Object.keys(node)[0] === '__proto__')).toBe(true);
+    // None is left after the check. The key's value is a number, so no prototype could have been
+    // changed by it here (a sanity check only); `src/requestShape.test.ts` covers object values.
     expect(checkRequestShape(d)).toBe(d);
     expect(withOwnProto(d)).toBe(0);
     expect(objectNodes(d).every((node) => Object.getPrototypeOf(node) === Object.prototype)).toBe(
