@@ -204,7 +204,7 @@ development_status:
   # a development Anthropic key from Sidiar, and stops for a ruling if the Worker misses the CPU limit.
   epic-8: in-progress
   8-1-designer-contract-package: done
-  8-2-worker-skeleton-live-platform-checks: review
+  8-2-worker-skeleton-live-platform-checks: done
   8-3-spend-ledger-rate-limits: backlog
   8-4-name-suggestions-at-the-endpoint: backlog
   8-5-eval-suite-names-model-pin: backlog
