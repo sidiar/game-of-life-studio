@@ -572,8 +572,9 @@ it('keeps keys the contract does not know, since it does not copy the input', ()
 
 // An own `__proto__` key (what `JSON.parse` makes of `"__proto__"`) on any object the check walks:
 // `DesignerRequestSchema` accepts it and leaves it out of its output, so the shallow check accepts
-// it and deletes it in place, and the port never sees it (second review, owner decision,
-// Sidiar, 2026-12-24). Each case goes through `JSON.stringify` / `JSON.parse`, the Worker's path.
+// it and deletes it in place, so no walked object reaches the port with one (second review; the
+// owner's decision of 2026-12-24 was "accept as the contract does, handled consistently", deleting
+// is the implementation). An object the check does not walk keeps its key: pinned at the end. Each case goes through `JSON.stringify` / `JSON.parse`, the Worker's path.
 describe('an own __proto__ key on a walked object', () => {
   type Locate = (body: Body) => Body;
   const at = (body: Body, ...path: (string | number)[]): Body =>
@@ -646,8 +647,44 @@ describe('an own __proto__ key on a walked object', () => {
     expect(Object.hasOwn(locate(body), '__proto__')).toBe(true);
     expect(checkRequestShape(body)).toBe(body);
     expect(Object.hasOwn(locate(body), '__proto__')).toBe(false);
-    if (parsed.success) {
-      expect(Object.hasOwn(locate(parsed.data as unknown as Body), '__proto__')).toBe(false);
+    expect(Object.hasOwn(locate(parsed.data as unknown as Body), '__proto__')).toBe(false);
+  });
+
+  // The table above names its places by hand. This one finds them: every object node of every
+  // request at the limits (each holds only keys its type reads, so the check walks them all), so a
+  // walked object that stops going through `isObject` fails here without being listed.
+  const objectNodes = (node: unknown, found: Body[] = []): Body[] => {
+    if (Array.isArray(node)) for (const item of node) objectNodes(item, found);
+    else if (typeof node === 'object' && node !== null) {
+      found.push(node as Body);
+      for (const key of Object.keys(node)) objectNodes((node as Body)[key], found);
+    }
+    return found;
+  };
+  const everyRequest: [string, () => Body][] = [
+    ...fullRequests('x').map((body, index): [string, () => Body] => [
+      `${(body as Body).type as string} at the limits`,
+      () => fullRequests('x')[index] as Body,
+    ]),
+    [
+      'describe with a measured maxAge of at least N',
+      () => withTraitRepair({ measured: { maxAge: { atLeast: 4 } } }),
+    ],
+    [
+      'describe with claims of at least N',
+      () => withRepairDraft({ claims: [{ fact: 'maxAge', value: { atLeast: 3 } }] }) as Body,
+    ],
+  ];
+
+  it.each(everyRequest)('on every object node of %s, none is left', (_, make) => {
+    const count = objectNodes(clone(make())).length;
+    expect(count).toBeGreaterThan(1);
+    for (let index = 0; index < count; index += 1) {
+      const text = wire(make, (b) => objectNodes(b)[index] as Body, { type: 'names' });
+      expect(DesignerRequestSchema.safeParse(JSON.parse(text)).success).toBe(true);
+      const body = JSON.parse(text) as Body;
+      expect(checkRequestShape(body)).toBe(body);
+      expect(objectNodes(body).filter((node) => Object.hasOwn(node, '__proto__'))).toEqual([]);
     }
   });
 
@@ -662,7 +699,12 @@ describe('an own __proto__ key on a walked object', () => {
       'not a count',
     );
     expect(DesignerRequestSchema.safeParse(JSON.parse(text)).success).toBe(true);
-    expect(checkRequestShape(JSON.parse(text))).not.toBeNull();
+    const accepted = JSON.parse(text) as Body;
+    expect(checkRequestShape(accepted)).toBe(accepted);
+    // The boundary itself: one more real key is refused by both, with or without the `__proto__`.
+    const over = withSolo(minimal(), { ruleFired: { ...counts, extra: 1 } });
+    expect(DesignerRequestSchema.safeParse(over).success).toBe(false);
+    expect(checkRequestShape(over)).toBeNull();
   });
 
   it('leaves every other key where it is', () => {
@@ -675,7 +717,29 @@ describe('an own __proto__ key on a walked object', () => {
     const keys = Object.keys(body).filter((key) => key !== '__proto__');
     checkRequestShape(body);
     expect(Object.keys(body)).toEqual(keys);
-    expect(Object.getPrototypeOf(body)).toBe(Object.prototype);
+  });
+
+  // The residue, on purpose (the header's "not walked, so not cleaned"): the check reads only the
+  // fields its request type has, so an own `__proto__` key under an unknown key, or under a field
+  // of another type, is still there afterwards. Both checks accept each body; Zod's output drops
+  // the whole unknown key, the Worker passes it on, and the port must not copy a request node.
+  it.each([
+    ['an unknown key', { extra: { ['__proto__']: { type: 'names' } } }, 'extra'],
+    ["another type's field", { facts: { ['__proto__']: { solo: 1 } } }, 'facts'],
+    ['an unknown key holding a list', { extra: [{ ['__proto__']: 1 }] }, 'extra'],
+  ])('is left alone under %s, which the check does not walk', (_, patch, key) => {
+    const text = JSON.stringify({ ...minimal().names, ...patch });
+    expect(text).toContain('"__proto__":');
+    expect(DesignerRequestSchema.safeParse(JSON.parse(text)).success).toBe(true);
+    const body = JSON.parse(text) as Body;
+    expect(checkRequestShape(body)).toBe(body);
+    expect(JSON.stringify(body[key])).toContain('"__proto__":');
+  });
+
+  it('is deleted from a body the check then refuses, too', () => {
+    const body = JSON.parse('{"__proto__":1,"type":"nonsense"}') as Body;
+    expect(checkRequestShape(body)).toBeNull();
+    expect(Object.hasOwn(body, '__proto__')).toBe(false);
   });
 
   function withWarning(): Body {

@@ -27,8 +27,10 @@
   // Exact origins, comma-separated; parsed by `parseAllowedOrigins`. `ALLOW_ANY_LOCALHOST_PORT`
   // allows `http://localhost` on any port (owner decision, Sidiar, 2026-12-24; RFC-009 Decision 1):
   // `"true"` here, in the development Worker, and `"false"` in production, never `"true"` there
-  // (pinned by `test/configPins.test.ts`). The code also ignores it beside any non-localhost
-  // origin, so production cannot accept localhost however the switch is set.
+  // (pinned by `test/configPins.test.ts`). The code also ignores it beside any entry that is not a
+  // localhost origin, so production, whose list names the real site, cannot accept localhost
+  // however the switch is set. For the same reason, list only `http://localhost:<port>` origins
+  // here: any other entry (`http://127.0.0.1:3000`, a typo) turns any-port localhost off.
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:3000",
     "ALLOW_ANY_LOCALHOST_PORT": "true",

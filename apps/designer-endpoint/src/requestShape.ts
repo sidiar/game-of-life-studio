@@ -35,23 +35,34 @@ import {
 // and carries a value of a fact's kind; a trait repair's `measured` has its three fields' kinds.
 // So the code that reads a request (the prompt builder, Story 8.4; the validators that compare an
 // answer with its request, Stories 8.12, 8.14, 8.15) can rely on the kinds, never on the values.
+// One value IS checked, because it is a discriminant: a trait repair's `draft.kind` is exactly
+// `'organism'` (second review, owner decision 2026-12-24). And a reader that looks a rule id up in
+// `ruleFired` asks `Object.hasOwn` first: an id can be any string (`constructor`, `__proto__`), and
+// a plain lookup of an absent one finds `Object.prototype`'s member, in the contract's own output
+// as much as here.
 //
 // What it lets through ON PURPOSE (each pinned by `requestShape.test.ts`): string lengths, control
 // characters, numeric ranges and integrality other than `deadlineMs`, a condition's property /
 // operator / pattern semantics (which kind of pattern goes with which operator, an inverted range),
 // enum values (`action`, `trend`, `fact`, warning ids, `'none'`), and keys the schema does not know
-// (Zod would strip them; here they reach the port, which reads only the fields it knows). So a
+// (Zod would strip them; here they reach the port, which reads only the fields it knows), with
+// whatever they hold: a field of another request type (`facts` on a `names` request) is such a key. So a
 // reader may rely on a value being ONE of its field's kinds, and must still branch on which: a
 // `range` condition can carry a number, and a `trend` claim a number.
 //
 // It reads the parsed JSON in place and allocates nothing but its verdict. The one write: an own
-// `__proto__` key on any object it walks is DELETED in place, and the request accepted (owner
-// decision, Sidiar, 2026-12-24, second review). `JSON.parse` makes `"__proto__"` an ordinary own
-// key; `DesignerRequestSchema` accepts it everywhere and leaves it out of its output (`z.object`
-// strips it as an unknown key, `ruleFired`'s `z.record` drops it uncounted and its value unread).
-// Doing the same means the Worker never refuses what the contract accepts, and no such key reaches
-// the port, where a later copy with `[[Set]]` semantics (`Object.assign({}, x)`, `t[k] = s[k]`)
-// would make it the copy's prototype and surface values of unproven kind.
+// `__proto__` key on any object it walks is DELETED in place, and the request accepted. The owner's
+// decision (Sidiar, 2026-12-24, second review) was that the Worker accepts such a key wherever the
+// contract does and handles it the same way on every walked object; deleting it is how this file
+// does that. `JSON.parse` makes `"__proto__"` an ordinary own key; `DesignerRequestSchema` accepts
+// it everywhere and leaves it out of its output (`z.object` strips it as an unknown key,
+// `ruleFired`'s `z.record` drops it uncounted and its value unread). Doing the same means the
+// Worker never refuses what the contract accepts, and no object THE CHECK WALKS reaches the port
+// with such a key, where a later copy with `[[Set]]` semantics (`Object.assign({}, x)`,
+// `t[k] = s[k]`) would make it the copy's prototype and surface values of unproven kind.
+// ⚠️ Not walked, so not cleaned: whatever sits under a key this request's type does not read (the
+// on-purpose list above). So the port never copies or spreads a whole request node; it reads the
+// fields it knows (the residue is pinned by `requestShape.test.ts`).
 
 type Json = Record<string, unknown>;
 
@@ -221,7 +232,8 @@ const isType = (value: unknown): value is DesignerRequest['type'] =>
 
 /**
  * The parsed body if its structure is a designer request's, else `null` (a 400). The value is
- * returned as it was parsed, not copied. Typed as a `DesignerRequest` for the port; every value has
+ * returned as it was parsed, not copied, less any own `__proto__` key on a walked object (deleted
+ * in place, on a refused body too). Typed as a `DesignerRequest` for the port; every value has
  * one of its field's kinds, its value and its fit with its operator or fact are unproven (see the
  * top of this file), and the canned designer reads none of it.
  */

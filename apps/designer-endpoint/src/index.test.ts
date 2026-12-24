@@ -66,11 +66,12 @@ describe('the composition root', () => {
         ),
       );
       expect(preflight.status).toBe(403);
+      expect(preflight.headers.get('Access-Control-Allow-Origin')).toBeNull();
     }
-    const real = await worker.fetch(
-      postDesign(body, { origin: 'https://game-of-life-studio.com' }),
-      env,
+    const real = assertEveryResponse(
+      await worker.fetch(postDesign(body, { origin: 'https://game-of-life-studio.com' }), env),
     );
     expect(real.status).toBe(200);
+    expect(real.headers.get('Access-Control-Allow-Origin')).toBe('https://game-of-life-studio.com');
   });
 });

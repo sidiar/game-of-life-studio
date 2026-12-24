@@ -34,8 +34,15 @@ describe('wrangler.jsonc', () => {
 
   it('declares the localhost switch off in production, and cannot allow localhost there', () => {
     expect(production.vars?.ALLOW_ANY_LOCALHOST_PORT).toBe('false');
-    // Belt and braces: whatever else is in the file, production's policy refuses localhost.
-    expect(JSON.stringify(production)).not.toContain('localhost');
+    // Belt and braces: whatever else is in the file, production's policy refuses localhost. No
+    // VALUE of production's block names localhost in any letter case (the switch's own key does).
+    const values = JSON.stringify(production, (_key, value: unknown) =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? Object.values(value)
+        : value,
+    );
+    expect(values.toLowerCase()).not.toContain('localhost');
+    expect(values).toContain('game-of-life-studio.com');
     const configured = parseOriginPolicy(production.vars ?? {});
     // As a dashboard edit, `--var ALLOW_ANY_LOCALHOST_PORT:true` or a secret would deliver it.
     const forcedOn = parseOriginPolicy({ ...production.vars, ALLOW_ANY_LOCALHOST_PORT: 'true' });

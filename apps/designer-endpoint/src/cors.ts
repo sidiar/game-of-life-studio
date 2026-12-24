@@ -44,7 +44,8 @@ function originOf(entry: string): string | null {
  * exact string `"true"` turns it on. `wrangler.jsonc` sets it to `"true"` in the top-level
  * (development) `vars` and declares it `"false"` in production's (second owner decision of
  * 2026-12-24), which `test/configPins.test.ts` pins. The value alone is not trusted:
- * `parseOriginPolicy` ignores it beside any non-localhost exact origin.
+ * `parseOriginPolicy` ignores it beside any entry of `ALLOWED_ORIGINS` that is not a localhost
+ * origin.
  */
 export function parseAnyLocalhostPort(raw: unknown): boolean {
   return raw === 'true';
@@ -57,11 +58,13 @@ export interface OriginPolicy {
 }
 
 /**
- * The switch is IGNORED whenever the exact list holds any origin that is not localhost (owner
- * decision, Sidiar, 2026-12-24, Story 8.2's second review). A Worker that serves a real site can
- * therefore never accept localhost, however the switch reaches it: `wrangler.jsonc`, a dashboard
- * edit, `wrangler deploy --var`, a secret of that name or another `env.*` block all arrive here as
- * the same `env` value, and the config pin covers only the first.
+ * The switch is IGNORED whenever `ALLOWED_ORIGINS`, as written, holds any entry that is not a
+ * localhost origin (owner decision, Sidiar, 2026-12-24, Story 8.2's second review). A Worker whose
+ * list names a real site can therefore never accept localhost, however the switch reaches it:
+ * `wrangler.jsonc`, a dashboard edit, `wrangler deploy --var`, a secret of that name or another
+ * `env.*` block all arrive here as the same `env` value, and the config pin covers only the first.
+ * What is left, on purpose: a Worker with NO list (absent or blank) and the switch on allows
+ * localhost, and no other origin at all; that is development's empty list, and it serves no site.
  */
 export function parseOriginPolicy(env: {
   ALLOWED_ORIGINS?: unknown;
@@ -79,6 +82,9 @@ export function parseOriginPolicy(env: {
  * Read from the list AS WRITTEN, not from the parsed set: an entry the parser drops (a typo in a
  * real origin, a value that is not a string at all) still says the Worker is not a localhost-only
  * one, so it turns the switch off too. Absent or blank is localhost-only (development's empty list).
+ * The same strictness applies in development: a loopback address (`http://127.0.0.1:3000`), a
+ * mistyped localhost (`http://localhost:3000/`, `http://LOCALHOST:3000`, `http://localhost:80`) or
+ * any other origin in the list turns any-port localhost off, and only the exact entries are left.
  */
 function listsOnlyLocalhost(raw: unknown): boolean {
   if (raw === undefined) return true;

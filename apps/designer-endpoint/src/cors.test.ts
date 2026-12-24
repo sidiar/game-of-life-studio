@@ -163,6 +163,11 @@ describe('parseOriginPolicy: the switch beside real origins', () => {
   // localhost-only, so a typo in a real origin cannot open localhost beside it.
   it.each([
     ['a misspelt real origin', 'https://game-of-life-studio.com/'],
+    // A mistyped localhost is not a localhost origin either: the switch goes off with it.
+    ['a localhost entry with a trailing slash', 'http://localhost:3000/'],
+    ['a localhost entry in capitals', 'http://LOCALHOST:3000'],
+    ['a localhost entry with the default port spelt out', 'http://localhost:80'],
+    ['localhost entries joined by a semicolon', 'http://localhost:3000;http://localhost:4000'],
     ['a wildcard', '*'],
     ['a list, not a string', ['https://game-of-life-studio.com']],
     ['a number', 3000],
@@ -171,6 +176,7 @@ describe('parseOriginPolicy: the switch beside real origins', () => {
     const policy = parseOriginPolicy({ ALLOWED_ORIGINS: raw, ALLOW_ANY_LOCALHOST_PORT: 'true' });
     expect(policy.anyLocalhostPort).toBe(false);
     expect(policy.exact.size).toBe(0);
+    expect(isAllowedOrigin(policy, 'http://localhost:3000')).toBe(false);
   });
 
   it.each([
