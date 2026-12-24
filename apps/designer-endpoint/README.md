@@ -140,10 +140,11 @@ and this table gains its rows then (owner decision, Sidiar, 2026-12-24).
 
 **Every full CPU measurement run (Story 8.2's FD14, `scripts/sendCapBodies.ts`, re-run by Stories
 8.3 and 8.4) ends with a re-read** of the deployed Worker's `script-settings` (the Cloudflare API
-read of the rows below) on the version the run leaves live, and that version goes into the rows. In
-8.3 and 8.4 that is the version live after the redeploy that restores the limit variables (and, in
-8.4, removes the stubbed provider). A run redeploys the Worker once per body, and an unchanged
-`wrangler.jsonc` is what was asked for, not what is running (owner decisions, Sidiar, 2026-12-24,
+read of the rows below) on the version live when the run is over, and that version goes into the
+rows. In Story 8.2 that was the last body's deploy. In 8.3 and 8.4 it is the version live after one
+further redeploy, the one that restores the limit variables (and, in 8.4, removes the stubbed
+provider). A run redeploys the Worker once per body, and an unchanged `wrangler.jsonc` is what was
+asked for, not what is running (owner decisions, Sidiar, 2026-12-24,
 Story 8.2's third and fourth reviews; Stories 8.3 and 8.4 carry it in their CPU criteria). Story
 8.15's narrower measurement of `validateDescribeOutput` on a 50-rule output is not such a run. In the
 rows, "the body-D run" is the six-body run that first included body D; `a45d12a7-…` is that run's

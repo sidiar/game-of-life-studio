@@ -2,16 +2,18 @@
 // platform's own CPU figure can be read from `wrangler tail --format json` running beside it (AC5,
 // FD14). A Worker cannot time itself: its clocks do not advance during CPU work. Operator-run
 // only, against the development Worker; never part of `ci`, a test or a workflow. Stories 8.3 and
-// 8.4 re-run it in full (body D, the stop rule, the closing `script-settings` re-read) after adding
-// work to the same 10 ms budget; Story 8.15 measures only `validateDescribeOutput` on a 50-rule
-// output (owner decision 2026-12-24, Story 8.2's fourth review).
+// 8.4 send the same bodies with it when they re-run the full measurement after adding work to the
+// same 10 ms budget. This script only sends one body per invocation: the fresh deploy per body, the
+// stop rule and the closing `script-settings` re-read are the operator's steps (FD14 in Story 8.2's
+// file). Story 8.15 measures only `validateDescribeOutput` on a 50-rule output (owner decision
+// 2026-12-24, Story 8.2's fourth review).
 //
 //   npx tsx scripts/sendCapBodies.ts <worker-url> <body> <count> [delay-ms]
 //   body: A | B | C | D | small | over
 //
 // D is A with an own `__proto__` key on every object the check walks, which `checkRequestShape`
 // deletes in place. Owner decision 2026-12-24 (Story 8.2's third review): D is measured with the
-// other bodies in every re-measurement (Stories 8.3 and 8.4 name it in their CPU criteria).
+// other bodies in every full re-measurement (Stories 8.3 and 8.4 name it in their CPU criteria).
 //
 // `delay-ms` paces the requests: measured in Story 8.2, `wrangler tail` delivered only the first
 // ~12 events of 50 back-to-back requests and dropped the rest silently, so the run is paced.
