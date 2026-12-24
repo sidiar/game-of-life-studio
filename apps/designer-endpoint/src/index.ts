@@ -1,5 +1,5 @@
 import { createCannedDesigner } from './cannedDesigner';
-import { parseAllowedOrigins } from './cors';
+import { parseOriginPolicy } from './cors';
 import type { Env } from './env';
 import { handleRequest } from './handleRequest';
 
@@ -10,7 +10,7 @@ import { handleRequest } from './handleRequest';
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, {
-      allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
+      allowedOrigins: parseOriginPolicy(env),
       designer: createCannedDesigner(),
     });
   },

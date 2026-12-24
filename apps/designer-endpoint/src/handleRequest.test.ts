@@ -10,12 +10,12 @@ import {
   URL_BASE,
 } from '../test/requests';
 import { createCannedDesigner } from './cannedDesigner';
-import { parseAllowedOrigins } from './cors';
+import { parseOriginPolicy } from './cors';
 import { RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
 import { handleRequest, type EndpointDeps } from './handleRequest';
 
 const deps: EndpointDeps = {
-  allowedOrigins: parseAllowedOrigins(ALLOWED),
+  allowedOrigins: parseOriginPolicy({ ALLOWED_ORIGINS: ALLOWED }),
   designer: createCannedDesigner(),
 };
 
@@ -131,7 +131,7 @@ describe('CORS', () => {
   ])('refuses every origin when ALLOWED_ORIGINS is %s', async (_l, raw) => {
     const response = await send(postDesign(JSON.stringify(minimalRequests().names)), {
       ...deps,
-      allowedOrigins: parseAllowedOrigins(raw),
+      allowedOrigins: parseOriginPolicy({ ALLOWED_ORIGINS: raw }),
     });
     expect(response.status).toBe(403);
   });

@@ -28,11 +28,18 @@ import {
 // is a well-formed token, `deadlineMs` is in range, every field the type requires is present with
 // the right primitive kind, every list is an array within its limit constant, and every element a
 // prompt builder will iterate (rules, conditions, names, warnings, ids) is an object or a string as
-// expected, so that code (Story 8.4) can never throw on odd input.
+// expected. Down to the leaves, every value has its contract's KIND (owner decision, Sidiar,
+// 2026-12-24, review decision 1): a condition's `pattern` is a string, a number or a pair of
+// numbers; `maxAge` (a run's, a measured one, a claim's) is a number or `{ atLeast: number }`; a
+// per-seed fact is a number or a string; `ruleFired`'s counts are numbers; a claim names its fact
+// and carries a value of a fact's kind; a trait repair's `measured` has its three fields' kinds.
+// So the code that reads a request (the prompt builder, Story 8.4; the validators that compare an
+// answer with its request, Stories 8.12, 8.14, 8.15) can rely on the kinds, never on the values.
 //
 // What it lets through ON PURPOSE (each pinned by `requestShape.test.ts`): string lengths, control
-// characters, numeric ranges other than `deadlineMs`, a condition's property / operator / pattern
-// semantics (including an inverted range), enum values (`action`, `trend`, warning ids), and keys
+// characters, numeric ranges and integrality other than `deadlineMs`, a condition's property /
+// operator / pattern semantics (which kind of pattern goes with which operator, an inverted range),
+// enum values (`action`, `trend`, `fact`, warning ids, `'none'`), and keys
 // the schema does not know (Zod would strip them; here they reach the port, which reads only the
 // fields it knows).
 //
@@ -60,18 +67,31 @@ function isList(
   return true;
 }
 
-/** Counts own keys without building the key array `Object.keys` would. */
-function hasAtMostKeys(value: Json, max: number): boolean {
-  let count = 0;
-  for (const key in value) if (Object.hasOwn(value, key) && ++count > max) return false;
-  return true;
-}
-
 const isStrings = (max: number) => (value: unknown) => isList(value, max, isString);
+
+/** A pattern: a string (a cell state, a library id), a number, or a `[min, max]` pair. */
+const isPattern = (value: unknown) =>
+  isString(value) ||
+  isNumber(value) ||
+  (Array.isArray(value) && value.length === 2 && isNumber(value[0]) && isNumber(value[1]));
 
 /** A condition is an object naming its property and operator; what they mean is not checked. */
 const isCondition = (value: unknown) =>
-  isObject(value) && isString(value.property) && isString(value.operator) && 'pattern' in value;
+  isObject(value) &&
+  isString(value.property) &&
+  isString(value.operator) &&
+  isPattern(value.pattern);
+
+/** A plain age, or `{ atLeast: N }`. */
+const isMaxAge = (value: unknown) =>
+  isNumber(value) || (isObject(value) && isNumber(value.atLeast));
+
+/** A per-seed fact (`extinction`, `oscillation`): a number, or `'none'`. */
+const isSeedValue = (value: unknown) => isNumber(value) || isString(value);
+const isPerSeed = (value: unknown) => isList(value, MAX_FACT_SEEDS, isSeedValue, 1);
+
+/** A claim's value has the kind of one of the claimable facts: a trend, a period, an age. */
+const isFactValue = (value: unknown) => isString(value) || isMaxAge(value);
 
 /** A request rule (`withId` for explain and refine) or, with `generated`, a model rule. */
 function isRule(value: unknown, { withId = false, generated = false } = {}): boolean {
@@ -95,7 +115,29 @@ const isOrganism = (value: unknown, withId: boolean) =>
   isRules({ withId })(value.rules);
 
 const isClaims = (value: unknown) =>
-  isList(value, MAX_TRAIT_CLAIMS, (claim) => isObject(claim) && isString(claim.fact));
+  isList(
+    value,
+    MAX_TRAIT_CLAIMS,
+    (claim) => isObject(claim) && isString(claim.fact) && isFactValue(claim.value),
+  );
+
+/** What a trait repair measured: each of the three claimable traits, when present, of its kind. */
+const isMeasured = (value: unknown) =>
+  isObject(value) &&
+  optional(value.trend, isString) &&
+  optional(value.oscillation, isPerSeed) &&
+  optional(value.maxAge, isMaxAge);
+
+/** `ruleFired`: rule id → a count, at most one key per rule. No key array is built. */
+function isRuleFired(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  let count = 0;
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    if (++count > MAX_RULES_PER_ORGANISM || !isNumber(value[key])) return false;
+  }
+  return true;
+}
 
 function isTraitRepair(value: unknown): boolean {
   if (!isObject(value)) return false;
@@ -110,18 +152,17 @@ function isTraitRepair(value: unknown): boolean {
     isRules({ generated: true })(draft.rules) &&
     isClaims(draft.claims) &&
     isClaims(value.claims) &&
-    isObject(value.measured)
+    isMeasured(value.measured)
   );
 }
 
 const isRunFacts = (value: unknown) =>
   isObject(value) &&
-  isList(value.extinction, MAX_FACT_SEEDS, () => true, 1) &&
+  isPerSeed(value.extinction) &&
   isString(value.trend) &&
-  isList(value.oscillation, MAX_FACT_SEEDS, () => true, 1) &&
-  value.maxAge !== undefined &&
-  isObject(value.ruleFired) &&
-  hasAtMostKeys(value.ruleFired, MAX_RULES_PER_ORGANISM);
+  isPerSeed(value.oscillation) &&
+  isMaxAge(value.maxAge) &&
+  isRuleFired(value.ruleFired);
 
 const isRuleIds = isStrings(MAX_RULES_PER_ORGANISM);
 
@@ -163,8 +204,8 @@ const isType = (value: unknown): value is DesignerRequest['type'] =>
 
 /**
  * The parsed body if its structure is a designer request's, else `null` (a 400). The value is
- * returned as it was parsed, not copied. Typed as a `DesignerRequest` for the port; its deep
- * content is unproven (see the top of this file), and the canned designer reads none of it.
+ * returned as it was parsed, not copied. Typed as a `DesignerRequest` for the port; every value has
+ * its contract's kind, its value range is unproven (see the top of this file), and the canned designer reads none of it.
  */
 export function checkRequestShape(json: unknown): DesignerRequest | null {
   if (!isObject(json) || !isType(json.type)) return null;

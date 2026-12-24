@@ -10,7 +10,7 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "build:standalone": "wrangler deploy --dry-run --outdir dist",
     "dev:endpoint": "wrangler dev",
-    "deploy:dev": "wrangler deploy",
+    "deploy:dev": "wrangler deploy --env=\"\"",
     "check:schemas": "tsx scripts/checkOutputSchemas.ts"
   },
   "dependencies": {

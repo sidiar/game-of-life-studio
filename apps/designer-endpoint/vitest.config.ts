@@ -17,14 +17,16 @@ export default defineConfig({
       // otherwise, so without it a source file no test imports is missing from the report.
       include: ['src/**/*.ts'],
       exclude: ['**/*.test.ts', '**/*.bench.ts'],
-      // From Story 8.3 this code enforces the spend cap, so it is not UI and takes a gate:
-      // aggregate 80%, the tier of packages/persistence. Never `autoUpdate`: it would turn the
-      // floor into a record of the last run.
+      // The core tier, ≥90% per file like packages/designer (owner decision, Sidiar, 2026-12-24,
+      // Story 8.2; was 80% aggregate): from Story 8.3 this workspace holds the spend-cap arithmetic
+      // and the Worker's only request guard, so one untested module must not hide behind the rest.
+      // Never `autoUpdate`: it would turn the floor into a record of the last run.
       thresholds: {
-        statements: 80,
-        branches: 80,
-        functions: 80,
-        lines: 80,
+        statements: 90,
+        branches: 90,
+        functions: 90,
+        lines: 90,
+        perFile: true,
       },
     },
   },

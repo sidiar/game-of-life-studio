@@ -268,6 +268,119 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
       }),
     ],
   ),
+  // The kinds down to the leaves (owner decision, Sidiar, 2026-12-24, review decision 1).
+  ...(
+    [
+      ['null', null],
+      ['an object', { min: 2, max: 3 }],
+      ['a triple', [1, 2, 3]],
+      ['a single-element list', [2]],
+      ['a pair of strings', ['2', '3']],
+      ['a boolean', true],
+    ] as const
+  ).map(([label, pattern]): (typeof structural)[number] => [
+    `names with a condition whose pattern is ${label}`,
+    'names',
+    (b) => {
+      firstRule(b.names).conditions = [{ property: 'neighborCount', operator: 'range', pattern }];
+      return b.names;
+    },
+  ]),
+  ['explain with a null maxAge', 'explain', (b) => withSolo(b, { maxAge: null })],
+  ['explain with a string maxAge', 'explain', (b) => withSolo(b, { maxAge: '4' })],
+  [
+    'explain with a maxAge whose atLeast is a string',
+    'explain',
+    (b) => withSolo(b, { maxAge: { atLeast: '4' } }),
+  ],
+  ['explain with a maxAge with no atLeast', 'explain', (b) => withSolo(b, { maxAge: {} })],
+  ['explain with a null extinction seed', 'explain', (b) => withSolo(b, { extinction: [null] })],
+  [
+    'explain with an extinction seed that is an object',
+    'explain',
+    (b) => withSolo(b, { extinction: [{ at: 4 }] }),
+  ],
+  [
+    'explain with an oscillation seed that is a list',
+    'explain',
+    (b) => withSolo(b, { oscillation: [[2]] }),
+  ],
+  [
+    'explain with a ruleFired count that is a string',
+    'explain',
+    (b) => withSolo(b, { ruleFired: { r1: '3' } }),
+  ],
+  [
+    'explain with a null ruleFired count',
+    'explain',
+    (b) => withSolo(b, { ruleFired: { r1: null } }),
+  ],
+  ['explain with a ruleFired that is a list', 'explain', (b) => withSolo(b, { ruleFired: [1] })],
+  [
+    'describe with a repair claim that has no value',
+    'describe',
+    () => withTraitRepair({ claims: [{ fact: 'trend' }] }),
+  ],
+  [
+    'describe with a repair claim whose value is null',
+    'describe',
+    () => withTraitRepair({ claims: [{ fact: 'trend', value: null }] }),
+  ],
+  [
+    'describe with a repair claim whose value is a list',
+    'describe',
+    () => withTraitRepair({ claims: [{ fact: 'oscillation', value: [2] }] }),
+  ],
+  [
+    'describe with a repair whose draft claim has no value',
+    'describe',
+    () => {
+      const repair = withTraitRepair({});
+      const traitRepair = repair.traitRepair as Body;
+      return {
+        ...repair,
+        traitRepair: {
+          ...traitRepair,
+          draft: { ...(traitRepair.draft as Body), claims: [{ fact: 'maxAge' }] },
+        },
+      };
+    },
+  ],
+  [
+    'describe with measurements that are a string',
+    'describe',
+    () => withTraitRepair({ measured: 'grows' }),
+  ],
+  [
+    'describe with a measured trend that is a number',
+    'describe',
+    () => withTraitRepair({ measured: { trend: 3 } }),
+  ],
+  [
+    'describe with a measured oscillation that is not a list',
+    'describe',
+    () => withTraitRepair({ measured: { oscillation: 2 } }),
+  ],
+  [
+    'describe with a measured oscillation of no seed',
+    'describe',
+    () => withTraitRepair({ measured: { oscillation: [] } }),
+  ],
+  [
+    'describe with a measured oscillation of too many seeds',
+    'describe',
+    () => withTraitRepair({ measured: { oscillation: listOf(MAX_FACT_SEEDS + 1, 2) } }),
+  ],
+  [
+    'describe with a measured oscillation seed that is null',
+    'describe',
+    () => withTraitRepair({ measured: { oscillation: [null] } }),
+  ],
+  [
+    'describe with a null measured maxAge',
+    'describe',
+    () => withTraitRepair({ measured: { maxAge: null } }),
+  ],
 ];
 
 describe('refuses the structural failures it exists for', () => {
@@ -347,6 +460,38 @@ const deep: [string, Mutation][] = [
     'a name over the length limit',
     (b) => ({ ...b.names, organism: { ...(b.names.organism as object), name: 'x'.repeat(1_000) } }),
   ],
+  // Kinds are checked, values are not (owner decision, Sidiar, 2026-12-24): the right kind with
+  // the wrong value still passes.
+  [
+    'a range operator with a scalar pattern',
+    (b) => {
+      firstRule(b.names).conditions = [
+        { property: 'neighborCount', operator: 'range', pattern: 3 },
+      ];
+      return b.names;
+    },
+  ],
+  [
+    'an eq operator with a pair pattern',
+    (b) => {
+      firstRule(b.names).conditions = [{ property: 'age', operator: 'eq', pattern: [1, 2] }];
+      return b.names;
+    },
+  ],
+  ['a fractional maxAge', (b) => withSolo(b, { maxAge: 1.5 })],
+  ['a negative atLeast', (b) => withSolo(b, { maxAge: { atLeast: -1 } })],
+  ['an unknown string as an extinction seed', (b) => withSolo(b, { extinction: ['never'] })],
+  ['an oscillation period out of range', (b) => withSolo(b, { oscillation: [99] })],
+  ['a negative ruleFired count', (b) => withSolo(b, { ruleFired: { r1: -1 } })],
+  [
+    'an unknown claimed fact',
+    () => withTraitRepair({ claims: [{ fact: 'colour', value: 'blue' }] }),
+  ],
+  [
+    "a claim value of another fact's kind",
+    () => withTraitRepair({ claims: [{ fact: 'trend', value: 4 }] }),
+  ],
+  ['an unknown measured trend', () => withTraitRepair({ measured: { trend: 'spirals' } })],
 ];
 
 describe('lets the deep failures through, on purpose', () => {

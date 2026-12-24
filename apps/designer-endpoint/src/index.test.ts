@@ -30,4 +30,16 @@ describe('the composition root', () => {
     );
     expect(response.status).toBe(403);
   });
+
+  it('allows any localhost port only when ALLOW_ANY_LOCALHOST_PORT is "true"', async () => {
+    const body = JSON.stringify(minimalRequests().names);
+    const send = async (env: Env) =>
+      assertEveryResponse(
+        await worker.fetch(postDesign(body, { origin: 'http://localhost:5173' }), env),
+      );
+    expect((await send({ ALLOWED_ORIGINS: 'http://localhost:3000' })).status).toBe(403);
+    const on = await send({ ALLOWED_ORIGINS: '', ALLOW_ANY_LOCALHOST_PORT: 'true' });
+    expect(on.status).toBe(200);
+    expect(on.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173');
+  });
 });

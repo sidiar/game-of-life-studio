@@ -22,10 +22,13 @@
   "observability": {
     "logs": { "enabled": true, "invocation_logs": false },
   },
-  // Exact origins, comma-separated; parsed by `parseAllowedOrigins`. Localhost appears in this
-  // list and in no other: that is the whole of "development only" (RFC-009 Decision 1).
+  // Exact origins, comma-separated; parsed by `parseAllowedOrigins`. `ALLOW_ANY_LOCALHOST_PORT`
+  // allows `http://localhost` on any port (owner decision, Sidiar, 2026-12-24; RFC-009 Decision 1):
+  // it is set here, in the development Worker, and nowhere else. `vars` are not inherited by an
+  // environment, so production cannot turn it on without declaring it, which a config pin forbids.
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:3000",
+    "ALLOW_ANY_LOCALHOST_PORT": "true",
   },
   "env": {
     "production": {
@@ -37,6 +40,7 @@
         "logs": { "enabled": true, "invocation_logs": false },
       },
       // `vars` are not inherited by an environment; a missing value would refuse every origin.
+      // ⚠️ Never `ALLOW_ANY_LOCALHOST_PORT` here (pinned by `test/configPins.test.ts`).
       "vars": {
         "ALLOWED_ORIGINS": "https://game-of-life-studio.com,https://www.game-of-life-studio.com",
       },

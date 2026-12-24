@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseAllowedOrigins } from '../src/cors';
+import { isAllowedOrigin, parseAllowedOrigins, parseOriginPolicy } from '../src/cors';
 import { parseJsonc, readRepoFile } from './readConfig';
 
 interface WorkerConfig {
   name: string;
-  vars?: { ALLOWED_ORIGINS?: string };
+  vars?: { ALLOWED_ORIGINS?: string; ALLOW_ANY_LOCALHOST_PORT?: string };
   observability?: unknown;
   env: { production: WorkerConfig };
   [key: string]: unknown;
@@ -16,8 +16,10 @@ const production = config.env.production;
 
 const allowed = (env: WorkerConfig) => [...parseAllowedOrigins(env.vars?.ALLOWED_ORIGINS)];
 
-// AC4 of Story 8.2: localhost is allowed in the development configuration only, by being a literal
-// entry of that list and of no other. There is no localhost switch in code, so this pin is the rule.
+// AC4 of Story 8.2: localhost is allowed in the development configuration only. Since the owner
+// decision of 2026-12-24 (any localhost port) that is the `ALLOW_ANY_LOCALHOST_PORT` switch plus
+// the exact lists, so these pins are the rule: production declares no switch and no local origin,
+// and its policy as configured refuses every localhost origin.
 describe('wrangler.jsonc', () => {
   it('lists exactly the two RFC-009 origins for production, and nothing local', () => {
     expect(allowed(production)).toEqual([
@@ -29,12 +31,25 @@ describe('wrangler.jsonc', () => {
     }
   });
 
-  it('lists only http://localhost origins for development, every entry valid', () => {
+  it('cannot allow localhost in production', () => {
+    expect(production.vars).not.toHaveProperty('ALLOW_ANY_LOCALHOST_PORT');
+    // Belt and braces: whatever else is in the file, production's policy refuses localhost.
+    expect(JSON.stringify(production)).not.toContain('localhost');
+    const policy = parseOriginPolicy(production.vars ?? {});
+    for (const origin of ['http://localhost', 'http://localhost:3000', 'http://localhost:5173']) {
+      expect(isAllowedOrigin(policy, origin)).toBe(false);
+    }
+  });
+
+  it('allows any localhost port in development, and lists only http://localhost origins', () => {
+    expect(development.vars?.ALLOW_ANY_LOCALHOST_PORT).toBe('true');
     const raw = development.vars?.ALLOWED_ORIGINS ?? '';
     expect(allowed(development).length).toBe(raw.split(',').length);
-    expect(allowed(development).length).toBeGreaterThan(0);
     for (const origin of allowed(development))
       expect(origin).toMatch(/^http:\/\/localhost(:\d+)?$/);
+    const policy = parseOriginPolicy(development.vars ?? {});
+    expect(isAllowedOrigin(policy, 'http://localhost:5173')).toBe(true);
+    expect(isAllowedOrigin(policy, 'http://localhost.evil.example')).toBe(false);
   });
 
   it('names the two Workers apart, development at the top level', () => {
@@ -90,6 +105,34 @@ describe('the deploy workflows', () => {
       .filter((line) => /^ {2}\S/.test(line))
       .map((line) => line.trim().replace(/:.*$/, ''));
     expect(triggers).toEqual(['workflow_dispatch']);
+  });
+
+  // Owner decision, Sidiar, 2026-12-24 (Story 8.2, review decision 6).
+  it('refuse production from any ref but main, as the first step', () => {
+    const steps = deploy.split('\n').filter((line) => /^ {6}- /.test(line));
+    expect(steps[0]).toContain('name: Production deploys only from main');
+    expect(deploy).toContain(
+      "if: inputs.environment == 'production' && github.ref != 'refs/heads/main'",
+    );
+  });
+
+  it('lint, typecheck and test before the deploy step', () => {
+    const at = (text: string) => {
+      const index = deploy.indexOf(text);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    const deployStep = at('- name: Deploy');
+    for (const check of ['run: npm run lint', 'npm run typecheck', 'npm run test'])
+      expect(at(check)).toBeLessThan(deployStep);
+  });
+
+  it('deploy development as the named top level, without the bare-deploy warning', () => {
+    expect(deploy).toContain('npx wrangler deploy --env=""');
+    const pkg = JSON.parse(readRepoFile('apps/designer-endpoint/package.json')) as {
+      scripts: Record<string, string>;
+    };
+    expect(pkg.scripts['deploy:dev']).toBe('wrangler deploy --env=""');
   });
 });
 

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   corsHeaders,
+  isAllowedOrigin,
+  isLocalhostOrigin,
   parseAllowedOrigins,
+  parseAnyLocalhostPort,
+  parseOriginPolicy,
   PREFLIGHT_MAX_AGE_SECONDS,
   preflightHeaders,
 } from './cors';
@@ -57,5 +61,69 @@ describe('the CORS headers', () => {
       'Access-Control-Max-Age': '86400',
     });
     expect(PREFLIGHT_MAX_AGE_SECONDS).toBe(86_400);
+  });
+});
+
+// Any localhost port, development only (owner decision, Sidiar, 2026-12-24).
+describe('isLocalhostOrigin', () => {
+  it.each([
+    'http://localhost',
+    'http://localhost:3000',
+    'http://localhost:5173',
+    'http://localhost:1',
+  ])('recognises %s', (origin) => {
+    expect(isLocalhostOrigin(origin)).toBe(true);
+  });
+
+  it.each([
+    ['a lookalike host', 'http://localhost.evil.example'],
+    ['a lookalike host with a port', 'http://localhost.evil.example:3000'],
+    ['a subdomain', 'http://evil.localhost:3000'],
+    ['https', 'https://localhost:3000'],
+    ['the loopback address', 'http://127.0.0.1:3000'],
+    ['IPv6 loopback', 'http://[::1]:3000'],
+    ['a path', 'http://localhost:3000/app'],
+    ['a trailing slash', 'http://localhost:3000/'],
+    ['credentials', 'http://user@localhost:3000'],
+    ['upper case (not what a browser sends)', 'http://LOCALHOST:3000'],
+    ['the default port written out (not what a browser sends)', 'http://localhost:80'],
+    ['not a URL', 'localhost:3000'],
+    ['null', 'null'],
+  ])('refuses %s', (_label, origin) => {
+    expect(isLocalhostOrigin(origin)).toBe(false);
+  });
+});
+
+describe('parseAnyLocalhostPort', () => {
+  it('is on for the exact string "true" only', () => {
+    expect(parseAnyLocalhostPort('true')).toBe(true);
+    for (const raw of [undefined, '', 'TRUE', 'yes', '1', true, 1, null]) {
+      expect(parseAnyLocalhostPort(raw)).toBe(false);
+    }
+  });
+});
+
+describe('isAllowedOrigin', () => {
+  const production = parseOriginPolicy({ ALLOWED_ORIGINS: 'https://game-of-life-studio.com' });
+  const development = parseOriginPolicy({
+    ALLOWED_ORIGINS: '',
+    ALLOW_ANY_LOCALHOST_PORT: 'true',
+  });
+
+  it('matches exact entries by string equality', () => {
+    expect(isAllowedOrigin(production, 'https://game-of-life-studio.com')).toBe(true);
+    expect(isAllowedOrigin(production, 'https://game-of-life-studio.com.evil.example')).toBe(false);
+  });
+
+  it('allows no localhost origin unless the switch is on', () => {
+    expect(isAllowedOrigin(production, 'http://localhost:3000')).toBe(false);
+    expect(isAllowedOrigin(development, 'http://localhost:3000')).toBe(true);
+    expect(isAllowedOrigin(development, 'http://localhost:4321')).toBe(true);
+  });
+
+  it('with the switch on, still refuses lookalikes and every other origin', () => {
+    expect(isAllowedOrigin(development, 'http://localhost.evil.example')).toBe(false);
+    expect(isAllowedOrigin(development, 'https://localhost:3000')).toBe(false);
+    expect(isAllowedOrigin(development, 'https://game-of-life-studio.com')).toBe(false);
   });
 });

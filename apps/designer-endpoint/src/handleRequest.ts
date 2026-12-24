@@ -1,5 +1,5 @@
 import { MAX_REQUEST_BODY_BYTES } from '@gol/designer';
-import { corsHeaders, isAllowedOrigin, preflightHeaders } from './cors';
+import { corsHeaders, isAllowedOrigin, preflightHeaders, type OriginPolicy } from './cors';
 import { dispatch, RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
 import { readBody } from './readBody';
 import { checkRequestShape } from './requestShape';
@@ -11,7 +11,7 @@ import { checkRequestShape } from './requestShape';
  * reservation) between the shape check and the designer call.
  */
 export interface EndpointDeps {
-  allowedOrigins: ReadonlySet<string>;
+  allowedOrigins: OriginPolicy;
   designer: EndpointDesigner;
 }
 

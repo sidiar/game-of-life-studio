@@ -39,11 +39,54 @@ function originOf(entry: string): string | null {
 }
 
 /**
- * Matching is set membership, i.e. string equality with the request's `Origin`: never a suffix or a
- * pattern, so `https://game-of-life-studio.com.evil.example` cannot pass.
+ * Development only: allow `http://localhost` on any port (owner decision, Sidiar, 2026-12-24,
+ * Story 8.2; replaces FD8's "localhost as exact entries, no localhost switch in code"). Only the
+ * exact string `"true"` turns it on. `wrangler.jsonc` sets it in the top-level (development) `vars`
+ * and nowhere else; `vars` are not inherited by an environment and a deploy replaces the Worker's
+ * variables, so production has it off, which `test/configPins.test.ts` pins.
  */
-export function isAllowedOrigin(origins: ReadonlySet<string>, origin: string): boolean {
-  return origins.has(origin);
+export function parseAnyLocalhostPort(raw: unknown): boolean {
+  return raw === 'true';
+}
+
+/** Which origins are allowed: exact entries, plus (development only) any localhost port. */
+export interface OriginPolicy {
+  exact: ReadonlySet<string>;
+  anyLocalhostPort: boolean;
+}
+
+export function parseOriginPolicy(env: {
+  ALLOWED_ORIGINS?: unknown;
+  ALLOW_ANY_LOCALHOST_PORT?: unknown;
+}): OriginPolicy {
+  return {
+    exact: parseAllowedOrigins(env.ALLOWED_ORIGINS),
+    anyLocalhostPort: parseAnyLocalhostPort(env.ALLOW_ANY_LOCALHOST_PORT),
+  };
+}
+
+/**
+ * A localhost origin is recognised by PARSING it, never by a prefix or a pattern: scheme `http:`,
+ * hostname exactly `localhost`, any port, and the string is its own origin (no path, no trailing
+ * slash, no credentials). So `http://localhost.evil.example`, `https://localhost:3000` and
+ * `http://127.0.0.1:3000` are not localhost here.
+ */
+export function isLocalhostOrigin(origin: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'http:' && url.hostname === 'localhost' && url.origin === origin;
+}
+
+/**
+ * Every other origin matches by set membership, i.e. string equality with the request's `Origin`:
+ * never a suffix or a pattern, so `https://game-of-life-studio.com.evil.example` cannot pass.
+ */
+export function isAllowedOrigin(policy: OriginPolicy, origin: string): boolean {
+  return policy.exact.has(origin) || (policy.anyLocalhostPort && isLocalhostOrigin(origin));
 }
 
 /**
