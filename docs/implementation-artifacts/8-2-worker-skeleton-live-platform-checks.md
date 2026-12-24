@@ -434,3 +434,18 @@ Proposed lane gate: none
 | 2026-12-24 | Second owner decision: split validation. Shallow request check (`src/requestShape.ts`) replaces the full request parse on the Worker; warm-up removed; AC2 amended (story, epics.md), RFC-009 Decisions 1 and 4 amended, Story 8.6 note. Re-measured: fits with thin margin (C P99 8 ms). FD13 probe run; Task 10.2 done. Status → review. |
 | 2026-12-24 | Owner decision: lighter validation, as a start. Startup warm-up of the request schemas added (`src/warmUp.ts`); re-measured twice; B still over 10 ms at P99. Stopped again for Sidiar with options (a)–(e); story stays `in-progress`. |
 | 2026-12-23 | Tasks 1–9 and 10.1 implemented; development Worker deployed and measured. Stopped at AC5 (P99 above 10 ms on all three cap bodies) for Sidiar's decision; story stays `in-progress`. |
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 19s | 19s | 14 | 5,827 | 11,726 | 398,941 | 416,508 |
+| Step 1 — create | fable-5-2 | 1 | 30m 18s | 30m 18s | 114 | 151,475 | 1,329,649 | 6,965,691 | 8,446,929 |
+| Step 2 — implement | opus-5-5 | 1 | 3h 42m | 70h 21m | 1,170 | 435,224 | 2,676,552 | 87,890,565 | 91,003,511 |
+| Step 3 — review + PR | fable-5-2 | 4 | 14m 57s | 14m 57s | 272 | 236,575 | 1,416,918 | 15,088,728 | 16,742,493 |
+| _of which the orchestrator_ | opus-5-5 | — | — | — | 428 | 100,932 | 249,074 | 14,247,704 | 14,598,138 |
+| **Total (create → PR ready)** | | 6 | **4h 27m** | 71h 07m | 1,570 | 829,101 | 5,434,845 | 110,343,925 | **116,609,441** |
+
+Run started 2026-12-21 13:18 CET; wall clock runs to the point the run stopped for the owner's review. Active excludes 3 idle gaps totalling 66h 39m (45h 42m from 13:48; 24m 31s from Dec 23 12:25; 20h 32m from Dec 23 14:07) — stretches with no transcript activity in the session or any subagent, such as a usage-limit reset or the machine asleep. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
