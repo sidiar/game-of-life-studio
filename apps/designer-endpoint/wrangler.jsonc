@@ -26,8 +26,9 @@
   },
   // Exact origins, comma-separated; parsed by `parseAllowedOrigins`. `ALLOW_ANY_LOCALHOST_PORT`
   // allows `http://localhost` on any port (owner decision, Sidiar, 2026-12-24; RFC-009 Decision 1):
-  // it is set here, in the development Worker, and nowhere else. `vars` are not inherited by an
-  // environment, so production cannot turn it on without declaring it, which a config pin forbids.
+  // `"true"` here, in the development Worker, and `"false"` in production, never `"true"` there
+  // (pinned by `test/configPins.test.ts`). The code also ignores it beside any non-localhost
+  // origin, so production cannot accept localhost however the switch is set.
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:3000",
     "ALLOW_ANY_LOCALHOST_PORT": "true",
@@ -41,9 +42,12 @@
         "logs": { "enabled": true, "invocation_logs": false },
       },
       // `vars` are not inherited by an environment; a missing value would refuse every origin.
-      // ⚠️ Never `ALLOW_ANY_LOCALHOST_PORT` here (pinned by `test/configPins.test.ts`).
+      // `ALLOW_ANY_LOCALHOST_PORT` is declared OFF (owner decision, Sidiar, 2026-12-24, second
+      // review): it states the intent and silences wrangler's "vars exist at the top level, but not
+      // on env.production.vars" advice. ⚠️ Never `"true"` here (pinned by `test/configPins.test.ts`).
       "vars": {
         "ALLOWED_ORIGINS": "https://game-of-life-studio.com,https://www.game-of-life-studio.com",
+        "ALLOW_ANY_LOCALHOST_PORT": "false",
       },
     },
   },

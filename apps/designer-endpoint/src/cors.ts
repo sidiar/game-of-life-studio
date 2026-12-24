@@ -41,9 +41,10 @@ function originOf(entry: string): string | null {
 /**
  * Development only: allow `http://localhost` on any port (owner decision, Sidiar, 2026-12-24,
  * Story 8.2; replaces FD8's "localhost as exact entries, no localhost switch in code"). Only the
- * exact string `"true"` turns it on. `wrangler.jsonc` sets it in the top-level (development) `vars`
- * and nowhere else; `vars` are not inherited by an environment and a deploy replaces the Worker's
- * variables, so production has it off, which `test/configPins.test.ts` pins.
+ * exact string `"true"` turns it on. `wrangler.jsonc` sets it to `"true"` in the top-level
+ * (development) `vars` and declares it `"false"` in production's (second owner decision of
+ * 2026-12-24), which `test/configPins.test.ts` pins. The value alone is not trusted:
+ * `parseOriginPolicy` ignores it beside any non-localhost exact origin.
  */
 export function parseAnyLocalhostPort(raw: unknown): boolean {
   return raw === 'true';
@@ -55,14 +56,37 @@ export interface OriginPolicy {
   anyLocalhostPort: boolean;
 }
 
+/**
+ * The switch is IGNORED whenever the exact list holds any origin that is not localhost (owner
+ * decision, Sidiar, 2026-12-24, Story 8.2's second review). A Worker that serves a real site can
+ * therefore never accept localhost, however the switch reaches it: `wrangler.jsonc`, a dashboard
+ * edit, `wrangler deploy --var`, a secret of that name or another `env.*` block all arrive here as
+ * the same `env` value, and the config pin covers only the first.
+ */
 export function parseOriginPolicy(env: {
   ALLOWED_ORIGINS?: unknown;
   ALLOW_ANY_LOCALHOST_PORT?: unknown;
 }): OriginPolicy {
   return {
     exact: parseAllowedOrigins(env.ALLOWED_ORIGINS),
-    anyLocalhostPort: parseAnyLocalhostPort(env.ALLOW_ANY_LOCALHOST_PORT),
+    anyLocalhostPort:
+      listsOnlyLocalhost(env.ALLOWED_ORIGINS) &&
+      parseAnyLocalhostPort(env.ALLOW_ANY_LOCALHOST_PORT),
   };
+}
+
+/**
+ * Read from the list AS WRITTEN, not from the parsed set: an entry the parser drops (a typo in a
+ * real origin, a value that is not a string at all) still says the Worker is not a localhost-only
+ * one, so it turns the switch off too. Absent or blank is localhost-only (development's empty list).
+ */
+function listsOnlyLocalhost(raw: unknown): boolean {
+  if (raw === undefined) return true;
+  if (typeof raw !== 'string') return false;
+  return raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .every((entry) => entry === '' || isLocalhostOrigin(entry));
 }
 
 /**

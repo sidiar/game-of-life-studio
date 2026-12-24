@@ -136,3 +136,56 @@ describe('isAllowedOrigin', () => {
     expect(isAllowedOrigin(development, 'https://game-of-life-studio.com')).toBe(false);
   });
 });
+
+// The switch is ignored beside any non-localhost exact origin (owner decision, Sidiar, 2026-12-24,
+// second review): config, a dashboard edit, `--var` and a secret all reach the Worker as `env`.
+describe('parseOriginPolicy: the switch beside real origins', () => {
+  const realOrigins = 'https://game-of-life-studio.com,https://www.game-of-life-studio.com';
+
+  it.each([
+    ['the production list', realOrigins],
+    ['one real origin', 'https://game-of-life-studio.com'],
+    [
+      'a real origin beside a localhost one',
+      'http://localhost:3000,https://game-of-life-studio.com',
+    ],
+    ['the loopback address (not localhost here)', 'http://127.0.0.1:3000'],
+    ['an https localhost (not localhost here)', 'https://localhost:3000'],
+  ])('is ignored beside %s', (_label, list) => {
+    const policy = parseOriginPolicy({ ALLOWED_ORIGINS: list, ALLOW_ANY_LOCALHOST_PORT: 'true' });
+    expect(policy.anyLocalhostPort).toBe(false);
+    expect(isAllowedOrigin(policy, 'http://localhost:5173')).toBe(false);
+    // The exact entries themselves are unaffected.
+    for (const origin of list.split(',')) expect(isAllowedOrigin(policy, origin)).toBe(true);
+  });
+
+  // Read from the list as written: an entry the parser drops still marks a Worker that is not
+  // localhost-only, so a typo in a real origin cannot open localhost beside it.
+  it.each([
+    ['a misspelt real origin', 'https://game-of-life-studio.com/'],
+    ['a wildcard', '*'],
+    ['a list, not a string', ['https://game-of-life-studio.com']],
+    ['a number', 3000],
+    ['null', null],
+  ])('is ignored beside %s, which allows nothing itself', (_label, raw) => {
+    const policy = parseOriginPolicy({ ALLOWED_ORIGINS: raw, ALLOW_ANY_LOCALHOST_PORT: 'true' });
+    expect(policy.anyLocalhostPort).toBe(false);
+    expect(policy.exact.size).toBe(0);
+  });
+
+  it.each([
+    ['an empty list', ''],
+    ['no list at all', undefined],
+    ['only localhost entries', 'http://localhost:3000,http://localhost:4000'],
+    ['blank entries only', ' , '],
+  ])('is honoured with %s', (_label, list) => {
+    const policy = parseOriginPolicy({ ALLOWED_ORIGINS: list, ALLOW_ANY_LOCALHOST_PORT: 'true' });
+    expect(policy.anyLocalhostPort).toBe(true);
+    expect(isAllowedOrigin(policy, 'http://localhost:5173')).toBe(true);
+  });
+
+  it('stays off with "false", the value production declares', () => {
+    const policy = parseOriginPolicy({ ALLOWED_ORIGINS: '', ALLOW_ANY_LOCALHOST_PORT: 'false' });
+    expect(policy.anyLocalhostPort).toBe(false);
+  });
+});

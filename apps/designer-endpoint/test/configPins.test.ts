@@ -17,9 +17,10 @@ const production = config.env.production;
 const allowed = (env: WorkerConfig) => [...parseAllowedOrigins(env.vars?.ALLOWED_ORIGINS)];
 
 // AC4 of Story 8.2: localhost is allowed in the development configuration only. Since the owner
-// decision of 2026-12-24 (any localhost port) that is the `ALLOW_ANY_LOCALHOST_PORT` switch plus
-// the exact lists, so these pins are the rule: production declares no switch and no local origin,
-// and its policy as configured refuses every localhost origin.
+// decisions of 2026-12-24 (any localhost port; then, on the second review, the switch declared off
+// in production and ignored in code beside any non-localhost origin) these pins are the rule:
+// production declares the switch exactly `"false"` and no local origin, and its policy refuses
+// every localhost origin as configured and with the switch forced on.
 describe('wrangler.jsonc', () => {
   it('lists exactly the two RFC-009 origins for production, and nothing local', () => {
     expect(allowed(production)).toEqual([
@@ -31,13 +32,18 @@ describe('wrangler.jsonc', () => {
     }
   });
 
-  it('cannot allow localhost in production', () => {
-    expect(production.vars).not.toHaveProperty('ALLOW_ANY_LOCALHOST_PORT');
+  it('declares the localhost switch off in production, and cannot allow localhost there', () => {
+    expect(production.vars?.ALLOW_ANY_LOCALHOST_PORT).toBe('false');
     // Belt and braces: whatever else is in the file, production's policy refuses localhost.
     expect(JSON.stringify(production)).not.toContain('localhost');
-    const policy = parseOriginPolicy(production.vars ?? {});
-    for (const origin of ['http://localhost', 'http://localhost:3000', 'http://localhost:5173']) {
-      expect(isAllowedOrigin(policy, origin)).toBe(false);
+    const configured = parseOriginPolicy(production.vars ?? {});
+    // As a dashboard edit, `--var ALLOW_ANY_LOCALHOST_PORT:true` or a secret would deliver it.
+    const forcedOn = parseOriginPolicy({ ...production.vars, ALLOW_ANY_LOCALHOST_PORT: 'true' });
+    for (const policy of [configured, forcedOn]) {
+      expect(policy.anyLocalhostPort).toBe(false);
+      for (const origin of ['http://localhost', 'http://localhost:3000', 'http://localhost:5173']) {
+        expect(isAllowedOrigin(policy, origin)).toBe(false);
+      }
     }
   });
 

@@ -69,6 +69,10 @@ npx wrangler deploy --env production   # production: explicit, and Sidiar's call
 `--env=""` names the top level of `wrangler.jsonc` (development) explicitly, so a correct deploy
 prints no "multiple environments" warning (owner decision, Sidiar, 2026-12-24). A bare `npx wrangler
 deploy` also lands on development, with that warning; production always needs `--env production`.
+A production run prints no configuration warning either: `npx wrangler deploy --dry-run --env
+production --outdir <scratch dir>` (which deploys nothing) was checked on 2026-12-24 after
+production declared `ALLOW_ANY_LOCALHOST_PORT: "false"`, and wrangler's "vars exist at the top
+level, but not on env.production.vars" advice is gone.
 
 Or Actions → **Deploy designer endpoint** → Run workflow, choosing the environment
 (`.github/workflows/deploy-designer-endpoint.yml`). The job runs the repo's lint (which carries the
@@ -85,7 +89,7 @@ deploys the Worker, and a `v*` site release does not touch it: the two release i
 | Variable                   | Development             | Production                                                            |
 | -------------------------- | ----------------------- | --------------------------------------------------------------------- |
 | `ALLOWED_ORIGINS`          | `http://localhost:3000` | `https://game-of-life-studio.com,https://www.game-of-life-studio.com` |
-| `ALLOW_ANY_LOCALHOST_PORT` | `"true"`                | never declared                                                        |
+| `ALLOW_ANY_LOCALHOST_PORT` | `"true"`                | `"false"`, never `"true"`; ignored there by the code in any case      |
 
 `ALLOWED_ORIGINS` holds exact origins, comma-separated, matched by string equality. An entry that is
 not exactly an origin (a path, a trailing slash, `*`, `null`) is dropped; a missing, empty or wholly
@@ -97,9 +101,17 @@ on, every one but a localhost origin). Nothing falls back to `*`.
 its scheme is `http:`, its hostname is exactly `localhost` and the string is its own origin (any
 port, no path, no credentials). Never a prefix or pattern test: `http://localhost.evil.example`,
 `https://localhost:3000` and `http://127.0.0.1:3000` are refused. Only the development Worker sets
-the switch; `vars` are not inherited by an environment and a deploy replaces the Worker's
-variables, and `test/configPins.test.ts` pins that production declares neither the switch nor any
-local origin.
+the switch on. Production declares it `"false"` (owner decision, Sidiar, 2026-12-24, second review:
+it states the intent, and without it wrangler advises copying the top level's `"true"` into
+`env.production.vars` on every production run), and `test/configPins.test.ts` pins that production
+declares it exactly `"false"` and lists no local origin.
+
+**The code ignores the switch on any Worker that serves a real site** (same decision): when
+`ALLOWED_ORIGINS`, as written, holds any entry that is not a localhost origin, even one the parser
+drops, the switch is off whatever its value. So production cannot accept localhost however the
+switch is set: in `wrangler.jsonc`, by a dashboard edit, by `wrangler deploy --var
+ALLOW_ANY_LOCALHOST_PORT:true` or as a secret of that name all reach the Worker as the same `env`
+value, and `src/cors.test.ts` and `src/index.test.ts` pin the refusal.
 
 The caps, the ledger and their variables arrive in Story 8.3, with their own fail-closed rule.
 

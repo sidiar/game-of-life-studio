@@ -44,12 +44,23 @@ import {
 // reader may rely on a value being ONE of its field's kinds, and must still branch on which: a
 // `range` condition can carry a number, and a `trend` claim a number.
 //
-// It reads the parsed JSON in place and allocates nothing but its verdict.
+// It reads the parsed JSON in place and allocates nothing but its verdict. The one write: an own
+// `__proto__` key on any object it walks is DELETED in place, and the request accepted (owner
+// decision, Sidiar, 2026-12-24, second review). `JSON.parse` makes `"__proto__"` an ordinary own
+// key; `DesignerRequestSchema` accepts it everywhere and leaves it out of its output (`z.object`
+// strips it as an unknown key, `ruleFired`'s `z.record` drops it uncounted and its value unread).
+// Doing the same means the Worker never refuses what the contract accepts, and no such key reaches
+// the port, where a later copy with `[[Set]]` semantics (`Object.assign({}, x)`, `t[k] = s[k]`)
+// would make it the copy's prototype and surface values of unproven kind.
 
 type Json = Record<string, unknown>;
 
-const isObject = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+/** An object, not null, not an array; an own `__proto__` key is removed first (see above). */
+function isObject(value: unknown): value is Json {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (Object.hasOwn(value, '__proto__')) delete (value as Json)['__proto__'];
+  return true;
+}
 const isString = (value: unknown): value is string => typeof value === 'string';
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -129,7 +140,10 @@ const isMeasured = (value: unknown) =>
   optional(value.oscillation, isPerSeed) &&
   optional(value.maxAge, isMaxAge);
 
-/** `ruleFired`: rule id → a count, at most one key per rule. No key array is built. */
+/**
+ * `ruleFired`: rule id → a count, at most one key per rule. No key array is built. An own
+ * `__proto__` key is gone before the count (`isObject`), as `z.record` drops it.
+ */
 function isRuleFired(value: unknown): boolean {
   if (!isObject(value)) return false;
   let count = 0;
@@ -145,7 +159,9 @@ function isTraitRepair(value: unknown): boolean {
   const { draft } = value;
   return (
     isObject(draft) &&
-    isString(draft.kind) &&
+    // The contract's `z.literal('organism')`, and a discriminant: code that switches on it must
+    // never take a branch its type calls impossible (second review, owner decision 2026-12-24).
+    draft.kind === 'organism' &&
     isString(draft.name) &&
     isNumber(draft.dominance) &&
     isBoolean(draft.agingEnabled) &&

@@ -42,4 +42,35 @@ describe('the composition root', () => {
     expect(on.status).toBe(200);
     expect(on.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173');
   });
+
+  // However the switch arrives (`wrangler.jsonc`, the dashboard, `--var ALLOW_ANY_LOCALHOST_PORT:true`
+  // or a secret of that name), the Worker sees one `env` value; beside the real origins it is
+  // ignored (owner decision, Sidiar, 2026-12-24, second review).
+  it('never allows localhost on a Worker that serves the real origins, switch or not', async () => {
+    const env: Env = {
+      ALLOWED_ORIGINS: 'https://game-of-life-studio.com,https://www.game-of-life-studio.com',
+      ALLOW_ANY_LOCALHOST_PORT: 'true',
+    };
+    const body = JSON.stringify(minimalRequests().names);
+    for (const origin of ['http://localhost', 'http://localhost:3000', 'http://localhost:5173']) {
+      const post = assertEveryResponse(await worker.fetch(postDesign(body, { origin }), env));
+      expect(post.status).toBe(403);
+      expect(post.headers.get('Access-Control-Allow-Origin')).toBeNull();
+      const preflight = assertEveryResponse(
+        await worker.fetch(
+          new Request('https://endpoint.example/v1/design', {
+            method: 'OPTIONS',
+            headers: { origin, 'access-control-request-method': 'POST' },
+          }),
+          env,
+        ),
+      );
+      expect(preflight.status).toBe(403);
+    }
+    const real = await worker.fetch(
+      postDesign(body, { origin: 'https://game-of-life-studio.com' }),
+      env,
+    );
+    expect(real.status).toBe(200);
+  });
 });

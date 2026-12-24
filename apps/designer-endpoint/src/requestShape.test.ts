@@ -83,6 +83,16 @@ function withTraitRepair(patch: Body): Body {
   };
 }
 
+/** The trait-repair request with part of its draft replaced. */
+function withRepairDraft(patch: Body): Body {
+  const repair = withTraitRepair({});
+  const traitRepair = repair.traitRepair as Body;
+  return {
+    ...repair,
+    traitRepair: { ...traitRepair, draft: { ...(traitRepair.draft as Body), ...patch } },
+  };
+}
+
 /** [description, request type, mutation]: each is refused by BOTH checks. */
 const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][] = [
   ['not an object', 'names', () => []],
@@ -417,6 +427,23 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'describe',
     () => withTraitRepair({ claims: [{ value: 'stable' }] }),
   ],
+  // `draft.kind` is the contract's literal `'organism'`, a discriminant (second review, owner
+  // decision 2026-12-24): any other value, or none, is refused by both.
+  [
+    "describe with a repair draft whose kind is 'decline'",
+    'describe',
+    () => withRepairDraft({ kind: 'decline' }),
+  ],
+  [
+    'describe with a repair draft whose kind is another string',
+    'describe',
+    () => withRepairDraft({ kind: 'Organism' }),
+  ],
+  [
+    'describe with a repair draft that has no kind',
+    'describe',
+    () => withRepairDraft({ kind: undefined }),
+  ],
 ];
 
 describe('refuses the structural failures it exists for', () => {
@@ -541,4 +568,117 @@ describe('lets the deep failures through, on purpose', () => {
 it('keeps keys the contract does not know, since it does not copy the input', () => {
   const body = { ...minimalRequests().names, extra: true };
   expect(checkRequestShape(body)).toBe(body);
+});
+
+// An own `__proto__` key (what `JSON.parse` makes of `"__proto__"`) on any object the check walks:
+// `DesignerRequestSchema` accepts it and leaves it out of its output, so the shallow check accepts
+// it and deletes it in place, and the port never sees it (second review, owner decision,
+// Sidiar, 2026-12-24). Each case goes through `JSON.stringify` / `JSON.parse`, the Worker's path.
+describe('an own __proto__ key on a walked object', () => {
+  type Locate = (body: Body) => Body;
+  const at = (body: Body, ...path: (string | number)[]): Body =>
+    path.reduce<unknown>(
+      (node, key) => (node as Record<string | number, unknown>)[key],
+      body,
+    ) as Body;
+  const repair = () => withTraitRepair({ claims: [{ fact: 'trend', value: 'grows' }] });
+  const places: [string, () => Body, Locate][] = [
+    ['the request itself', () => minimal().names as Body, (b) => b],
+    ['an organism', () => minimal().names as Body, (b) => at(b, 'organism')],
+    ['a rule', () => minimal().names as Body, (b) => at(b, 'organism', 'rules', 0)],
+    [
+      'a condition',
+      () => minimal().names as Body,
+      (b) => at(b, 'organism', 'rules', 0, 'conditions', 0),
+    ],
+    ["refine's draft", () => minimal().refine as Body, (b) => at(b, 'draft')],
+    ['the facts', () => minimal().explain as Body, (b) => at(b, 'facts')],
+    ['a run', () => minimal().explain as Body, (b) => at(b, 'facts', 'solo')],
+    ['ruleFired', () => minimal().explain as Body, (b) => at(b, 'facts', 'solo', 'ruleFired')],
+    ['a warning', () => withWarning(), (b) => at(b, 'warnings', 0)],
+    ['a trait repair', repair, (b) => at(b, 'traitRepair')],
+    ["the repair's draft", repair, (b) => at(b, 'traitRepair', 'draft')],
+    ["the draft's rule", repair, (b) => at(b, 'traitRepair', 'draft', 'rules', 0)],
+    ['a claim', repair, (b) => at(b, 'traitRepair', 'claims', 0)],
+    ['measured', repair, (b) => at(b, 'traitRepair', 'measured')],
+    [
+      'a maxAge of at least N',
+      () => withTraitRepair({ measured: { maxAge: { atLeast: 4 } } }),
+      (b) => at(b, 'traitRepair', 'measured', 'maxAge'),
+    ],
+  ];
+  // A value of every JSON kind, including one shaped like a request, which a copy would turn into
+  // the prototype.
+  const values: [string, unknown][] = [
+    ['a number', 1],
+    ['a string', 'x'],
+    ['null', null],
+    ['an object', { type: 'names', ruleFired: { r1: 'many' } }],
+  ];
+  const cases = places.flatMap(([place, make, locate]) =>
+    values.map(([kind, value]): [string, () => Body, Locate, unknown] => [
+      `${kind} on ${place}`,
+      make,
+      locate,
+      value,
+    ]),
+  );
+
+  /** The wire form of `body` with an own `__proto__` key added to the located node. */
+  function wire(make: () => Body, locate: Locate, value: unknown): string {
+    const body = clone(make());
+    Object.defineProperty(locate(body), '__proto__', {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+    const text = JSON.stringify(body);
+    expect(text).toContain('"__proto__":');
+    return text;
+  }
+
+  it.each(cases)('%s: both accept, and neither passes it on', (_, make, locate, value) => {
+    const text = wire(make, locate, value);
+    const parsed = DesignerRequestSchema.safeParse(JSON.parse(text));
+    expect(parsed.success).toBe(true);
+    const body = JSON.parse(text) as Body;
+    expect(Object.hasOwn(locate(body), '__proto__')).toBe(true);
+    expect(checkRequestShape(body)).toBe(body);
+    expect(Object.hasOwn(locate(body), '__proto__')).toBe(false);
+    if (parsed.success) {
+      expect(Object.hasOwn(locate(parsed.data as unknown as Body), '__proto__')).toBe(false);
+    }
+  });
+
+  it('is not counted against the ruleFired limit, as z.record drops it uncounted', () => {
+    const counts = Object.fromEntries(
+      Array.from({ length: MAX_RULES_PER_ORGANISM }, (_, i) => [`r${i}`, i]),
+    );
+    const body = withSolo(minimal(), { ruleFired: counts });
+    const text = wire(
+      () => body,
+      (b) => at(b, 'facts', 'solo', 'ruleFired'),
+      'not a count',
+    );
+    expect(DesignerRequestSchema.safeParse(JSON.parse(text)).success).toBe(true);
+    expect(checkRequestShape(JSON.parse(text))).not.toBeNull();
+  });
+
+  it('leaves every other key where it is', () => {
+    const text = wire(
+      () => minimal().names as Body,
+      (b) => b,
+      1,
+    );
+    const body = JSON.parse(text) as Body;
+    const keys = Object.keys(body).filter((key) => key !== '__proto__');
+    checkRequestShape(body);
+    expect(Object.keys(body)).toEqual(keys);
+    expect(Object.getPrototypeOf(body)).toBe(Object.prototype);
+  });
+
+  function withWarning(): Body {
+    return { ...minimal().explain, warnings: [{ warning: 'noBornRule', ruleIds: [] }] } as Body;
+  }
 });
