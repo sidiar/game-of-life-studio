@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // ⚠️ An explicit `types` is what keeps Node out of the Worker program. apps/web's `@types/node`
+    // is hoisted to the root node_modules, and TypeScript auto-includes every hoisted `@types/*`
+    // package into a program that does not set `types` (Story 8.1). Scripts and file-reading tests
+    // are the other program, `tsconfig.node.json`.
+    //
+    // ⚠️ Not the whole guard: `@cloudflare/workers-types` itself declares `Buffer` and `process` as
+    // `any` (measured on 5.20261217.1), so both still typecheck here. The endpoint's ESLint block
+    // bans them as globals in src/ for that reason.
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": ["src"]
+}

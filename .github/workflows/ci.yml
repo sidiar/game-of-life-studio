@@ -20,6 +20,8 @@
 # policy, or `deploy-pages` is rejected.
 # `apps/web/public/CNAME` is what binds the Pages site to the custom domain; the
 # export copies it verbatim into `out/`, so it must stay in `public/`.
+# The LLM designer endpoint (apps/designer-endpoint) has its own manually started workflow,
+# deploy-designer-endpoint.yml; this file only proves it bundles and never deploys it.
 
 name: CI
 

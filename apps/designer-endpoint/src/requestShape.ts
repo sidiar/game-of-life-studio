@@ -1,0 +1,184 @@
+import {
+  MAX_CONDITIONS_PER_RULE,
+  MAX_DEADLINE_MS,
+  MAX_EXCLUDED_NAMES,
+  MAX_FACT_SEEDS,
+  MAX_HISTORY_TURNS,
+  MAX_LIBRARY_NAMES,
+  MAX_PALETTE_TOKENS,
+  MAX_RULES_PER_ORGANISM,
+  MAX_TRAIT_CLAIMS,
+  VisitorTokenSchema,
+  type DesignerRequest,
+} from '@gol/designer';
+
+// The Worker's request check: STRUCTURE ONLY (owner decision, 2026-12-24; Story 8.2, AC2 as
+// amended; RFC-009 Decision 4). The full contract, `DesignerRequestSchema`, is what the app parses
+// every request with before sending it (Story 8.6); the Worker does not re-run it.
+//
+// Why: the full parse did not fit the free plan's 10 ms of CPU on a body at the cap (Story 8.2's
+// measurements: P99 up to 25 ms, mostly the copy Zod builds of the input and the garbage it leaves),
+// and a request that only the full parse would refuse can come only from a script that bypasses the
+// app, whose answer goes back to that script alone. So the request check protects cost and abuse,
+// which the body cap, the visitor token, Story 8.3's rate limits and ledger and the structured
+// output already bound, not correctness, which validating every ANSWER covers (on the Worker from
+// Story 8.4, and in the app, Story 8.14).
+//
+// What it checks: the cap is enforced before this runs; then `type` is one of the four, `visitor`
+// is a well-formed token, `deadlineMs` is in range, every field the type requires is present with
+// the right primitive kind, every list is an array within its limit constant, and every element a
+// prompt builder will iterate (rules, conditions, names, warnings, ids) is an object or a string as
+// expected, so that code (Story 8.4) can never throw on odd input.
+//
+// What it lets through ON PURPOSE (each pinned by `requestShape.test.ts`): string lengths, control
+// characters, numeric ranges other than `deadlineMs`, a condition's property / operator / pattern
+// semantics (including an inverted range), enum values (`action`, `trend`, warning ids), and keys
+// the schema does not know (Zod would strip them; here they reach the port, which reads only the
+// fields it knows).
+//
+// It reads the parsed JSON in place and allocates nothing but its verdict.
+
+type Json = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+const optional = (value: unknown, check: (value: unknown) => boolean) =>
+  value === undefined || check(value);
+
+function isList(
+  value: unknown,
+  max: number,
+  element: (item: unknown) => boolean,
+  min = 0,
+): boolean {
+  if (!Array.isArray(value) || value.length < min || value.length > max) return false;
+  for (const item of value) if (!element(item)) return false;
+  return true;
+}
+
+/** Counts own keys without building the key array `Object.keys` would. */
+function hasAtMostKeys(value: Json, max: number): boolean {
+  let count = 0;
+  for (const key in value) if (Object.hasOwn(value, key) && ++count > max) return false;
+  return true;
+}
+
+const isStrings = (max: number) => (value: unknown) => isList(value, max, isString);
+
+/** A condition is an object naming its property and operator; what they mean is not checked. */
+const isCondition = (value: unknown) =>
+  isObject(value) && isString(value.property) && isString(value.operator) && 'pattern' in value;
+
+/** A request rule (`withId` for explain and refine) or, with `generated`, a model rule. */
+function isRule(value: unknown, { withId = false, generated = false } = {}): boolean {
+  return (
+    isObject(value) &&
+    isList(value.conditions, MAX_CONDITIONS_PER_RULE, isCondition, 1) &&
+    isString(value.action) &&
+    isString(value.summary) &&
+    (!withId || isString(value.id)) &&
+    (!generated || optional(value.keepId, isString))
+  );
+}
+
+const isRules = (options?: Parameters<typeof isRule>[1]) => (value: unknown) =>
+  isList(value, MAX_RULES_PER_ORGANISM, (rule) => isRule(rule, options));
+
+const isOrganism = (value: unknown, withId: boolean) =>
+  isObject(value) &&
+  isString(value.name) &&
+  optional(value.description, isString) &&
+  isRules({ withId })(value.rules);
+
+const isClaims = (value: unknown) =>
+  isList(value, MAX_TRAIT_CLAIMS, (claim) => isObject(claim) && isString(claim.fact));
+
+function isTraitRepair(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const { draft } = value;
+  return (
+    isObject(draft) &&
+    isString(draft.kind) &&
+    isString(draft.name) &&
+    isNumber(draft.dominance) &&
+    isBoolean(draft.agingEnabled) &&
+    optional(draft.colorToken, isString) &&
+    isRules({ generated: true })(draft.rules) &&
+    isClaims(draft.claims) &&
+    isClaims(value.claims) &&
+    isObject(value.measured)
+  );
+}
+
+const isRunFacts = (value: unknown) =>
+  isObject(value) &&
+  isList(value.extinction, MAX_FACT_SEEDS, () => true, 1) &&
+  isString(value.trend) &&
+  isList(value.oscillation, MAX_FACT_SEEDS, () => true, 1) &&
+  value.maxAge !== undefined &&
+  isObject(value.ruleFired) &&
+  hasAtMostKeys(value.ruleFired, MAX_RULES_PER_ORGANISM);
+
+const isRuleIds = isStrings(MAX_RULES_PER_ORGANISM);
+
+const SHAPES: Record<DesignerRequest['type'], (request: Json) => boolean> = {
+  describe: (r) =>
+    isString(r.prompt) &&
+    isStrings(MAX_PALETTE_TOKENS)(r.palette) &&
+    optional(r.traitRepair, isTraitRepair),
+  refine: (r) =>
+    isObject(r.draft) &&
+    isOrganism(r.draft, true) &&
+    isNumber(r.draft.dominance) &&
+    isBoolean(r.draft.agingEnabled) &&
+    isString(r.draft.colorToken) &&
+    isStrings(MAX_HISTORY_TURNS)(r.history) &&
+    isString(r.instruction) &&
+    isStrings(MAX_PALETTE_TOKENS)(r.palette),
+  names: (r) =>
+    isOrganism(r.organism, false) &&
+    isStrings(MAX_LIBRARY_NAMES)(r.libraryNames) &&
+    isStrings(MAX_EXCLUDED_NAMES)(r.exclude),
+  explain: (r) =>
+    isOrganism(r.organism, true) &&
+    isObject(r.facts) &&
+    isRunFacts(r.facts.solo) &&
+    optional(r.facts.withRival, isRunFacts) &&
+    isRuleIds(r.facts.neverFired) &&
+    isRuleIds(r.facts.needsRival) &&
+    isRuleIds(r.facts.needsTarget) &&
+    isList(
+      r.warnings,
+      MAX_RULES_PER_ORGANISM,
+      (w) => isObject(w) && isString(w.warning) && isRuleIds(w.ruleIds),
+    ),
+};
+
+const isType = (value: unknown): value is DesignerRequest['type'] =>
+  value === 'describe' || value === 'refine' || value === 'names' || value === 'explain';
+
+/**
+ * The parsed body if its structure is a designer request's, else `null` (a 400). The value is
+ * returned as it was parsed, not copied. Typed as a `DesignerRequest` for the port; its deep
+ * content is unproven (see the top of this file), and the canned designer reads none of it.
+ */
+export function checkRequestShape(json: unknown): DesignerRequest | null {
+  if (!isObject(json) || !isType(json.type)) return null;
+  if (!VisitorTokenSchema.safeParse(json.visitor).success) return null;
+  const { deadlineMs } = json;
+  if (
+    !Number.isInteger(deadlineMs) ||
+    !isNumber(deadlineMs) ||
+    deadlineMs <= 0 ||
+    deadlineMs > MAX_DEADLINE_MS
+  ) {
+    return null;
+  }
+  if (!SHAPES[json.type](json)) return null;
+  // The one cast, for the reason in the doc comment: the port takes the contract's types.
+  return json as unknown as DesignerRequest;
+}

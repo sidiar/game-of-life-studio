@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // `build` and `build:standalone` are the same command, `wrangler deploy --dry-run --outdir
+    // dist`: it bundles the Worker and deploys nothing. The alias exists because the root gate
+    // (`npm run ci`, `ci:dev`, ci.yml) runs `turbo run build:standalone`, not `build`, so this is
+    // what makes every PR prove the Worker still bundles; without it a broken bundle is first seen
+    // at deploy.
+    //
+    // ⚠️ The packages/* inputs: the bundle inlines @gol/* source, and neither build task has a
+    // ^build edge (the root turbo.json says why), so without them a change under packages/* alone
+    // is a cache HIT and turbo restores a stale dist/ (the hole Story 8.1's second review closed
+    // for apps/web).
+    "build": {
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/*/package.json"
+      ]
+    },
+    "build:standalone": {
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/*/package.json"
+      ]
+    }
+  }
+}

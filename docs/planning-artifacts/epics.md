@@ -1770,7 +1770,7 @@ So that we learn whether the free plan and the provider accept this design befor
 **Acceptance Criteria:**
 
 **Given** `apps/designer-endpoint`, **When** deployed by its own `workflow_dispatch` job, **Then** a Cloudflare Worker answers `POST /v1/design` with a canned, schema-valid response, makes no provider call, and is never deployed by the site's `v*` tag job (RFC-009 Decision 1)
-**And** requests and responses are validated with the `@gol/designer` schemas
+**And** requests are checked for structure only at the Worker (the body cap, valid JSON, a known `type`, a well-formed `visitor`, `deadlineMs` in range, required fields with the right primitive kinds, lists as arrays within the limit constants), while `DesignerRequestSchema` stays the full contract the client parses every request with before sending (Story 8.6), and responses are validated with the `@gol/designer` schemas (owner decision 2026-12-24; replaces ~~requests and responses are validated with the `@gol/designer` schemas~~, which did not fit 10 ms of CPU at the cap, RFC-009 Decision 4)
 **Given** CORS, **When** a request arrives, **Then** only `ALLOWED_ORIGINS` are echoed, with `Vary: Origin` and never `*`; preflights are answered with a max age; a disallowed `Origin` is refused; and every response to an allowed origin carries the headers, errors included
 **And** `http://localhost` origins are allowed only in the development configuration
 **Given** the live Worker, **When** sent a schema-valid body at the cap (`MAX_REQUEST_BODY_BYTES`, 98,304 bytes: the largest the endpoint accepts, since the field bounds multiply far past it; Story 8.1 review, owner decision 2026-12-21), **Then** its CPU time is measured and recorded in the story against the 10 ms free-plan limit; **if it does not fit, the story stops for Sidiar's decision** between lighter validation and a paid plan, which would need an NFR-6.2 ruling
@@ -1836,6 +1836,7 @@ So that components never know about the network and a build without an endpoint 
 **Given** the HTTP designer, **When** a request fails in the network, returns non-200 or fails its schema, **Then** it resolves `unavailable`; past the 15 s deadline it resolves `timeout`; it never throws for an expected outcome
 **And** with no endpoint configured, `status()` is `not_configured`, requests resolve `unavailable`, and no network call is made
 **And** the HTTP client takes the port inputs (`DescribeInput`, `RefineInput`, `NamesInput`, `ExplainInput`) and adds `type` and `visitor` when it builds the body; the visitor token arrives through the factory, never through a component (Story 8.1 review, owner decision 2026-12-21)
+**And** the HTTP client parses every request body with `DesignerRequestSchema` before sending it, and one that fails resolves `unavailable` without a network call: the Worker checks only a request's structure (Story 8.2, owner decision 2026-12-24; RFC-009 Decision 4)
 **Given** the visitor token, **When** first needed, **Then** a random UUID is stored under `gol:visitor` through `@gol/persistence`, counted by the storage meter, absent from every export, and untouched by Import and Clear All (Decision L.4)
 **And** e2e builds use a dummy endpoint answered by `page.route`, the HTTP client loads on first use, and the bundle gate passes (AR-3)
 

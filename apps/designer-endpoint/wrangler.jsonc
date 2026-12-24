@@ -1,0 +1,45 @@
+// The designer endpoint (RFC-009 Decision 1, Decision L.2). The TOP LEVEL is the development
+// Worker and `env.production` the production one, so a bare `wrangler deploy` can only ever land on
+// development: production needs an explicit `--env production`, which is Sidiar's call.
+//
+// ⚠️ What this file must NOT declare in Story 8.2: a secret or provider key, a Durable Object or
+// migration, or the caps' variables (all Story 8.3, which adds the caps with their own fail-closed
+// rule), `tail_consumers`, `logpush`, traces, a route or a custom domain. Until the caps exist no
+// deployed Worker may reach the provider, and nothing here gives it a way to.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "gol-designer-endpoint-dev",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  // A preview URL is a second public address per uploaded version, outside ALLOWED_ORIGINS'
+  // reasoning about which Worker answers which site.
+  "preview_urls": false,
+  "send_metrics": false,
+  // ⚠️ Workers Logs are ON by default for a new Worker, and an invocation log stores the URL and
+  // the request headers, client IP included (RFC-009 Decision 9, Decision L.4). Declared in BOTH
+  // environments: an environment inherits none of this block.
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": false },
+  },
+  // Exact origins, comma-separated; parsed by `parseAllowedOrigins`. Localhost appears in this
+  // list and in no other: that is the whole of "development only" (RFC-009 Decision 1).
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:3000",
+  },
+  "env": {
+    "production": {
+      "name": "gol-designer-endpoint",
+      "workers_dev": true,
+      "preview_urls": false,
+      "send_metrics": false,
+      "observability": {
+        "logs": { "enabled": true, "invocation_logs": false },
+      },
+      // `vars` are not inherited by an environment; a missing value would refuse every origin.
+      "vars": {
+        "ALLOWED_ORIGINS": "https://game-of-life-studio.com,https://www.game-of-life-studio.com",
+      },
+    },
+  },
+}

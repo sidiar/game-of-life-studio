@@ -31,7 +31,7 @@ _This file contains critical rules and patterns that AI agents must follow when 
 
 **Core:** TypeScript 5.9.3 (strict) · Next.js 16.2.10 (App Router) · React 19.2.7
 
-**Workspaces:** `apps/web` + `@gol/{domain,simulation,persistence,test-utils,designer}`
+**Workspaces:** `apps/web` + `apps/designer-endpoint` + `@gol/{domain,simulation,persistence,test-utils,designer}`
 
 The test/lint toolchain (Vitest + RTL, Playwright, fast-check, axe-core, ESLint 9, Prettier)
 is **installed** as of Story 1.2 — see Testing / Code Quality rules below. Zod is installed
@@ -215,6 +215,7 @@ a run that matches zero test files now fails, in all four workspaces.
 | `packages/designer` | **≥90%** (AR-39) — the shared LLM contract's validators are core logic | **per file** |
 | `packages/persistence` | **~80%** — carried by round-trip tests | aggregate |
 | `packages/test-utils` | **~80%** — decided in Story 3.7; AR-39 names it nowhere | aggregate (`mockWorkspace.ts` is at 75% branches, so per-file would fail) |
+| `apps/designer-endpoint` | **80%** — from Story 8.3 it enforces the spend cap, so it is not UI (Story 8.2) | aggregate |
 | `apps/web` | **no gate** — deliberate counter-metric | — |
 
 **Bundle size is gated on GROWTH, not a ceiling** (AR-3; since 2026-09-25)

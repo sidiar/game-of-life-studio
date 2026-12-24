@@ -8,6 +8,10 @@ playwright-report
 test-results
 apps/web/next-env.d.ts
 package-lock.json
+# The endpoint's dry-run bundle and wrangler's local state (Story 8.2): a leftover local bundle
+# would otherwise fail `format:check`.
+dist
+.wrangler
 
 # Vendored tooling and hand-authored specs — not ours to reformat.
 # _bmad and .claude are the installed BMad/Claude skill libraries; docs holds

@@ -1,0 +1,60 @@
+// CORS for the designer endpoint (RFC-009 Decision 1). CORS does not stop a script, the caps do; it
+// stops another site's page from spending this site's budget through a visitor's browser.
+
+/** A named constant because browsers clamp it lower (Chromium to 2 h): the value is a ceiling. */
+export const PREFLIGHT_MAX_AGE_SECONDS = 86_400;
+
+/** `GET` is for Story 8.3's `GET /v1/status`; this story answers only `POST /v1/design`. */
+const ALLOWED_METHODS = 'POST, GET, OPTIONS';
+const ALLOWED_HEADERS = 'Content-Type';
+
+/**
+ * `ALLOWED_ORIGINS` is a comma-separated list of exact origins. An entry is kept only if it IS an
+ * origin (`new URL(entry).origin === entry`): no path, no trailing slash, no `*`, no `null`, no
+ * pattern. Missing, empty or wholly invalid configuration yields the empty set, so every request
+ * that carries an `Origin` is refused; nothing ever falls back to `*` (RFC-009 Decision 1).
+ */
+export function parseAllowedOrigins(raw: string | undefined): ReadonlySet<string> {
+  const origins = new Set<string>();
+  for (const part of (raw ?? '').split(',')) {
+    const entry = part.trim();
+    // `*` is checked by hand: the URL parser accepts `https://*.example.com` as a host and gives it
+    // back as its own origin, so the round trip alone would keep a pattern.
+    if (entry !== '' && !entry.includes('*') && originOf(entry) === entry) origins.add(entry);
+  }
+  return origins;
+}
+
+function originOf(entry: string): string | null {
+  try {
+    return new URL(entry).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Matching is set membership, i.e. string equality with the request's `Origin`: never a suffix or a
+ * pattern, so `https://game-of-life-studio.com.evil.example` cannot pass.
+ */
+export function isAllowedOrigin(origins: ReadonlySet<string>, origin: string): boolean {
+  return origins.has(origin);
+}
+
+/**
+ * The header every response to an allowed origin carries, errors included: a response without it is
+ * hidden from the page, which would then see a network error instead of the status. No
+ * `Access-Control-Allow-Credentials`, ever: the endpoint has no cookies to send.
+ */
+export function corsHeaders(origin: string): Record<string, string> {
+  return { 'Access-Control-Allow-Origin': origin };
+}
+
+export function preflightHeaders(origin: string): Record<string, string> {
+  return {
+    ...corsHeaders(origin),
+    'Access-Control-Allow-Methods': ALLOWED_METHODS,
+    'Access-Control-Allow-Headers': ALLOWED_HEADERS,
+    'Access-Control-Max-Age': String(PREFLIGHT_MAX_AGE_SECONDS),
+  };
+}
