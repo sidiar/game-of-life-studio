@@ -366,3 +366,18 @@ Story 8.2's last run, for comparison: cold 6 / 7 / 7 / 5 / 4 / 1 ms, warm max 4 
 
 Dev Model: opus   # architecture-shaping: the first Durable Object, its two-suite test harness and the `SpendGate` seam are picked here, and 8.4 (every model call), 8.12 and 8.15 build on them; it also carries the spend-cap arithmetic and a live stop rule
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 12s | 12s | 8 | 911 | 5,889 | 227,584 | 234,392 |
+| Step 1 — create | fable-5-2 | 1 | 11m 32s | 11m 32s | 112 | 176,595 | 712,326 | 8,795,111 | 9,684,144 |
+| Step 2 — implement | opus-5-5 | 1 | 1h 00m | 1h 00m | 534 | 287,922 | 569,783 | 57,684,423 | 58,542,662 |
+| Step 3 — review + PR | fable-5-2 | 4 | 10m 59s | 10m 59s | 232 | 173,659 | 1,368,719 | 10,480,228 | 12,022,838 |
+| _of which the orchestrator_ | opus-5-5 | — | — | — | 44 | 17,363 | 32,875 | 1,442,942 | 1,493,224 |
+| **Total (create → PR ready)** | | 6 | **1h 22m** | 1h 22m | 886 | 639,087 | 2,656,717 | 77,187,346 | **80,484,036** |
+
+Run started 2026-12-24 21:51 CET; wall clock runs to the point the run stopped for the owner's review. No idle gaps were excluded; Active and Wall clock agree. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
