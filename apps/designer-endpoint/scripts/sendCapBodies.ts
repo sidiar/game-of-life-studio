@@ -1,8 +1,10 @@
 // Sends Story 8.2's CPU-time bodies (test/capBodies.ts) to a deployed Worker, sequentially, so the
 // platform's own CPU figure can be read from `wrangler tail --format json` running beside it (AC5,
 // FD14). A Worker cannot time itself: its clocks do not advance during CPU work. Operator-run
-// only, against the development Worker; never part of `ci`, a test or a workflow. Stories 8.3, 8.4
-// and 8.15 re-run it after adding work to the same 10 ms budget.
+// only, against the development Worker; never part of `ci`, a test or a workflow. Stories 8.3 and
+// 8.4 re-run it in full (body D, the stop rule, the closing `script-settings` re-read) after adding
+// work to the same 10 ms budget; Story 8.15 measures only `validateDescribeOutput` on a 50-rule
+// output (owner decision 2026-12-24, Story 8.2's fourth review).
 //
 //   npx tsx scripts/sendCapBodies.ts <worker-url> <body> <count> [delay-ms]
 //   body: A | B | C | D | small | over
