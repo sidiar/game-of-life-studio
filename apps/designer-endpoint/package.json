@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p test/runtime/tsconfig.json",
+    "test": "vitest run && vitest run --config vitest.runtime.config.ts",
+    "test:coverage": "vitest run --coverage && vitest run --config vitest.runtime.config.ts",
     "build": "wrangler deploy --dry-run --outdir dist",
     "build:standalone": "wrangler deploy --dry-run --outdir dist",
     "dev:endpoint": "wrangler dev",
@@ -19,6 +19,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^24.0.0",
     "tsx": "^4.23.16",

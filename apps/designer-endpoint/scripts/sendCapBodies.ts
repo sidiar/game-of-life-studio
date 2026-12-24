@@ -20,7 +20,10 @@
 //
 // Each request carries `?probe=<body>&n=<i>`, which the router ignores (it matches the path only)
 // and the tail event's URL shows, so each event can be attributed to its body. Prints the count of
-// each status, never a response body.
+// each status and, from Story 8.3, the count of each 200 answer's `outcome` and the indices `n` whose
+// 200 was not `ok`: a run counts only if every 200 is `ok` (the allowed path, Story 8.3's FD12), so a
+// limit reached during a run is seen, not measured as if it were the allowed path. It reads that
+// one field and never prints a body.
 
 import {
   namesFull,
@@ -52,6 +55,8 @@ if (url === undefined || make === undefined || !Number.isInteger(count) || count
 
 const body = make();
 const statuses = new Map<number, number>();
+const outcomes = new Map<string, number>();
+const notOk: number[] = [];
 for (let i = 0; i < count; i++) {
   if (i > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
   const response = await fetch(`${url}/v1/design?probe=${name}&n=${i}`, {
@@ -59,13 +64,35 @@ for (let i = 0; i < count; i++) {
     headers: { 'Content-Type': 'application/json' },
     body,
   });
-  await response.arrayBuffer();
   statuses.set(response.status, (statuses.get(response.status) ?? 0) + 1);
+  if (response.status === 200) {
+    const outcome = outcomeOf(await response.text());
+    outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+    if (outcome !== 'ok') notOk.push(i);
+  } else {
+    await response.arrayBuffer();
+  }
 }
 console.log(
   JSON.stringify({
     body: name,
     bytes: new TextEncoder().encode(body).byteLength,
     statuses: Object.fromEntries(statuses),
+    outcomes: Object.fromEntries(outcomes),
+    notOk,
   }),
 );
+
+/** The `outcome` field only; anything unreadable is counted as such, never printed. */
+function outcomeOf(text: string): string {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed === 'object' && parsed !== null && 'outcome' in parsed) {
+      const { outcome } = parsed;
+      if (typeof outcome === 'string') return outcome;
+    }
+  } catch {
+    // Fall through.
+  }
+  return '<unreadable>';
+}
