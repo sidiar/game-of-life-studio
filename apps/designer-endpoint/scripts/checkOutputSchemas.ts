@@ -100,11 +100,14 @@ async function main(): Promise<void> {
   }
   const requested = process.argv.slice(2);
   const all = Object.keys(OUTPUT_FORMATS) as FormatName[];
-  const formats = requested.length === 0 ? all : all.filter((name) => requested.includes(name));
-  if (formats.length === 0) {
-    console.error(`Unknown format. Choose from: ${all.join(', ')}.`);
+  // Any unknown name stops the run before a paid call: a misspelt format beside a valid one would
+  // otherwise be skipped in silence and read as checked.
+  const unknown = requested.filter((name) => !all.some((format) => format === name));
+  if (unknown.length > 0) {
+    console.error(`Unknown format: ${unknown.join(', ')}. Choose from: ${all.join(', ')}.`);
     process.exit(1);
   }
+  const formats = requested.length === 0 ? all : all.filter((name) => requested.includes(name));
   // `maxRetries: 0`: one call is one call, so the count against Story 8.2's budget of 12 is exact.
   const client = new Anthropic({ maxRetries: 0 });
   for (const format of formats) await check(client, format);

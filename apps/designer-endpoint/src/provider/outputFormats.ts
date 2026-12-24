@@ -27,7 +27,8 @@ import { z } from 'zod';
 // API accepts only without `$defs` beside it, so they are sent with their definitions inlined.
 //
 // ⚠️ Nothing in src/index.ts's import graph may reach this file until Story 8.3's caps exist
-// (Decision L.5): the bundle check of Story 8.2 asserts the deployed bundle holds no SDK.
+// (Decision L.5): `test/importGraph.test.ts` pins it on every run, and Story 8.2 checked the
+// deployed bundle once by hand (no SDK string in `dist/`).
 
 const generatedRule = DescribeOrganismOutputSchema.shape.rules.element;
 const [cellStateCondition, organismTypeCondition, numericCondition] =

@@ -63,6 +63,19 @@ describe('wrangler.jsonc', () => {
   });
 });
 
+describe('parseJsonc', () => {
+  it('keeps `//` inside a string and drops comments and trailing commas', () => {
+    expect(parseJsonc('{ /* a */ "url": "http://x", // b\n "list": [1,], }')).toEqual({
+      url: 'http://x',
+      list: [1],
+    });
+  });
+
+  it('fails on an unterminated block comment instead of looping for ever', () => {
+    expect(() => parseJsonc('{ "a": 1 } /* never closed')).toThrow('unterminated block comment');
+  });
+});
+
 describe('the deploy workflows', () => {
   const ci = readRepoFile('.github/workflows/ci.yml');
   const deploy = readRepoFile('.github/workflows/deploy-designer-endpoint.yml');

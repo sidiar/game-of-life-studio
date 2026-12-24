@@ -13,10 +13,15 @@ const ALLOWED_HEADERS = 'Content-Type';
  * origin (`new URL(entry).origin === entry`): no path, no trailing slash, no `*`, no `null`, no
  * pattern. Missing, empty or wholly invalid configuration yields the empty set, so every request
  * that carries an `Origin` is refused; nothing ever falls back to `*` (RFC-009 Decision 1).
+ *
+ * `unknown`, not `string | undefined`: a `vars` entry in `wrangler.jsonc` can be any JSON value, and
+ * `Env` is a hand-written promise, not a check. A list or a number there must allow nothing, not
+ * throw outside `handleRequest`'s `try` and become Cloudflare's own error page.
  */
-export function parseAllowedOrigins(raw: string | undefined): ReadonlySet<string> {
+export function parseAllowedOrigins(raw: unknown): ReadonlySet<string> {
   const origins = new Set<string>();
-  for (const part of (raw ?? '').split(',')) {
+  if (typeof raw !== 'string') return origins;
+  for (const part of raw.split(',')) {
     const entry = part.trim();
     // `*` is checked by hand: the URL parser accepts `https://*.example.com` as a host and gives it
     // back as its own origin, so the round trip alone would keep a pattern.

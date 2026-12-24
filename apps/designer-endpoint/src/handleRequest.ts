@@ -8,7 +8,7 @@ import { checkRequestShape } from './requestShape';
  * Everything the pipeline needs, built per request by `index.ts` from `env` (RFC-009 Decision 2's
  * seam, applied to the endpoint). Story 8.4 swaps the canned designer for the provider one here,
  * without editing `handleRequest`; Story 8.3 inserts its steps (visitor check, IP throttle, ledger
- * reservation) between the parse and the designer call.
+ * reservation) between the shape check and the designer call.
  */
 export interface EndpointDeps {
   allowedOrigins: ReadonlySet<string>;

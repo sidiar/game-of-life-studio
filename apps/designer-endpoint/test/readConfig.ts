@@ -28,7 +28,10 @@ export function parseJsonc(text: string): unknown {
       while (i < text.length && text[i] !== '\n') i++;
       out += '\n';
     } else if (char === '/' && text[i + 1] === '*') {
-      i = text.indexOf('*/', i + 2) + 1;
+      const end = text.indexOf('*/', i + 2);
+      // Without this, -1 would send `i` back to 0 and the loop would never end.
+      if (end === -1) throw new Error('parseJsonc: unterminated block comment');
+      i = end + 1;
     } else {
       out += char;
     }

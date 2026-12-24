@@ -20,6 +20,10 @@ describe('parseAllowedOrigins', () => {
     ['empty', ''],
     ['only separators', ' , ,'],
     ['malformed', 'not a url,game-of-life-studio.com'],
+    // A `vars` entry can be any JSON value: it must allow nothing, never throw.
+    ['a list, not a string', ['http://localhost:3000']],
+    ['a number', 3000],
+    ['null', null],
   ])('allows nothing when the value is %s', (_label, raw) => {
     expect(parseAllowedOrigins(raw).size).toBe(0);
   });

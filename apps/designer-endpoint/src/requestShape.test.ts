@@ -1,4 +1,13 @@
-import { DesignerRequestSchema, MAX_EXCLUDED_NAMES, MAX_RULES_PER_ORGANISM } from '@gol/designer';
+import {
+  DesignerRequestSchema,
+  MAX_EXCLUDED_NAMES,
+  MAX_FACT_SEEDS,
+  MAX_HISTORY_TURNS,
+  MAX_LIBRARY_NAMES,
+  MAX_PALETTE_TOKENS,
+  MAX_RULES_PER_ORGANISM,
+  MAX_TRAIT_CLAIMS,
+} from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import { namesFull, nodeDenseExplain, smallNames, stringHeavy } from '../test/capBodies';
 import { fullRequests } from '../test/fullRequests';
@@ -11,8 +20,8 @@ import { checkRequestShape } from './requestShape';
 // starts refusing one is a decision, not an accident.
 
 const clone = <T>(value: T): T => structuredClone(value);
-const minimal = () =>
-  clone(minimalRequests()) as unknown as Record<string, Record<string, unknown>>;
+type Body = Record<string, unknown>;
+const minimal = () => clone(minimalRequests()) as unknown as Record<string, Body>;
 
 const accepted: [string, unknown][] = [
   ...Object.entries(minimalRequests()).map(([type, body]): [string, unknown] => [
@@ -38,9 +47,32 @@ describe('accepts everything DesignerRequestSchema accepts', () => {
   });
 });
 
-type Mutation = (body: Record<string, Record<string, unknown>>) => unknown;
-const rules = (body: Record<string, Record<string, unknown>>, key = 'organism') =>
-  body[key]!.rules as Record<string, unknown>[];
+type Mutation = (body: Record<string, Body>) => unknown;
+const rules = (body: Body, key = 'organism') => (body[key] as Body).rules as Body[];
+function firstRule(body: Body, key?: string): Body {
+  const [rule] = rules(body, key);
+  if (rule === undefined) throw new Error('the fixture has no rule');
+  return rule;
+}
+const listOf = <T>(length: number, item: T): T[] => Array.from({ length }, () => item);
+/** `explain` with one field of its solo run replaced. */
+const withSolo = (b: Record<string, Body>, patch: Body) => ({
+  ...b.explain,
+  facts: {
+    ...(b.explain?.facts as Body),
+    solo: { ...((b.explain?.facts as Body).solo as Body), ...patch },
+  },
+});
+/** The describe request that carries a trait repair, with part of the repair replaced. */
+function withTraitRepair(patch: Body): Body {
+  const describeRequest = fullRequests('x').find(
+    (body) => (body as Body).type === 'describe',
+  ) as Body;
+  return {
+    ...describeRequest,
+    traitRepair: { ...(describeRequest.traitRepair as Body), ...patch },
+  };
+}
 
 /** [description, request type, mutation]: each is refused by BOTH checks. */
 const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][] = [
@@ -78,7 +110,7 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'refine with a rule that has no id',
     'refine',
     (b) => {
-      delete (rules(b.refine as never, 'draft')[0] as Record<string, unknown>).id;
+      delete firstRule(b.refine, 'draft').id;
       return b.refine;
     },
   ],
@@ -97,7 +129,7 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'names with a rule with no conditions',
     'names',
     (b) => {
-      rules(b.names as never)[0]!.conditions = [];
+      firstRule(b.names).conditions = [];
       return b.names;
     },
   ],
@@ -105,7 +137,7 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'names with a condition that is a string',
     'names',
     (b) => {
-      rules(b.names as never)[0]!.conditions = ['neighborCount = 3'];
+      firstRule(b.names).conditions = ['neighborCount = 3'];
       return b.names;
     },
   ],
@@ -113,8 +145,8 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'names with nine conditions on a rule',
     'names',
     (b) => {
-      const [condition] = rules(b.names as never)[0]!.conditions as unknown[];
-      rules(b.names as never)[0]!.conditions = Array.from({ length: 9 }, () => condition);
+      const [condition] = firstRule(b.names).conditions as unknown[];
+      firstRule(b.names).conditions = Array.from({ length: 9 }, () => condition);
       return b.names;
     },
   ],
@@ -122,7 +154,7 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'names with more rules than the limit',
     'names',
     (b) => {
-      const [rule] = rules(b.names as never);
+      const [rule] = rules(b.names);
       (b.names.organism as Record<string, unknown>).rules = Array.from(
         { length: MAX_RULES_PER_ORGANISM + 1 },
         () => rule,
@@ -161,6 +193,81 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'explain',
     (b) => ({ ...b.explain, warnings: [{ warning: 'noBornRule', ruleIds: 'r1' }] }),
   ],
+  // The lower bound of `deadlineMs`, and every list limit not covered above: one past the limit
+  // constant is refused (Story 8.2, AC2 as amended: "lists as arrays within the limit constants").
+  ['a deadline of zero', 'names', (b) => ({ ...b.names, deadlineMs: 0 })],
+  ['a negative deadline', 'names', (b) => ({ ...b.names, deadlineMs: -1 })],
+  [
+    'describe with too many palette tokens',
+    'describe',
+    (b) => ({ ...b.describe, palette: listOf(MAX_PALETTE_TOKENS + 1, 'blue') }),
+  ],
+  [
+    'describe with too many trait claims in the repair',
+    'describe',
+    () =>
+      withTraitRepair({ claims: listOf(MAX_TRAIT_CLAIMS + 1, { fact: 'trend', value: 'stable' }) }),
+  ],
+  [
+    'describe with a trait repair whose draft is not an object',
+    'describe',
+    () => withTraitRepair({ draft: 'organism' }),
+  ],
+  [
+    'describe with a trait repair that has no measurements',
+    'describe',
+    () => withTraitRepair({ measured: undefined }),
+  ],
+  [
+    'refine with too many history turns',
+    'refine',
+    (b) => ({ ...b.refine, history: listOf(MAX_HISTORY_TURNS + 1, 'more') }),
+  ],
+  [
+    'names with too many library names',
+    'names',
+    (b) => ({ ...b.names, libraryNames: listOf(MAX_LIBRARY_NAMES + 1, 'x') }),
+  ],
+  [
+    'explain with too many seeds in extinction',
+    'explain',
+    (b) => withSolo(b, { extinction: listOf(MAX_FACT_SEEDS + 1, 'none') }),
+  ],
+  ['explain with no seed in extinction', 'explain', (b) => withSolo(b, { extinction: [] })],
+  [
+    'explain with too many seeds in oscillation',
+    'explain',
+    (b) => withSolo(b, { oscillation: listOf(MAX_FACT_SEEDS + 1, 'none') }),
+  ],
+  ['explain with no seed in oscillation', 'explain', (b) => withSolo(b, { oscillation: [] })],
+  [
+    'explain with ruleFired naming more rules than the limit',
+    'explain',
+    (b) =>
+      withSolo(b, {
+        ruleFired: Object.fromEntries(
+          Array.from({ length: MAX_RULES_PER_ORGANISM + 1 }, (_, i) => [`r${i}`, 1]),
+        ),
+      }),
+  ],
+  [
+    'explain with too many warnings',
+    'explain',
+    (b) => ({
+      ...b.explain,
+      warnings: listOf(MAX_RULES_PER_ORGANISM + 1, { warning: 'noBornRule', ruleIds: [] }),
+    }),
+  ],
+  ...(['neverFired', 'needsRival', 'needsTarget'] as const).map(
+    (list): (typeof structural)[number] => [
+      `explain with too many rule ids in ${list}`,
+      'explain',
+      (b) => ({
+        ...b.explain,
+        facts: { ...(b.explain?.facts as Body), [list]: listOf(MAX_RULES_PER_ORGANISM + 1, 'r1') },
+      }),
+    ],
+  ),
 ];
 
 describe('refuses the structural failures it exists for', () => {
@@ -184,23 +291,21 @@ const deep: [string, Mutation][] = [
   [
     'an unknown condition property',
     (b) => {
-      rules(b.names as never)[0]!.conditions = [{ property: 'colour', operator: 'eq', pattern: 3 }];
+      firstRule(b.names).conditions = [{ property: 'colour', operator: 'eq', pattern: 3 }];
       return b.names;
     },
   ],
   [
     'an unknown operator',
     (b) => {
-      rules(b.names as never)[0]!.conditions = [
-        { property: 'neighborCount', operator: 'ne', pattern: 3 },
-      ];
+      firstRule(b.names).conditions = [{ property: 'neighborCount', operator: 'ne', pattern: 3 }];
       return b.names;
     },
   ],
   [
     'an inverted range',
     (b) => {
-      rules(b.names as never)[0]!.conditions = [
+      firstRule(b.names).conditions = [
         { property: 'neighborCount', operator: 'range', pattern: [5, 2] },
       ];
       return b.names;
@@ -209,7 +314,7 @@ const deep: [string, Mutation][] = [
   [
     'an unknown action',
     (b) => {
-      rules(b.names as never)[0]!.action = 'explode';
+      firstRule(b.names).action = 'explode';
       return b.names;
     },
   ],
@@ -220,7 +325,7 @@ const deep: [string, Mutation][] = [
   [
     'an empty rule id',
     (b) => {
-      rules(b.explain as never)[0]!.id = '';
+      firstRule(b.explain).id = '';
       return b.explain;
     },
   ],
