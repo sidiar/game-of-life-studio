@@ -13,9 +13,14 @@ every request it understood is HTTP 200, and its `outcome` says what the designe
 preflight, which carries no request, is a 204). The client maps every non-200 to `unavailable`
 (RFC-009 Decision 4).
 
-**Story 8.2 state:** the Worker answers every request type with a fixed, schema-valid, canned answer
-(`promptVersion: "canned@0"`). It holds no provider key, no secret and no SDK, and makes no network
-call. No deployed Worker may reach the provider before Story 8.3's caps exist.
+**Story 8.3 state:** the spend caps and the per-visitor limits are enforced (RFC-009 Decision 1,
+Decision L.5). Every `POST /v1/design` passes the IP throttle, the visitor-token check, the visitor
+windows and a ledger reservation before the designer answers, and `GET /v1/status` reports
+`available`, `budget_exhausted` (with `retryAfterSeconds`) or `unavailable`. The designer is still the
+canned one (`promptVersion: "canned@0"`), reserved and settled like a model call with placeholder
+figures and settled to zero (`src/ledger/gateDesigner.ts`). The Worker holds no provider key and no
+SDK, and makes no network call; its one secret is `VISITOR_SALT`. Story 8.4 wires the provider
+designer in behind the same gate.
 
 | Worker      | Name                        | URL                                                                   |
 | ----------- | --------------------------- | --------------------------------------------------------------------- |
@@ -26,9 +31,17 @@ call. No deployed Worker may reach the provider before Story 8.3's caps exist.
 
 ```bash
 npm run dev:endpoint -w @gol/designer-endpoint   # wrangler dev, development configuration
-npm run test -w @gol/designer-endpoint
+npm run test -w @gol/designer-endpoint        # the node suite, then the Workers runtime suite
 npm run typecheck -w @gol/designer-endpoint
 ```
+
+**Two test suites** (Story 8.3). The node suite (`vitest.config.ts`) runs every pure module and the
+pipeline with in-memory fakes, and is the coverage gate (≥90% per file). The runtime suite
+(`vitest.runtime.config.ts`, `test/runtime/`, `@cloudflare/vitest-plugin`) runs the
+`DesignerLedger` class through real stubs in local `workerd`, with `wrangler.jsonc`'s own bindings:
+concurrent reservations near the cap, the alarm, and what the `visitors` instance stores. The
+Workers runtime cannot report V8 coverage, so the class file is the one file outside the gate; it
+holds no branch. `test` and `test:coverage` run both, node first.
 
 The script is `dev:endpoint`, not `dev`, on purpose: the root `npm run dev` is `turbo run dev`, and
 a `dev` script here would start `wrangler dev` beside `next dev` every time. Local numbers (CPU time
@@ -45,6 +58,14 @@ faster path than the Workers runtime allows.
   Read. No zone permission: the Worker has no route or custom domain, only its workers.dev address.
 - **Locally:** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the gitignored root `.env`,
   loaded per shell with `set -a; . ./.env; set +a` from the repo root. Never echo them.
+- **`VISITOR_SALT`, once per Worker** (Story 8.3): the HMAC key of the stored visitor keys. Set it
+  from a random value that is never printed, from `apps/designer-endpoint`:
+  `openssl rand -hex 32 | npx wrangler secret put VISITOR_SALT` (development; production adds
+  `--env production`, Sidiar's call, before its first request). A deploy keeps it. Missing or
+  shorter than 32 characters, every design request answers `unavailable`. **Changing it orphans
+  every stored visitor key** (they no longer match any token), which the `visitors` alarm then
+  deletes at its first run after their last UTC day ends (00:10 UTC); visitors start their windows
+  afresh.
 - **GitHub:** two environments, `development` and `production`, each with the secrets
   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. A required reviewer on `production` is
   optional and Sidiar's choice.
@@ -93,6 +114,13 @@ deploys the Worker, and a `v*` site release does not touch it: the two release i
 | -------------------------- | ----------------------- | --------------------------------------------------------------------- |
 | `ALLOWED_ORIGINS`          | `http://localhost:3000` | `https://game-of-life-studio.com,https://www.game-of-life-studio.com` |
 | `ALLOW_ANY_LOCALHOST_PORT` | `"true"`                | `"false"`, never `"true"`; ignored there by the code in any case      |
+| `MONTHLY_CAP_USD`          | `"5"`                   | `"5"`                                                                 |
+| `DAILY_CAP_USD`            | `"0.50"`                | `"0.50"`                                                              |
+| `VISITOR_LIMIT_10_MIN`     | `"10"`                  | `"10"`                                                                |
+| `VISITOR_LIMIT_DAY`        | `"60"`                  | `"60"`                                                                |
+| `IP_THROTTLE` (binding)    | 30 per 60 s per IP      | 30 per 60 s per IP                                                    |
+| `LEDGER` (binding)         | `DesignerLedger`        | `DesignerLedger`                                                      |
+| `VISITOR_SALT` (secret)    | set per Worker          | set per Worker, before the first request                              |
 
 `ALLOWED_ORIGINS` holds exact origins, comma-separated, matched by string equality. An entry that is
 not exactly an origin (a path, a trailing slash, `*`, `null`) is dropped; a missing, empty or wholly
@@ -127,7 +155,50 @@ Two consequences to know:
   (`http://localhost:3000/`, `http://LOCALHOST:3000`, `http://localhost:80`), which the parser
   also drops.
 
-The caps, the ledger and their variables arrive in Story 8.3, with their own fail-closed rule.
+### The limits (Story 8.3, RFC-009 Decision 1)
+
+- **The caps** are USD as decimal strings (`^\d{1,6}(\.\d{1,6})?$`, above zero), read as integer
+  micro-USD from their digits; **the visitor limits** are counts (`^[1-9]\d{0,5}$`). Each is a
+  `vars` entry of `wrangler.jsonc`, declared in both environments (an environment inherits none).
+  **Changing a limit is a deploy of the endpoint alone.**
+- **An invalid value is the off switch.** A missing, blank, zero, negative or unreadable value
+  (`"off"`, `"5 USD"`, `1e3`) makes every design request answer `unavailable` and status say
+  `unavailable`; so does a missing salt, `LEDGER` or `IP_THROTTLE` binding, or one that throws.
+  Nothing runs without a limit, and no default lives in the code. Nothing is cross-checked: a
+  daily cap above the monthly one is harmless, the monthly one governs.
+- **Keep the daily cap several times one worst-case call** (RFC-009 Risk 2): a call is refused when
+  `spent + reserved + its worst case` would pass a cap, so a daily cap near one call's worst case
+  refuses most calls while the day's spend is still low.
+- **Raising the monthly cap** also means raising the provider workspace's spend limit, the
+  organization's and the alert (Operator setup above), or the provider refuses first.
+- **The IP throttle** is the `ratelimits` binding's own setting (`limit: 30`, `period: 60`), not a
+  variable; a throttled request is told `retryAfterSeconds: 60`, the period (pinned by
+  `test/configPins.test.ts`). Its counters are kept in Cloudflare's memory, per location and
+  approximately, never in this Worker's storage or logs. `GET /v1/status` is throttled under its own
+  key, so polling cannot eat a visitor's design quota.
+- **The `DesignerLedger` class is declared through `exports`** (SQLite-backed, the only kind the
+  free plan has): Cloudflare's "Durable Objects migrations" page (read 2026-12-24) says `exports`
+  replaces the `migrations` array, which it calls legacy. A Worker deployed with `exports` cannot go
+  back to `migrations`.
+
+## What is stored
+
+Two shapes, in the `DesignerLedger` Durable Object, and nothing else. No request field, no user text
+and no IP is stored (Decision L.4).
+
+- **A month's ledger**, instance `ledger:<YYYY-MM>`: one value per UTC day, `day:<YYYY-MM-DD>` →
+  `{ spentMicroUsd, open: { <reservation id>: <amount in micro-USD> } }`. A reservation is the call's
+  worst-case cost, taken before the call; it settles to the actual cost when the provider reported
+  `usage`, is released when the provider rejected the call, and stays spent when the call ended
+  without `usage`. One never settled (the Worker stopped first) stays open and counts as spent.
+  Nothing is ever deleted from a month's instance: it is kept, for the operator. **There is no reset
+  route or script**: a way to clear the ledger is a way to clear the cap.
+- **The visitor windows**, instance `visitors`: `v:<key>` → the ascending timestamps of that
+  visitor's allowed requests, where `<key>` is the HMAC-SHA-256 of the visitor token under
+  `VISITOR_SALT` (the token itself never reaches the object). A refused request is not recorded. A
+  visit sets the object's one alarm, when none is set, for the next UTC midnight plus 10 minutes;
+  the alarm deletes every key with nothing left in either window and sets the next alarm only while
+  a key remains.
 
 ## Privacy deployment checklist
 
@@ -147,19 +218,51 @@ provider). A run redeploys the Worker once per body, and an unchanged `wrangler.
 asked for, not what is running (owner decisions, Sidiar, 2026-12-24,
 Story 8.2's third and fourth reviews; Stories 8.3 and 8.4 carry it in their CPU criteria). Story
 8.15's narrower measurement of `validateDescribeOutput` on a 50-rule output is not such a run. In the
-rows, "the body-D run" is the six-body run that first included body D; `a45d12a7-…` is that run's
+rows, "the body-D run" is the six-body run that first included body D (Story 8.2); `a45d12a7-…` is that run's
 last deploy (the one-byte-over-the-cap body's), the version it left live, not the deploy body D was
 sent to (`27fca077-…`).
 
-| Check                                                | How verified                                                                                                                                                                                                                                                                                                                                                                                                                                           | Verified on (date, version id)                                                                                                                         |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Invocation logs off                                  | Cloudflare API, the deployed Worker's `script-settings`: `observability.logs.invocation_logs: false`                                                                                                                                                                                                                                                                                                                                                   | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`           |
-| No tail consumers                                    | Same read: `tail_consumers: null` (`[]` from `settings`)                                                                                                                                                                                                                                                                                                                                                                                               | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`           |
-| No third-party error tracking (no package, no call)  | `package.json` depends on `@anthropic-ai/sdk`, `@gol/designer` and `zod` only; `src/` has no logging or reporting call, and no `fetch` (ESLint bans it)                                                                                                                                                                                                                                                                                                | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`           |
-| No Logpush job                                       | The Worker's own flag, same read: `logpush: false`; and the account's job list, **read by Sidiar in the dashboard** (Analytics & Logs → Logpush), 2026-12-24: **no jobs**. The deploy token has no Logpush permission and is not widened for it                                                                                                                                                                                                        | 2026-12-24, `71b6bd40-…`, re-read on `6cd5d0dc-…` and, after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8` (flag); account-wide (job list) |
-| Traces not enabled                                   | Same read: `observability.traces.enabled: false`                                                                                                                                                                                                                                                                                                                                                                                                       | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`           |
-| No `wrangler tail` session left open after measuring | `pgrep -fl "wrangler tail"` on the measuring machine: none                                                                                                                                                                                                                                                                                                                                                                                             | 2026-12-24, after the AC5 runs and the probe, after each re-measurement, and after the body-D run                                                      |
-| A custom log line carries no request metadata        | Probe (FD13): one deploy (`cf886d46-…`) with a temporary `console.log` of a marker object, one request, the stored entry read through the Workers Observability telemetry query API, field names only. It **is stored** and carries **no header and no IP**, but it does carry the request's method, full URL **with its query string** (also split into `search.*`), path, ray id and script version. The probe was removed and the Worker redeployed | 2026-12-24, probe `cf886d46-2411-4b3a-aac2-6899651a96fc`; clean `71b6bd40-…`                                                                           |
+### The CPU measurement run (Story 8.3's FD12, re-run by Story 8.4)
+
+From `apps/designer-endpoint`, with the Cloudflare credentials in the environment. Local numbers
+never count.
+
+1. `npx tsx scripts/measurementConfig.ts` writes the gitignored `wrangler.measure.jsonc`: the
+   committed configuration with both visitor limits at `"100000"`, both caps at `"1000"` USD and the
+   IP throttle's `limit` at 100,000, nothing else changed. (The run sends 60 requests a minute from
+   one address and several hundred from one visitor id, 676 in Story 8.3's run; at the committed
+   limits it would measure refusals.)
+2. Per body (`A`, `B`, `C`, `D`, `small`, `over`): a fresh `npx wrangler deploy --config
+wrangler.measure.jsonc --env=""`, `npx wrangler tail --format json` connected before sending,
+   `npx tsx scripts/sendCapBodies.ts <url> <body> 121 1000` (1 cold + 120 paced at 1 per second).
+   `cpuTime` per event is attributed by `?probe=<body>&n=<i>`; nearest-rank percentiles over the
+   warm events, at least 50 received per body. (120 warm, not Story 8.2's 70: the Durable Object's
+   own events share the tail stream, and in Story 8.3's run tail delivered 41 of 71 Worker events
+   for one body at 71 requests, and 67 of 121 at worst at 121.) **A body's run counts only if every 200 is `ok`**
+   (`over`: every answer a 413), as the script's `outcomes` and `notOk` show.
+3. **Always, whatever the figures:** `npm run deploy:dev` (the committed configuration), a smoke at
+   the default limits with a fresh random visitor id, sent a minute or more after the deploy (in
+   Story 8.3's run a smoke sent 5 s after it got 11 of 11 `ok`, and one sent 65 s later was refused
+   at the 11th; why was not measured), the `script-settings` re-read on that
+   version (the rows below), `pgrep -fl "wrangler tail"` empty, the raw captures deleted. Only then
+   the verdict.
+
+The run leaves state behind, which a redeploy does not clear: the fixture visitor id of
+`test/capBodies.ts` (a fixed id no browser mints) ends it with several hundred timestamps (676 in Story 8.3's run) and stays
+`rate_limited` at the default limits until its UTC day ends and the alarm removes it, which is why
+every smoke uses a fresh id. The canned call settles to zero, so the run adds no spend; a request
+that died between reserve and settle would leave 61,440 micro-USD open in development's month.
+
+| Check                                                | How verified                                                                                                                                                                                                                                                                                                                                                                                                                                           | Verified on (date, version id)                                                                                                                                                                                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invocation logs off                                  | Cloudflare API, the deployed Worker's `script-settings`: `observability.logs.invocation_logs: false`                                                                                                                                                                                                                                                                                                                                                   | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`           |
+| No tail consumers                                    | Same read: `tail_consumers: null` (`[]` from `settings`)                                                                                                                                                                                                                                                                                                                                                                                               | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`           |
+| No third-party error tracking (no package, no call)  | `package.json` depends on `@anthropic-ai/sdk`, `@gol/designer` and `zod` only (Story 8.3 adds `@cloudflare/vitest-plugin`, a dev dependency, not bundled); `src/` has no logging or reporting call, and no `fetch` (ESLint bans it)                                                                                                                                                                                                                    | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`           |
+| No Logpush job                                       | The Worker's own flag, same read: `logpush: false`; and the account's job list, **read by Sidiar in the dashboard** (Analytics & Logs → Logpush), 2026-12-24: **no jobs**. The deploy token has no Logpush permission and is not widened for it                                                                                                                                                                                                        | 2026-12-24, `71b6bd40-…`, re-read on `6cd5d0dc-…` and, after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868` (flag); account-wide (job list) |
+| Traces not enabled                                   | Same read: `observability.traces.enabled: false`                                                                                                                                                                                                                                                                                                                                                                                                       | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`           |
+| No `wrangler tail` session left open after measuring | `pgrep -fl "wrangler tail"` on the measuring machine: none                                                                                                                                                                                                                                                                                                                                                                                             | 2026-12-24, after the AC5 runs and the probe, after each re-measurement, and after the body-D run, and after the Story 8.3 run                                                                                             |
+| A custom log line carries no request metadata        | Probe (FD13): one deploy (`cf886d46-…`) with a temporary `console.log` of a marker object, one request, the stored entry read through the Workers Observability telemetry query API, field names only. It **is stored** and carries **no header and no IP**, but it does carry the request's method, full URL **with its query string** (also split into `search.*`), path, ray id and script version. The probe was removed and the Worker redeployed | 2026-12-24, probe `cf886d46-2411-4b3a-aac2-6899651a96fc`; clean `71b6bd40-…`                                                                                                                                               |
+| No `console` call in `src/`                          | ESLint, `no-console` as an error in `apps/designer-endpoint/src/**` (Story 8.3): `npm run lint` is green                                                                                                                                                                                                                                                                                                                                               | 2026-12-24, the Story 8.3 tree; deployed as `2cdda858-be3e-46a5-8af9-7765d499a868`                                                                                                                                         |
 
 The same read shows `observability.enabled: false` at the top level beside `observability.logs.enabled:
 true` and `persist: true`. Those settings are kept as deployed (owner decision, Sidiar, 2026-12-24):
@@ -171,7 +274,10 @@ and it would be stored with the line (Story 8.4 designs the log record).
 
 ## Lockfile: `zod` is nested under `miniflare` on purpose
 
-`wrangler`'s `miniflare` pins `zod` 4.6.6 (and `undici` 8.13.1) exactly. npm's own resolution would
+`wrangler`'s `miniflare` pins `zod` 4.6.6 (and `undici` 8.13.1) exactly, and so does
+`@cloudflare/vitest-plugin` (Story 8.3: `zod` 4.6.6 nested at
+`node_modules/@cloudflare/vitest-plugin/node_modules/zod`; installing it hoisted 4.6.6 to the root
+and was restored by hand, as below). npm's own resolution would
 hoist that `zod` and move the whole repo off 4.4.3, growing four `apps/web` routes by ~26 KB
 gzipped. So `package-lock.json` keeps `zod@4.6.6` nested at `node_modules/miniflare/node_modules/zod`
 (and `undici` under `miniflare`, `wrangler` and `@cloudflare/workers-utils`); `npm ci` and a plain

@@ -29,6 +29,9 @@ playwright/.cache/
 .wrangler/
 .dev.vars
 .dev.vars.*
+# The CPU measurement's raised-limits config (Story 8.3, scripts/measurementConfig.ts), generated
+# per run: development must never be deployed from it outside a measurement.
+wrangler.measure.jsonc
 
 # Environment files (never commit secrets)
 .env

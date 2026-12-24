@@ -123,6 +123,8 @@ export default tseslint.config(
       '**/next-env.d.ts',
       // Wrangler's local state and temp bundles (apps/designer-endpoint, Story 8.2).
       '**/.wrangler/**',
+      // The CPU measurement's raised-limits config, generated and never committed (Story 8.3).
+      '**/wrangler.measure.jsonc',
     ],
   },
 
@@ -396,6 +398,10 @@ export default tseslint.config(
   {
     files: ['apps/designer-endpoint/src/**/*.ts'],
     rules: {
+      // The Worker writes no log line (Decision L.4: no user text and no IP stored or logged), and
+      // a stored custom line carries the request's full URL (Story 8.2's probe). Story 8.4 allows
+      // its one log-record module and nothing else.
+      'no-console': 'error',
       'no-restricted-globals': [
         'error',
         {

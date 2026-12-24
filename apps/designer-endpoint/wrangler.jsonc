@@ -2,10 +2,14 @@
 // Worker and `env.production` the production one, so a bare `wrangler deploy` can only ever land on
 // development: production needs an explicit `--env production`, which is Sidiar's call.
 //
-// ⚠️ What this file must NOT declare in Story 8.2: a secret or provider key, a Durable Object or
-// migration, or the caps' variables (all Story 8.3, which adds the caps with their own fail-closed
-// rule), `tail_consumers`, `logpush`, traces, a route or a custom domain. Until the caps exist no
-// deployed Worker may reach the provider, and nothing here gives it a way to.
+// ⚠️ What this file must NOT declare: a secret value or a provider key (`VISITOR_SALT` is set with
+// `wrangler secret put`, never here; the provider key is Story 8.4's), `secrets.required` (wrangler
+// 4.177.0 refuses to deploy while a listed secret is unset, and a Worker without its salt must
+// deploy and answer `unavailable`, not fail to deploy), `tail_consumers`, `logpush`,
+// traces, a route or a custom domain. Story 8.3 adds the spend caps and the visitor limits (the
+// `DesignerLedger` Durable Object, the `IP_THROTTLE` binding and four variables), each in BOTH
+// environments because an environment inherits no binding and no `vars`. Any of them missing or
+// unreadable makes the Worker answer `unavailable`, never run without a limit (Decision L.5).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "gol-designer-endpoint-dev",
@@ -24,6 +28,24 @@
   "observability": {
     "logs": { "enabled": true, "invocation_logs": false },
   },
+  // The ledger and the visitor windows: one class, two roles by instance name (RFC-009 Decision 1).
+  // Declared through `exports`: Cloudflare's "Durable Objects migrations" page says it replaces
+  // the `migrations` array, which it calls legacy (read 2026-12-24; wrangler 4.177.0's schema has
+  // both, mutually exclusive). ⚠️ A Worker deployed with `exports` cannot go back to `migrations`.
+  // SQLite-backed: the free plan has no other kind. Declared in both environments, although the
+  // page says an environment inherits a top-level `exports`, so production states it too.
+  "durable_objects": {
+    "bindings": [{ "name": "LEDGER", "class_name": "DesignerLedger" }],
+  },
+  "exports": {
+    "DesignerLedger": { "type": "durable-object", "storage": "sqlite" },
+  },
+  // The IP throttle (RFC-009 Decision 1): 30 per 60 s per client IP, in Cloudflare's own memory,
+  // per location and approximate. `period` is pinned to `IP_THROTTLE_RETRY_SECONDS` in the code.
+  // `namespace_id` is this account's own integer, one per environment.
+  "ratelimits": [
+    { "name": "IP_THROTTLE", "namespace_id": "8301", "simple": { "limit": 30, "period": 60 } },
+  ],
   // Exact origins, comma-separated; parsed by `parseAllowedOrigins`. `ALLOW_ANY_LOCALHOST_PORT`
   // allows `http://localhost` on any port (owner decision, Sidiar, 2026-12-24; RFC-009 Decision 1):
   // `"true"` here, in the development Worker, and `"false"` in production, never `"true"` there
@@ -34,6 +56,14 @@
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:3000",
     "ALLOW_ANY_LOCALHOST_PORT": "true",
+    // The limits (RFC-009 Decision 1; parsed by `parseLimits`, strings only): USD caps as decimal
+    // strings, visitor limits as counts. Changing one is a deploy of the endpoint alone. Any
+    // invalid value (`"off"`) is the off switch: every design request answers `unavailable`.
+    // Keep the daily cap several times one worst-case call (RFC-009 Risk 2).
+    "MONTHLY_CAP_USD": "5",
+    "DAILY_CAP_USD": "0.50",
+    "VISITOR_LIMIT_10_MIN": "10",
+    "VISITOR_LIMIT_DAY": "60",
   },
   "env": {
     "production": {
@@ -43,6 +73,15 @@
       "observability": {
         "logs": { "enabled": true, "invocation_logs": false },
       },
+      "durable_objects": {
+        "bindings": [{ "name": "LEDGER", "class_name": "DesignerLedger" }],
+      },
+      "exports": {
+        "DesignerLedger": { "type": "durable-object", "storage": "sqlite" },
+      },
+      "ratelimits": [
+        { "name": "IP_THROTTLE", "namespace_id": "8302", "simple": { "limit": 30, "period": 60 } },
+      ],
       // `vars` are not inherited by an environment; a missing value would refuse every origin.
       // `ALLOW_ANY_LOCALHOST_PORT` is declared OFF (owner decision, Sidiar, 2026-12-24, second
       // review): it states the intent and silences wrangler's "vars exist at the top level, but not
@@ -50,6 +89,10 @@
       "vars": {
         "ALLOWED_ORIGINS": "https://game-of-life-studio.com,https://www.game-of-life-studio.com",
         "ALLOW_ANY_LOCALHOST_PORT": "false",
+        "MONTHLY_CAP_USD": "5",
+        "DAILY_CAP_USD": "0.50",
+        "VISITOR_LIMIT_10_MIN": "10",
+        "VISITOR_LIMIT_DAY": "60",
       },
     },
   },

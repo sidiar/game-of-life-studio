@@ -1,0 +1,162 @@
+import { env, exports } from 'cloudflare:workers';
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import type { DayRecord } from '../../src/ledger/ledgerCore';
+
+// The real `DesignerLedger` class, through real stubs, in local `workerd`, with the bindings and
+// class declaration of the committed `wrangler.jsonc` (Story 8.3, FD11). Storage is shared within
+// this file, so each test uses its own instance name, day or visitor key; the ledger tests use
+// past months, apart from the current month the Worker's own requests write to.
+
+const TOKEN = '0b6f1c2d-3e4a-4b5c-9d6e-7f8091a2b3c4';
+const ORIGIN = 'http://localhost:5173';
+const CAPS = { dailyCapMicroUsd: 500_000, monthlyCapMicroUsd: 5_000_000 };
+const LIMITS = { visitorLimit10Min: 10, visitorLimitDay: 60 };
+const at = (iso: string) => Date.parse(iso);
+
+function ledger(name: string) {
+  const namespace = env.LEDGER;
+  if (namespace === undefined) throw new Error('wrangler.jsonc declares no LEDGER binding');
+  return namespace.getByName(name);
+}
+
+async function storedEntries(name: string): Promise<[string, unknown][]> {
+  return runInDurableObject(ledger(name), (_instance, state) => [...state.storage.kv.list()]);
+}
+
+describe('the ledger, through RPC', () => {
+  it('cannot be overshot by concurrent reservations near the cap', async () => {
+    const stub = ledger('ledger:2025-06');
+    const now = at('2025-06-10T12:00:00Z');
+    // 440,000 already spent leaves room for 60,000: 50 concurrent calls of 7,000 ask for 350,000,
+    // several times the room, so any interleaving of check and write would grant more than 8.
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.kv.put('day:2025-06-10', { spentMicroUsd: 440_000, open: {} });
+    });
+    const results = await Promise.all(
+      Array.from({ length: 50 }, () => stub.reserve({ now, amountMicroUsd: 7000, ...CAPS })),
+    );
+    const granted = results.filter((result) => result.granted);
+    expect(granted.length * 7000).toBeLessThanOrEqual(60_000);
+    expect(granted).toHaveLength(8);
+    expect(granted.length + results.filter((result) => !result.granted).length).toBe(50);
+    const day = (await storedEntries('ledger:2025-06')).find(([key]) => key === 'day:2025-06-10');
+    const record = day?.[1] as DayRecord;
+    expect(Object.values(record.open).reduce((a, b) => a + b, 0)).toBe(8 * 7000);
+  });
+
+  it('settles by usage, releases a rejected call, and keeps a call without usage as spent', async () => {
+    const stub = ledger('ledger:2025-11');
+    const now = at('2025-11-30T23:59:59.999Z');
+    const reserveOne = async () => {
+      const result = await stub.reserve({ now, amountMicroUsd: 61_440, ...CAPS });
+      if (!result.granted) throw new Error('expected a grant');
+      return result.handle;
+    };
+    const used = await reserveOne();
+    const rejected = await reserveOne();
+    const lost = await reserveOne();
+    const open = await reserveOne();
+    expect(await stub.settle(used, { kind: 'usage', actualMicroUsd: 1234 })).toBe(true);
+    expect(await stub.settle(rejected, { kind: 'rejected' })).toBe(true);
+    expect(await stub.settle(lost, { kind: 'no_usage' })).toBe(true);
+    expect(await stub.settle(used, { kind: 'no_usage' })).toBe(false);
+    expect(await storedEntries('ledger:2025-11')).toEqual([
+      ['day:2025-11-30', { spentMicroUsd: 1234 + 61_440, open: { [open.id]: 61_440 } }],
+    ]);
+    expect(await stub.peek({ now, amountMicroUsd: 500_000 - 1234 - 2 * 61_440, ...CAPS })).toEqual({
+      allowed: true,
+    });
+    expect(
+      await stub.peek({ now, amountMicroUsd: 500_000 - 1234 - 2 * 61_440 + 1, ...CAPS }),
+    ).toEqual({
+      allowed: false,
+      retryAfterSeconds: 1,
+    });
+  });
+});
+
+describe('the visitor windows, through RPC', () => {
+  it("refuses a visitor's 11th request in 10 minutes", async () => {
+    const stub = ledger('visitors-rpc');
+    const now = Date.now();
+    const verdicts = [];
+    for (let i = 0; i < 11; i++)
+      verdicts.push(await stub.recordVisit('k'.repeat(64), now + i, LIMITS));
+    expect(verdicts.slice(0, 10).every((v) => v.allowed)).toBe(true);
+    expect(verdicts[10]).toEqual({ allowed: false, retryAfterSeconds: 600 });
+  });
+
+  it('deletes expired keys on the alarm, and sets a next alarm while keys remain', async () => {
+    const stub = ledger('visitors-alarm');
+    const now = Date.now();
+    // The fresh visit first: it sets the alarm, for the next UTC midnight plus 10 minutes.
+    await stub.recordVisit('fresh', now, LIMITS);
+    await stub.recordVisit('expired', now - 3 * 86_400_000, LIMITS);
+    const scheduled = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+    expect(scheduled).toBeGreaterThan(now);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect((await storedEntries('visitors-alarm')).map(([key]) => key)).toEqual(['v:fresh']);
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).not.toBeNull();
+  });
+
+  it('sets no next alarm once every key is gone', async () => {
+    const stub = ledger('visitors-empty');
+    const now = Date.now();
+    await runInDurableObject(stub, async (_i, state) => {
+      state.storage.kv.put('v:old', [now - 3 * 86_400_000]);
+      await state.storage.setAlarm(now + 60_000);
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await storedEntries('visitors-empty')).toEqual([]);
+    expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).toBeNull();
+  });
+});
+
+describe('the Worker, through its default export', () => {
+  it('answers POST /v1/design ok and stores no trace of the visitor token', async () => {
+    const response = await exports.default.fetch('https://endpoint.example/v1/design', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+      body: JSON.stringify({
+        type: 'names',
+        visitor: TOKEN,
+        deadlineMs: 15_000,
+        organism: {
+          name: 'Blob',
+          rules: [
+            {
+              conditions: [{ property: 'neighborCount', operator: 'eq', pattern: 3 }],
+              action: 'born',
+              summary: '',
+            },
+          ],
+        },
+        libraryNames: [],
+        exclude: [],
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+    expect(await response.json()).toMatchObject({ outcome: 'ok', promptVersion: 'canned@0' });
+
+    const visitors = await storedEntries('visitors');
+    expect(visitors).toHaveLength(1);
+    const stored = JSON.stringify(visitors);
+    expect(stored).not.toContain(TOKEN);
+    expect(stored).not.toContain(TOKEN.replaceAll('-', ''));
+    expect(visitors[0]?.[0]).toMatch(/^v:[0-9a-f]{64}$/);
+    // The canned call settled to zero in the current month's ledger.
+    const month = new Date().toISOString().slice(0, 7);
+    const days = await storedEntries(`ledger:${month}`);
+    expect(days.map(([, value]) => value)).toEqual([{ spentMicroUsd: 0, open: {} }]);
+  });
+
+  it('answers GET /v1/status available', async () => {
+    const response = await exports.default.fetch('https://endpoint.example/v1/status', {
+      headers: { Origin: ORIGIN },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'available' });
+  });
+});

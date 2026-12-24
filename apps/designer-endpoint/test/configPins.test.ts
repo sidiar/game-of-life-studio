@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { isAllowedOrigin, parseAllowedOrigins, parseOriginPolicy } from '../src/cors';
+import { IP_THROTTLE_RETRY_SECONDS } from '../src/handleRequest';
+import { parseLimits } from '../src/limits';
 import { parseJsonc, readRepoFile } from './readConfig';
 
 interface WorkerConfig {
   name: string;
-  vars?: { ALLOWED_ORIGINS?: string; ALLOW_ANY_LOCALHOST_PORT?: string };
+  vars?: Record<string, unknown> & { ALLOWED_ORIGINS?: string; ALLOW_ANY_LOCALHOST_PORT?: string };
   observability?: unknown;
   env: { production: WorkerConfig };
   [key: string]: unknown;
@@ -76,20 +78,73 @@ describe('wrangler.jsonc', () => {
   it.each([
     ['development', development],
     ['production', production],
-  ])('turns invocation logs off in %s and declares nothing Story 8.2 forbids', (_l, env) => {
+  ])('turns invocation logs off in %s, and declares no log sink, trace or route', (_l, env) => {
+    // `observability` exactly: no `traces` key, so traces stay off (RFC-009 Risk 7).
     expect(env.observability).toEqual({ logs: { enabled: true, invocation_logs: false } });
-    for (const key of [
-      'tail_consumers',
-      'logpush',
-      'durable_objects',
-      'migrations',
-      'routes',
-      'route',
-      'secrets',
-    ]) {
+    for (const key of ['tail_consumers', 'logpush', 'routes', 'route']) {
       expect(env).not.toHaveProperty(key);
     }
     expect(env.preview_urls).toBe(false);
+  });
+
+  // The limits (Story 8.3, RFC-009 Decision 1's settings table), in BOTH environments: an
+  // environment inherits no binding and no `vars`, and a missing one fails closed as `unavailable`,
+  // which would read as an outage rather than as a missing line here.
+  it.each([
+    ['development', development],
+    ['production', production],
+  ])("declares RFC-009's default limits in %s, as strings", (_l, env) => {
+    const limits = {
+      MONTHLY_CAP_USD: env.vars?.MONTHLY_CAP_USD,
+      DAILY_CAP_USD: env.vars?.DAILY_CAP_USD,
+      VISITOR_LIMIT_10_MIN: env.vars?.VISITOR_LIMIT_10_MIN,
+      VISITOR_LIMIT_DAY: env.vars?.VISITOR_LIMIT_DAY,
+    };
+    expect(limits).toEqual({
+      MONTHLY_CAP_USD: '5',
+      DAILY_CAP_USD: '0.50',
+      VISITOR_LIMIT_10_MIN: '10',
+      VISITOR_LIMIT_DAY: '60',
+    });
+    expect(parseLimits(limits)).toEqual({
+      monthlyCapMicroUsd: 5_000_000,
+      dailyCapMicroUsd: 500_000,
+      visitorLimit10Min: 10,
+      visitorLimitDay: 60,
+    });
+  });
+
+  it.each([
+    ['development', development],
+    ['production', production],
+  ])('binds the SQLite-backed DesignerLedger and the IP throttle in %s', (_l, env) => {
+    expect(env.durable_objects).toEqual({
+      bindings: [{ name: 'LEDGER', class_name: 'DesignerLedger' }],
+    });
+    expect(env.exports).toEqual({ DesignerLedger: { type: 'durable-object', storage: 'sqlite' } });
+    // `exports` and `migrations` are mutually exclusive in wrangler's schema.
+    expect(env).not.toHaveProperty('migrations');
+    const throttles = env.ratelimits as { name: string; namespace_id: string; simple: unknown }[];
+    expect(throttles).toHaveLength(1);
+    const [throttle] = throttles;
+    expect(throttle?.name).toBe('IP_THROTTLE');
+    expect(throttle?.namespace_id).toMatch(/^[1-9]\d*$/);
+    expect(throttle?.simple).toEqual({ limit: 30, period: IP_THROTTLE_RETRY_SECONDS });
+    // The salt is set with `wrangler secret put`, never here. No `secrets.required` either: wrangler
+    // 4.177.0 refuses to deploy while a listed secret is unset (Story 8.3, measured), and a Worker
+    // without its salt must deploy and fail closed as `unavailable`.
+    expect(env).not.toHaveProperty('secrets');
+    expect(JSON.stringify(env.vars)).not.toContain('VISITOR_SALT');
+  });
+
+  it('gives each environment its own throttle namespace', () => {
+    const id = (env: WorkerConfig) =>
+      (env.ratelimits as { namespace_id: string }[] | undefined)?.[0]?.namespace_id;
+    expect(id(development)).not.toBe(id(production));
+  });
+
+  it('pins the throttle retry to the 60-second period', () => {
+    expect(IP_THROTTLE_RETRY_SECONDS).toBe(60);
   });
 
   // A setting of the wrangler CLI, valid at the top level only: inside an environment wrangler

@@ -12,6 +12,8 @@ package-lock.json
 # would otherwise fail `format:check`.
 dist
 .wrangler
+# The CPU measurement's generated raised-limits config (Story 8.3), never committed.
+wrangler.measure.jsonc
 
 # Vendored tooling and hand-authored specs — not ours to reformat.
 # _bmad and .claude are the installed BMad/Claude skill libraries; docs holds
