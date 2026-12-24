@@ -30,11 +30,10 @@ export function recordVisit(
   const tenMinute = kept.filter((t) => inTenMinuteWindow(t, now));
   const today = kept.filter((t) => inDayWindow(t, now));
   const waits: number[] = [];
-  const [oldest] = tenMinute;
-  if (oldest !== undefined && tenMinute.length >= limits.visitorLimit10Min) {
-    // When the oldest one leaves the window, the count drops below the limit.
-    waits.push(oldest + TEN_MINUTES_MS - now);
-  }
+  // The count drops below the limit when this one leaves the window: the oldest when the count is
+  // AT the limit, a later one when it is above it (the limit was lowered by a deploy since).
+  const freeing = tenMinute[tenMinute.length - limits.visitorLimit10Min];
+  if (freeing !== undefined) waits.push(freeing + TEN_MINUTES_MS - now);
   if (today.length >= limits.visitorLimitDay) waits.push(msUntilNextUtcDay(now));
   if (waits.length > 0) {
     return { allowed: false, retryAfterSeconds: retryAfterSeconds(Math.max(...waits)) };
@@ -49,12 +48,16 @@ export function recordVisit(
 /**
  * The alarm's work: delete every visitor key with nothing left in either window, and drop the
  * timestamps that have left both from the rest. Returns whether any key remains, i.e. whether a
- * next alarm is needed (Decision L.4: a key lives no longer than its longest window).
+ * next alarm is needed (Decision L.4: a key is deleted at the first sweep after its longest
+ * window, the UTC day, has ended, which is at most 10 minutes after it). A MALFORMED entry is
+ * deleted, not thrown on: a throw here would stop the sweep at that key on every retry, and every
+ * key after it would then never be deleted. `recordVisit` still throws on one until the sweep has
+ * removed it.
  */
 export function sweepVisitors(storage: LedgerStorage, now: number): { remaining: boolean } {
   let remaining = false;
   for (const [key, value] of storage.list({ prefix: VISITOR_PREFIX })) {
-    const stored = readTimestamps(value);
+    const stored = isTimestamps(value) ? value : [];
     const kept = live(stored, now);
     if (kept.length === 0) {
       storage.delete(key);
@@ -90,10 +93,12 @@ function inDayWindow(t: number, now: number): boolean {
 /** A stored value that is not a list of times THROWS (the caller answers `unavailable`). */
 function readTimestamps(value: unknown): number[] {
   if (value === undefined) return [];
-  if (Array.isArray(value) && value.every((t) => typeof t === 'number' && Number.isFinite(t))) {
-    return value;
-  }
+  if (isTimestamps(value)) return value;
   throw new Error('visitors: a stored visitor entry is malformed');
+}
+
+function isTimestamps(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((t) => typeof t === 'number' && Number.isFinite(t));
 }
 
 /** The object's one alarm, as the cores see it (`ctx.storage`'s `getAlarm` / `setAlarm`). */

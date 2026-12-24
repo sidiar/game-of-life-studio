@@ -64,7 +64,8 @@ faster path than the Workers runtime allows.
   `--env production`, Sidiar's call, before its first request). A deploy keeps it. Missing or
   shorter than 32 characters, every design request answers `unavailable`. **Changing it orphans
   every stored visitor key** (they no longer match any token), which the `visitors` alarm then
-  deletes within a day; visitors start their windows afresh.
+  deletes at its first run after their last UTC day ends (00:10 UTC); visitors start their windows
+  afresh.
 - **GitHub:** two environments, `development` and `production`, each with the secrets
   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. A required reviewer on `production` is
   optional and Sidiar's choice.
@@ -229,20 +230,25 @@ never count.
 1. `npx tsx scripts/measurementConfig.ts` writes the gitignored `wrangler.measure.jsonc`: the
    committed configuration with both visitor limits at `"100000"`, both caps at `"1000"` USD and the
    IP throttle's `limit` at 100,000, nothing else changed. (The run sends 60 requests a minute from
-   one address and about 430 from one visitor id; at the committed limits it would measure refusals.)
+   one address and several hundred from one visitor id, 676 in Story 8.3's run; at the committed
+   limits it would measure refusals.)
 2. Per body (`A`, `B`, `C`, `D`, `small`, `over`): a fresh `npx wrangler deploy --config
 wrangler.measure.jsonc --env=""`, `npx wrangler tail --format json` connected before sending,
-   `npx tsx scripts/sendCapBodies.ts <url> <body> 71 1000` (1 cold + 70 paced at 1 per second).
+   `npx tsx scripts/sendCapBodies.ts <url> <body> 121 1000` (1 cold + 120 paced at 1 per second).
    `cpuTime` per event is attributed by `?probe=<body>&n=<i>`; nearest-rank percentiles over the
-   warm events, at least 50 received per body. **A body's run counts only if every 200 is `ok`**
+   warm events, at least 50 received per body. (120 warm, not Story 8.2's 70: the Durable Object's
+   own events share the tail stream, and in Story 8.3's run tail delivered 41 of 71 Worker events
+   for one body at 71 requests, and 67 of 121 at worst at 121.) **A body's run counts only if every 200 is `ok`**
    (`over`: every answer a 413), as the script's `outcomes` and `notOk` show.
 3. **Always, whatever the figures:** `npm run deploy:dev` (the committed configuration), a smoke at
-   the default limits with a fresh random visitor id, the `script-settings` re-read on that
+   the default limits with a fresh random visitor id, sent a minute or more after the deploy (in
+   Story 8.3's run a smoke sent 5 s after it got 11 of 11 `ok`, and one sent 65 s later was refused
+   at the 11th; why was not measured), the `script-settings` re-read on that
    version (the rows below), `pgrep -fl "wrangler tail"` empty, the raw captures deleted. Only then
    the verdict.
 
 The run leaves state behind, which a redeploy does not clear: the fixture visitor id of
-`test/capBodies.ts` (a fixed id no browser mints) ends it with about 430 timestamps and stays
+`test/capBodies.ts` (a fixed id no browser mints) ends it with several hundred timestamps (676 in Story 8.3's run) and stays
 `rate_limited` at the default limits until its UTC day ends and the alarm removes it, which is why
 every smoke uses a fresh id. The canned call settles to zero, so the run adds no spend; a request
 that died between reserve and settle would leave 61,440 micro-USD open in development's month.

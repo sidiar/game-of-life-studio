@@ -1,8 +1,8 @@
 // Writes `wrangler.measure.jsonc` (gitignored) beside `wrangler.jsonc`: the development
 // configuration with its limits raised for a CPU measurement run, and nothing else changed
 // (Story 8.3, FD12). Operator-run only. The run sends 60 requests a minute from one address and
-// about 430 from one visitor id, so at the committed limits it would measure refusals in place of
-// the allowed path. Each body's deploy is then
+// several hundred from one visitor id (676 in Story 8.3's run), so at the committed limits it would
+// measure refusals in place of the allowed path. Each body's deploy is then
 //
 //   npx wrangler deploy --config wrangler.measure.jsonc --env=""
 //
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseJsonc, readRepoFile } from '../test/readConfig';
 
 /** The raised values, recorded in the story beside the figures. */
-export const RAISED = {
+const RAISED = {
   vars: {
     VISITOR_LIMIT_10_MIN: '100000',
     VISITOR_LIMIT_DAY: '100000',

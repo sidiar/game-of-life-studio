@@ -205,7 +205,7 @@ development_status:
   epic-8: in-progress
   8-1-designer-contract-package: done
   8-2-worker-skeleton-live-platform-checks: done
-  8-3-spend-ledger-rate-limits: review
+  8-3-spend-ledger-rate-limits: in-progress
   8-4-name-suggestions-at-the-endpoint: backlog
   8-5-eval-suite-names-model-pin: backlog
   8-6-browser-client-injected-port: backlog

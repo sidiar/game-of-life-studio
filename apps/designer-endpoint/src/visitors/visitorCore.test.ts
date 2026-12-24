@@ -122,12 +122,43 @@ describe('recordVisit, the UTC day', () => {
       const storage = createMemoryStorage();
       storage.put(`v:${KEY}`, value);
       expect(() => recordVisit(storage, KEY, NOW, LIMITS)).toThrow('malformed');
-      expect(() => sweepVisitors(storage, NOW)).toThrow('malformed');
     }
+  });
+
+  it('tells a visitor above a lowered limit to wait for the request that frees a place', () => {
+    // 5 requests a minute apart under a limit of 10, then the limit is lowered to 3 by a deploy:
+    // the count is below 3 only once the THIRD oldest has left the window, not the oldest.
+    const start = at('2026-12-24T12:00:00Z');
+    const storage = createMemoryStorage();
+    visits(
+      storage,
+      Array.from({ length: 5 }, (_, i) => start + i * 60_000),
+    );
+    const lowered = { visitorLimit10Min: 3, visitorLimitDay: 60 };
+    const now = start + 5 * 60_000;
+    expect(recordVisit(storage, KEY, now, lowered)).toEqual({
+      allowed: false,
+      retryAfterSeconds: 7 * 60,
+    });
+    // One millisecond before that it is still refused, and at it the request passes.
+    expect(recordVisit(storage, KEY, start + 12 * 60_000 - 1, lowered).allowed).toBe(false);
+    expect(recordVisit(storage, KEY, start + 12 * 60_000, lowered).allowed).toBe(true);
   });
 });
 
 describe('sweepVisitors', () => {
+  it('deletes a malformed entry and still sweeps the keys after it', () => {
+    for (const value of [7, ['1'], [Number.NaN], { length: 0 }]) {
+      const storage = createMemoryStorage();
+      const sweep = at('2026-12-25T00:10:00Z');
+      storage.put('v:broken', value);
+      visits(storage, [at('2026-12-24T23:59:00Z')], 'gone');
+      visits(storage, [at('2026-12-25T00:09:00Z')], 'kept');
+      expect(sweepVisitors(storage, sweep)).toEqual({ remaining: true });
+      expect(storage.entries()).toEqual([['v:kept', [at('2026-12-25T00:09:00Z')]]]);
+    }
+  });
+
   it('removes exactly the keys with nothing left in either window', () => {
     const storage = createMemoryStorage();
     const sweep = at('2026-12-25T00:10:00Z');

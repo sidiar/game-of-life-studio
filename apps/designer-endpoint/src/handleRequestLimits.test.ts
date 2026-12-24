@@ -177,6 +177,20 @@ describe('POST /v1/design, the order of the checks', () => {
     expect(ledger.calls).toEqual([]);
   });
 
+  it('rows 4 and 5 come before row 6: an unconfigured Worker still answers a bad token and a bad shape as such', async () => {
+    const { deps } = createTestDeps();
+    const unconfigured = { ...deps, limits: null, visitors: null, budget: null, designer: null };
+    const badToken = await send(
+      design(JSON.stringify({ ...minimalRequests().names, visitor: 'nope' })),
+      unconfigured,
+    );
+    expect(await outcomeOf(badToken)).toEqual({ outcome: 'rate_limited' });
+    const { visitor } = minimalRequests().names;
+    const badShape = await send(design(JSON.stringify({ type: 'names', visitor })), unconfigured);
+    expect(badShape.status).toBe(400);
+    expect(await badShape.json()).toEqual({ error: 'bad_request' });
+  });
+
   it('row 7: refuses the 11th request in 10 minutes as rate_limited, before the ledger', async () => {
     let now = TEST_NOW;
     const { deps, ledger } = createTestDeps({ now: () => now });
