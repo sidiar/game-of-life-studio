@@ -136,6 +136,56 @@ describe('CORS', () => {
     expect(response.status).toBe(403);
   });
 
+  // Any localhost port, development only (owner decision, Sidiar, 2026-12-24): the origin is in no
+  // list, so these prove the whole pipeline (preflight, answers, errors) echoes it, not only a 200.
+  describe('with the any-localhost-port switch on', () => {
+    const development: EndpointDeps = {
+      ...deps,
+      allowedOrigins: parseOriginPolicy({ ALLOWED_ORIGINS: '', ALLOW_ANY_LOCALHOST_PORT: 'true' }),
+    };
+    const LOCAL = 'http://localhost:5173';
+
+    it('answers a preflight from an unlisted localhost port with 204 and its origin', async () => {
+      const response = await send(
+        request('/v1/design', {
+          method: 'OPTIONS',
+          origin: LOCAL,
+          headers: { 'Access-Control-Request-Method': 'POST' },
+        }),
+        development,
+      );
+      expect(response.status).toBe(204);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(LOCAL);
+      expect(response.headers.get('Access-Control-Max-Age')).toBe('86400');
+    });
+
+    it('carries the CORS header on an error answer to that origin', async () => {
+      const response = await send(postDesign('{', { origin: LOCAL }), development);
+      expect(response.status).toBe(400);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(LOCAL);
+    });
+
+    it('still refuses a lookalike host and a preflight from one', async () => {
+      for (const origin of ['http://localhost.evil.example', 'https://localhost:5173']) {
+        const post = await send(
+          postDesign(JSON.stringify(minimalRequests().names), { origin }),
+          development,
+        );
+        expect(post.status).toBe(403);
+        expect(accessControlHeaders(post)).toEqual([]);
+        const preflight = await send(
+          request('/v1/design', {
+            method: 'OPTIONS',
+            origin,
+            headers: { 'Access-Control-Request-Method': 'POST' },
+          }),
+          development,
+        );
+        expect(preflight.status).toBe(403);
+      }
+    });
+  });
+
   it('matches the origin exactly, never by suffix', async () => {
     const response = await send(
       postDesign(JSON.stringify(minimalRequests().names), { origin: `${ALLOWED}.evil.example` }),

@@ -15,6 +15,8 @@
   // A preview URL is a second public address per uploaded version, outside ALLOWED_ORIGINS'
   // reasoning about which Worker answers which site.
   "preview_urls": false,
+  // Top level only: it is a setting of the wrangler CLI, not of a Worker, and wrangler reports it
+  // as an unexpected field inside an environment.
   "send_metrics": false,
   // ⚠️ Workers Logs are ON by default for a new Worker, and an invocation log stores the URL and
   // the request headers, client IP included (RFC-009 Decision 9, Decision L.4). Declared in BOTH
@@ -35,7 +37,6 @@
       "name": "gol-designer-endpoint",
       "workers_dev": true,
       "preview_urls": false,
-      "send_metrics": false,
       "observability": {
         "logs": { "enabled": true, "invocation_logs": false },
       },

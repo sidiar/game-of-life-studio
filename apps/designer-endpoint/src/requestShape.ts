@@ -39,9 +39,10 @@ import {
 // What it lets through ON PURPOSE (each pinned by `requestShape.test.ts`): string lengths, control
 // characters, numeric ranges and integrality other than `deadlineMs`, a condition's property /
 // operator / pattern semantics (which kind of pattern goes with which operator, an inverted range),
-// enum values (`action`, `trend`, `fact`, warning ids, `'none'`), and keys
-// the schema does not know (Zod would strip them; here they reach the port, which reads only the
-// fields it knows).
+// enum values (`action`, `trend`, `fact`, warning ids, `'none'`), and keys the schema does not know
+// (Zod would strip them; here they reach the port, which reads only the fields it knows). So a
+// reader may rely on a value being ONE of its field's kinds, and must still branch on which: a
+// `range` condition can carry a number, and a `trend` claim a number.
 //
 // It reads the parsed JSON in place and allocates nothing but its verdict.
 
@@ -205,7 +206,8 @@ const isType = (value: unknown): value is DesignerRequest['type'] =>
 /**
  * The parsed body if its structure is a designer request's, else `null` (a 400). The value is
  * returned as it was parsed, not copied. Typed as a `DesignerRequest` for the port; every value has
- * its contract's kind, its value range is unproven (see the top of this file), and the canned designer reads none of it.
+ * one of its field's kinds, its value and its fit with its operator or fact are unproven (see the
+ * top of this file), and the canned designer reads none of it.
  */
 export function checkRequestShape(json: unknown): DesignerRequest | null {
   if (!isObject(json) || !isType(json.type)) return null;

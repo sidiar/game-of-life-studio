@@ -38,6 +38,15 @@ const accepted: [string, unknown][] = [
   ['cap body B, names in full', namesFull()],
   ['cap body C, string-heavy', stringHeavy()],
   ['the small names body', smallNames()],
+  // Each optional measurement present and of its kind (a minimal repair carries at most one).
+  [
+    'describe with every measured trait',
+    withTraitRepair({ measured: { trend: 'grows', oscillation: [2, 'none'], maxAge: 7 } }),
+  ],
+  [
+    'describe with a measured maxAge of at least N',
+    withTraitRepair({ measured: { maxAge: { atLeast: 40 } } }),
+  ],
 ];
 
 describe('accepts everything DesignerRequestSchema accepts', () => {
@@ -276,6 +285,8 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
       ['a triple', [1, 2, 3]],
       ['a single-element list', [2]],
       ['a pair of strings', ['2', '3']],
+      ['a pair of a number and a string', [1, '2']],
+      ['an empty list', []],
       ['a boolean', true],
     ] as const
   ).map(([label, pattern]): (typeof structural)[number] => [
@@ -380,6 +391,31 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     'describe with a null measured maxAge',
     'describe',
     () => withTraitRepair({ measured: { maxAge: null } }),
+  ],
+  [
+    'describe with a measured maxAge whose atLeast is a string',
+    'describe',
+    () => withTraitRepair({ measured: { maxAge: { atLeast: '3' } } }),
+  ],
+  [
+    'describe with a measured maxAge that is an empty object',
+    'describe',
+    () => withTraitRepair({ measured: { maxAge: {} } }),
+  ],
+  [
+    'describe with a repair claim whose value is a boolean',
+    'describe',
+    () => withTraitRepair({ claims: [{ fact: 'trend', value: true }] }),
+  ],
+  [
+    'describe with a repair claim whose value is an empty object',
+    'describe',
+    () => withTraitRepair({ claims: [{ fact: 'maxAge', value: {} }] }),
+  ],
+  [
+    'describe with a repair claim that names no fact',
+    'describe',
+    () => withTraitRepair({ claims: [{ value: 'stable' }] }),
   ],
 ];
 

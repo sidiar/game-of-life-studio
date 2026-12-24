@@ -9,8 +9,9 @@ here is `docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md`.
 /v1/design`, with the operation chosen by the body's `type` (`describe`, `refine`, `names`,
 `explain`). HTTP status codes are for requests the endpoint cannot accept (403 origin, 404, 405,
 415, 413 over the body cap, 400 malformed, 500), each with a fixed `{ "error": "<class>" }` body;
-every request it understood is HTTP 200, and its `outcome` says what the designer did. The client
-maps every non-200 to `unavailable` (RFC-009 Decision 4).
+every request it understood is HTTP 200, and its `outcome` says what the designer did (a CORS
+preflight, which carries no request, is a 204). The client maps every non-200 to `unavailable`
+(RFC-009 Decision 4).
 
 **Story 8.2 state:** the Worker answers every request type with a fixed, schema-valid, canned answer
 (`promptVersion: "canned@0"`). It holds no provider key, no secret and no SDK, and makes no network
@@ -73,7 +74,9 @@ Or Actions → **Deploy designer endpoint** → Run workflow, choosing the envir
 (`.github/workflows/deploy-designer-endpoint.yml`). The job runs the repo's lint (which carries the
 endpoint's `fetch`, `Buffer` / `process` and provider-import bans), the endpoint's typecheck and its
 tests before deploying, and **refuses `production` from any ref but `main`**: its first step fails
-when "Use workflow from" names another branch (owner decision, Sidiar, 2026-12-24). `ci.yml` never
+when "Use workflow from" names another branch (owner decision, Sidiar, 2026-12-24). The guard reads
+the ref, not the commit: **re-running an old production run redeploys that run's commit**, which is
+a rollback, so start a new run to deploy the head of `main`. `ci.yml` never
 deploys the Worker, and a `v*` site release does not touch it: the two release independently
 (RFC-009 Decision 1).
 
@@ -86,7 +89,8 @@ deploys the Worker, and a `v*` site release does not touch it: the two release i
 
 `ALLOWED_ORIGINS` holds exact origins, comma-separated, matched by string equality. An entry that is
 not exactly an origin (a path, a trailing slash, `*`, `null`) is dropped; a missing, empty or wholly
-invalid value refuses every request that carries an `Origin`. Nothing falls back to `*`.
+invalid value refuses every request that carries an `Origin` (in development, with the switch below
+on, every one but a localhost origin). Nothing falls back to `*`.
 
 **Localhost, development only: any port** (owner decision, Sidiar, 2026-12-24). With
 `ALLOW_ANY_LOCALHOST_PORT` exactly `"true"`, an `Origin` is also allowed when, **parsed with `URL`**,

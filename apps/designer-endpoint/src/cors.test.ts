@@ -89,6 +89,15 @@ describe('isLocalhostOrigin', () => {
     ['the default port written out (not what a browser sends)', 'http://localhost:80'],
     ['not a URL', 'localhost:3000'],
     ['null', 'null'],
+    ['a trailing dot on the host', 'http://localhost.:3000'],
+    ['an empty port', 'http://localhost:'],
+    ['a zero-padded port', 'http://localhost:03000'],
+    ['a port out of range', 'http://localhost:99999'],
+    ['a query', 'http://localhost:3000?x=1'],
+    ['a fragment', 'http://localhost:3000#x'],
+    ['a second authority after @', 'http://localhost:3000@evil.example'],
+    ['surrounding whitespace', ' http://localhost:3000 '],
+    ['the empty string', ''],
   ])('refuses %s', (_label, origin) => {
     expect(isLocalhostOrigin(origin)).toBe(false);
   });
