@@ -5,7 +5,10 @@
 // and 8.15 re-run it after adding work to the same 10 ms budget.
 //
 //   npx tsx scripts/sendCapBodies.ts <worker-url> <body> <count> [delay-ms]
-//   body: A | B | C | small | over
+//   body: A | B | C | D | small | over
+//
+// D is A with an own `__proto__` key on every object the check walks, deleted in place by
+// `checkRequestShape` (third review, owner decision 2026-12-24): it rides every re-measurement.
 //
 // `delay-ms` paces the requests: measured in Story 8.2, `wrangler tail` delivered only the first
 // ~12 events of 50 back-to-back requests and dropped the rest silently, so the run is paced.
@@ -17,6 +20,7 @@
 import {
   namesFull,
   nodeDenseExplain,
+  nodeDenseWithProto,
   overCapText,
   smallNames,
   stringHeavy,
@@ -26,6 +30,7 @@ const BODIES: Record<string, () => string> = {
   A: () => JSON.stringify(nodeDenseExplain()),
   B: () => JSON.stringify(namesFull()),
   C: () => JSON.stringify(stringHeavy()),
+  D: () => JSON.stringify(nodeDenseWithProto()),
   small: () => JSON.stringify(smallNames()),
   over: overCapText,
 };
@@ -35,7 +40,7 @@ const make = name === undefined ? undefined : BODIES[name];
 const count = Number(countText);
 const delayMs = Number(delayText);
 if (url === undefined || make === undefined || !Number.isInteger(count) || count < 1) {
-  console.error('usage: sendCapBodies.ts <worker-url> <A|B|C|small|over> <count> [delay-ms]');
+  console.error('usage: sendCapBodies.ts <worker-url> <A|B|C|D|small|over> <count> [delay-ms]');
   process.exit(1);
 }
 

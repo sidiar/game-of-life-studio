@@ -72,47 +72,65 @@ function fitToCap(
 }
 
 /**
+ * An own `"__proto__"` key FIRST in `node` when `on` (body D), else `node` as it is. A computed key
+ * makes an ordinary own property, which `JSON.stringify` writes and `JSON.parse` makes again (a
+ * literal `__proto__:` would set the prototype instead). First, not last: V8 deletes the
+ * last-added property on a fast path, and any other one moves the object to its slow (dictionary)
+ * property mode, which is the case body D is there to time.
+ */
+function withProto<T extends object>(on: boolean, node: T): T {
+  return on ? { ['__proto__']: 0, ...node } : node;
+}
+
+/**
  * (A) Node-dense `explain`: 50 rules x 8 numeric conditions, both fact runs full (10 seeds, every
  * rule in `ruleFired`), the three rule lists full, 50 warnings each naming all 50 rules. The rule
  * ids are as long as still fits (every id appears ~60 times), then the summaries fill the rest.
+ * With `proto` (body D), every object `checkRequestShape` walks carries an own `__proto__` key.
  */
-export function nodeDenseExplain(): unknown {
+function nodeDense(proto: boolean): unknown {
+  const p = <T extends object>(node: T) => withProto(proto, node);
   const build = (idLength: number) => (summaries: string[], pad: string) => {
     const ids = times(RULES, (r) => `r${r}`.padEnd(idLength, 'i'));
-    const run = {
-      extinction: times(SEEDS, (s) => (s % 2 === 0 ? 'none' : 1000 + s)),
-      trend: 'wanders',
-      oscillation: times(SEEDS, (s) => (s % 2 === 0 ? 'none' : 2 + (s % 9))),
-      maxAge: { atLeast: 65535 },
-      ruleFired: Object.fromEntries(ids.map((id, i) => [id, 100_000 + i])),
-    };
-    return {
+    const run = () =>
+      p({
+        extinction: times(SEEDS, (s) => (s % 2 === 0 ? 'none' : 1000 + s)),
+        trend: 'wanders',
+        oscillation: times(SEEDS, (s) => (s % 2 === 0 ? 'none' : 2 + (s % 9))),
+        maxAge: p({ atLeast: 65535 }),
+        ruleFired: p(Object.fromEntries(ids.map((id, i) => [id, 100_000 + i]))),
+      });
+    return p({
       type: 'explain',
       visitor: VISITOR,
       deadlineMs: 15_000,
-      organism: {
+      organism: p({
         name: pad,
-        rules: ids.map((id, r) => ({
-          id,
-          conditions: times(CONDITIONS, numericCondition),
-          action: 'survive',
-          summary: summaries[r] ?? '',
-        })),
-      },
-      facts: {
-        solo: run,
-        withRival: run,
+        rules: ids.map((id, r) =>
+          p({
+            id,
+            conditions: times(CONDITIONS, (c) => p(numericCondition(c))),
+            action: 'survive',
+            summary: summaries[r] ?? '',
+          }),
+        ),
+      }),
+      facts: p({
+        solo: run(),
+        withRival: run(),
         neverFired: ids,
         needsRival: ids,
         needsTarget: ids,
-      },
-      warnings: times(RULES, (w) => ({
-        warning: (
-          ['shadowedByDie', 'unsatisfiable', 'bornOnLiving', 'notOwnCell', 'noBornRule'] as const
-        )[w % 5],
-        ruleIds: ids,
-      })),
-    };
+      }),
+      warnings: times(RULES, (w) =>
+        p({
+          warning: (
+            ['shadowedByDie', 'unsatisfiable', 'bornOnLiving', 'notOwnCell', 'noBornRule'] as const
+          )[w % 5],
+          ruleIds: ids,
+        }),
+      ),
+    });
   };
   const summaries = times(RULES, () => ({ max: SUMMARY, char: 'a' }));
   let idLength = 2;
@@ -124,6 +142,22 @@ export function nodeDenseExplain(): unknown {
   }
   return fitToCap(summaries, build(idLength), NAME);
 }
+
+export function nodeDenseExplain(): unknown {
+  return nodeDense(false);
+}
+
+/**
+ * (D) Body A with an own `__proto__` key on every object the check walks (third review, owner
+ * decision 2026-12-24): the request, the organism, 50 rules, 400 conditions, the facts, both runs,
+ * their `maxAge` and `ruleFired`, 50 warnings; `PROTO_OBJECTS` in all. `checkRequestShape` deletes
+ * each one in place, so this times the delete path at the cap. Such a body can come only from a
+ * script; at the cap its ids and summaries are shorter than A's to make room for the keys.
+ */
+export function nodeDenseWithProto(): unknown {
+  return nodeDense(true);
+}
+export const PROTO_OBJECTS = 1 + 1 + RULES + RULES * CONDITIONS + 1 + 2 * 3 + RULES;
 
 function organismAtRuleLimits(summaries: readonly string[]) {
   return times(RULES, (r) => ({
