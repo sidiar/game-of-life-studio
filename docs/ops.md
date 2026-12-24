@@ -150,6 +150,14 @@ There is no "previous version" button in Pages. To roll back:
 | Domain unreachable everywhere | Registration lapsed | Cloudflare dashboard → Domain Registration |
 | Green run, stale content | Browser cache | Hard reload; `curl -sI https://game-of-life-studio.com` shows fresh `etag` |
 
+## LLM designer endpoint
+
+The ✨ features' Cloudflare Worker (`apps/designer-endpoint`, RFC-009) is deployed separately from
+the site, by hand, with the **Deploy designer endpoint** workflow
+(`.github/workflows/deploy-designer-endpoint.yml`, `workflow_dispatch` only). A `v*` tag never
+deploys it. Its operator setup, configuration and privacy deployment checklist live in
+`apps/designer-endpoint/README.md`.
+
 ## Changelog
 
 | Date       | Change |

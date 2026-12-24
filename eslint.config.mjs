@@ -38,6 +38,75 @@ const COLOUR_SELECTOR_GROUP = [
   `TemplateElement[value.raw=/${HEX_PATTERN}|${FUNCTIONAL_COLOUR_PATTERN}/i]`,
 ].join(', ');
 
+// The endpoint's import bans (RFC-009, Decision L). `no-restricted-imports` does not merge across
+// flat-config blocks (a later block's options REPLACE an earlier one's for the files both match),
+// so each scope gets one block holding its whole list, built here from one source:
+//   - the provider SDK only under src/provider/ (RFC-009 Decision 4; Decision L.5 until 8.3's caps),
+//   - @gol/test-utils only in `*.test.ts`,
+//   - @gol/persistence and any relative path into apps/web nowhere.
+const ENDPOINT_SRC = 'apps/designer-endpoint/src';
+function endpointImportBans({ sdk, testUtils }) {
+  return [
+    ...(sdk
+      ? [
+          {
+            group: ['@anthropic-ai/*'],
+            message:
+              'The provider SDK is imported only under src/provider/ (RFC-009 Decision 4), so the ' +
+              "bundle check can prove the Worker's import graph never reaches it.",
+          },
+        ]
+      : []),
+    ...(testUtils
+      ? [
+          {
+            group: ['@gol/test-utils', '@gol/test-utils/**'],
+            message:
+              '@gol/test-utils is test-only: importing it from Worker code would deploy fakes. ' +
+              'Inject the designer at the composition root (src/index.ts) instead.',
+          },
+        ]
+      : []),
+    {
+      group: ['@gol/persistence', '@gol/persistence/**'],
+      message:
+        "The endpoint stores nothing a browser stores (Decision L.4): @gol/persistence is the app's " +
+        'localStorage layer.',
+    },
+    {
+      // A relative path into apps/web, however it is spelled.
+      regex: '(^|/)apps/web(/|$)|^(\\.\\./)+web(/|$)',
+      message:
+        'The endpoint never imports app code (Decision L.2). Shared code belongs in @gol/designer.',
+    },
+  ];
+}
+const endpointImportBoundary = [
+  {
+    files: [`${ENDPOINT_SRC}/**/*.ts`],
+    ignores: [`${ENDPOINT_SRC}/provider/**`, '**/*.test.ts'],
+    sdk: true,
+    testUtils: true,
+  },
+  {
+    files: [`${ENDPOINT_SRC}/**/*.test.ts`],
+    ignores: [`${ENDPOINT_SRC}/provider/**`],
+    sdk: true,
+    testUtils: false,
+  },
+  {
+    files: [`${ENDPOINT_SRC}/provider/**/*.ts`],
+    ignores: ['**/*.test.ts'],
+    sdk: false,
+    testUtils: true,
+  },
+  { files: [`${ENDPOINT_SRC}/provider/**/*.test.ts`], sdk: false, testUtils: false },
+].map(({ files, ignores, ...bans }) => ({
+  files,
+  ...(ignores ? { ignores } : {}),
+  rules: { 'no-restricted-imports': ['error', { patterns: endpointImportBans(bans) }] },
+}));
+
 export default tseslint.config(
   {
     // Build artefacts, caches, and generated files are never linted. next-env.d.ts
@@ -52,6 +121,8 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       '**/next-env.d.ts',
+      // Wrangler's local state and temp bundles (apps/designer-endpoint, Story 8.2).
+      '**/.wrangler/**',
     ],
   },
 
@@ -143,6 +214,15 @@ export default tseslint.config(
                 'apps/web/test-support holds test doubles — importing one from app code would ' +
                 'bundle it into the browser. It lives outside lib/ precisely so this rule can ' +
                 'catch that.',
+            },
+            {
+              // The provider SDK is hoisted to the root node_modules from Story 8.2 on, so it
+              // resolves from apps/web whether or not apps/web/package.json declares it.
+              group: ['@anthropic-ai/*', '@gol/designer-endpoint', '@gol/designer-endpoint/**'],
+              message:
+                'The provider client and the endpoint never enter the browser (Decision L.2, ' +
+                'RFC-009 Decision 1): the key and the spend cap cannot live in a page. The app ' +
+                'reaches the designer through the injected OrganismDesigner port only.',
             },
           ],
         },
@@ -290,6 +370,46 @@ export default tseslint.config(
         ].map((name) => ({
           name,
           message: `@gol/designer has no network or DOM access (RFC-009 Decision 2): \`${name}\` belongs to an implementation of the port, not the contract.`,
+        })),
+      ],
+    },
+  },
+
+  // apps/designer-endpoint (RFC-009, Decision L.2): a Cloudflare Worker, pure TS, no React. Without
+  // a block of its own, ESLint 9 matches no config for these files and SKIPS them silently: `npm
+  // run lint` would be green on code it never read.
+  {
+    files: ['apps/designer-endpoint/**/*.ts'],
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    rules: {
+      // The pipeline strips `type` and `visitor` from a parsed request by destructuring them away
+      // (`const { type, visitor, ...input } = request`): the port's inputs carry neither.
+      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
+    },
+  },
+
+  // Import boundary of the endpoint's Worker code: four blocks, one per scope, built above.
+  //
+  // ⚠️ FIFTH and SIXTH independent boundaries (this and the globals block below). Do not merge them
+  // into the ones above: their scopes, exemptions and the rules their messages cite are their own.
+  ...endpointImportBoundary,
+  {
+    files: ['apps/designer-endpoint/src/**/*.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message:
+            'No global fetch in the endpoint (RFC-009 Decision 4): the provider is reached through ' +
+            'its official SDK, and in Story 8.2 nothing in the Worker reaches the network at all.',
+        },
+        // @cloudflare/workers-types declares both as `any`, so the Worker's `"types"` does not
+        // make them compile errors (Story 8.2): neither exists on the platform without
+        // `nodejs_compat`, which this Worker does not set.
+        ...['Buffer', 'process'].map((name) => ({
+          name,
+          message: `\`${name}\` is Node's, not the Workers runtime's: it typechecks here only because @cloudflare/workers-types declares it as \`any\`.`,
         })),
       ],
     },
