@@ -1,9 +1,10 @@
 import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk';
 import {
-  validateNamesOutput,
+  createNamesValidator,
   type DesignerAbortSignal,
   type DesignerFailureOutcome,
   type DesignerResult,
+  type PreparedBlocklist,
 } from '@gol/designer';
 import type { EndpointDesigner } from '../dispatch';
 import { actualMicroUsd, type TokenUsage } from '../ledger/cost';
@@ -26,7 +27,8 @@ export interface ProviderDesignerOptions {
    * no cap (Decision L.5).
    */
   gate: SpendGate;
-  blocklist: readonly string[];
+  /** Split once by `prepareBlocklist`, not per request. */
+  blocklist: PreparedBlocklist;
   now: () => number;
   fetch?: ProviderFetch;
   onVersion?: RequestMeter['onVersion'];
@@ -71,17 +73,14 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
       const version = prompts.names;
       if (version === undefined) return notServed();
       const { libraryNames, exclude } = input;
+      const check = createNamesValidator({ libraryNames, exclude, blocklist });
       return run({
         version,
         input,
         signal,
         repair: true,
         validate: (value) => {
-          const verdict = validateNamesOutput(fromProviderNamesOutput(value), {
-            libraryNames,
-            exclude,
-            blocklist,
-          });
+          const verdict = check(fromProviderNamesOutput(value));
           return verdict.ok ? { ok: true, result: { names: verdict.names } } : verdict;
         },
       });

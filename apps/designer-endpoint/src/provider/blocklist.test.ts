@@ -1,7 +1,7 @@
 import { validateNamesOutput } from '@gol/designer';
 import { expect, it } from 'vitest';
 import { FIVE_NAMES } from '../../test/scriptedFetch';
-import { NAME_BLOCKLIST } from './blocklist';
+import { BLOCKED_ENTRIES, NAME_BLOCKLIST } from './blocklist';
 
 const accepts = (name: string) =>
   validateNamesOutput(
@@ -10,7 +10,7 @@ const accepts = (name: string) =>
   ).ok;
 
 it('holds only lower-case entries that each block their own name', () => {
-  for (const entry of NAME_BLOCKLIST) {
+  for (const entry of BLOCKED_ENTRIES) {
     expect(entry).toBe(entry.toLowerCase());
     expect(accepts(entry), entry).toBe(false);
   }

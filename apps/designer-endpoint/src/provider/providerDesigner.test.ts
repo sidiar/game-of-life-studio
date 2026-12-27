@@ -1,4 +1,4 @@
-import type { NamesInput } from '@gol/designer';
+import { prepareBlocklist, type NamesInput } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import {
   createFailingLedger,
@@ -74,7 +74,7 @@ function setup(
   const designer = createProviderDesigner({
     ...options,
     prompts: ACTIVE_PROMPTS,
-    blocklist: ['spider'],
+    blocklist: prepareBlocklist(['spider']),
   });
   const settles = () =>
     ledger.calls.filter((c) => c.method === 'settle').map((c) => c.args[1] as SettleEnd);
@@ -436,10 +436,11 @@ describe('a type with no active version', () => {
       await designer.describe(input, SIGNAL),
       await designer.refine(input, SIGNAL),
       await designer.explain(input, SIGNAL),
-      await createProviderDesigner({ ...options, prompts: {}, blocklist: [] }).suggestNames(
-        INPUT,
-        SIGNAL,
-      ),
+      await createProviderDesigner({
+        ...options,
+        prompts: {},
+        blocklist: prepareBlocklist([]),
+      }).suggestNames(INPUT, SIGNAL),
     ]) {
       expect(answer).toEqual({ outcome: 'unavailable' });
     }

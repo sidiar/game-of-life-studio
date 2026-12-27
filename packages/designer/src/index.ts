@@ -138,5 +138,14 @@ export type {
   TaggedSentence,
 } from './resultSchemas';
 
-export { nameKey, validateNamesOutput } from './validateNamesOutput';
-export type { NamesValidationContext, NamesVerdict } from './validateNamesOutput';
+export {
+  createNamesValidator,
+  nameKey,
+  prepareBlocklist,
+  validateNamesOutput,
+} from './validateNamesOutput';
+export type {
+  NamesValidationContext,
+  NamesVerdict,
+  PreparedBlocklist,
+} from './validateNamesOutput';

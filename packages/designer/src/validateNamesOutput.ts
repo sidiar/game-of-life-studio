@@ -14,6 +14,32 @@ export function nameKey(name: string): string {
   return name.trim().normalize('NFC').toLowerCase();
 }
 
+/**
+ * A blocklist split into words, ready to compare. Made by `prepareBlocklist` and read only here:
+ * the words must come from the same `wordKeys` a name goes through.
+ */
+export interface PreparedBlocklist {
+  /** First word of an entry to the words after it, one list per entry. */
+  readonly byFirstWord: ReadonlyMap<string, readonly (readonly string[])[]>;
+}
+
+/**
+ * Split a blocklist once, for every answer checked against it. The endpoint's list has hundreds of
+ * entries, does not change while the Worker runs, and splitting it for each answer was measurable in
+ * the Worker's CPU time (Story 8.4). An entry with no word in it blocks nothing.
+ */
+export function prepareBlocklist(entries: readonly string[]): PreparedBlocklist {
+  const byFirstWord = new Map<string, string[][]>();
+  for (const entry of entries) {
+    const [first, ...rest] = wordKeys(entry);
+    if (first === undefined) continue;
+    const same = byFirstWord.get(first);
+    if (same === undefined) byFirstWord.set(first, [rest]);
+    else same.push(rest);
+  }
+  return { byFirstWord };
+}
+
 export interface NamesValidationContext {
   /** The library names the request carried; a suggestion may not duplicate one. */
   readonly libraryNames: readonly string[];
@@ -23,7 +49,7 @@ export interface NamesValidationContext {
    * Words and names no suggestion may contain. Passed in because it ships only with the endpoint
    * (RFC-009 Decision 4): no list, not even an empty default, lives in this package.
    */
-  readonly blocklist: readonly string[];
+  readonly blocklist: PreparedBlocklist;
 }
 
 export type NamesVerdict = { ok: true; names: string[] } | { ok: false; errors: string[] };
@@ -55,6 +81,27 @@ export function validateNamesOutput(
   output: unknown,
   context: NamesValidationContext,
 ): NamesVerdict {
+  return createNamesValidator(context)(output);
+}
+
+/**
+ * `validateNamesOutput` for more than one answer to the same request: the library and excluded
+ * names are looked up in sets built once, so a repaired answer does not build them again.
+ */
+export function createNamesValidator(
+  context: NamesValidationContext,
+): (output: unknown) => NamesVerdict {
+  const library = new Set(context.libraryNames.map(nameKey));
+  const excluded = new Set(context.exclude.map(nameKey));
+  return (output) => checkNames(output, library, excluded, context.blocklist);
+}
+
+function checkNames(
+  output: unknown,
+  library: ReadonlySet<string>,
+  excluded: ReadonlySet<string>,
+  blocklist: PreparedBlocklist,
+): NamesVerdict {
   const names = readNames(output);
   if (!Array.isArray(names)) {
     return { ok: false, errors: ['the result must be an object with a `names` array'] };
@@ -65,9 +112,6 @@ export function validateNamesOutput(
     errors.push(`expected exactly ${NAME_SUGGESTION_COUNT} names, got ${names.length}`);
   }
 
-  const library = new Set(context.libraryNames.map(nameKey));
-  const excluded = new Set(context.exclude.map(nameKey));
-  const blocked = context.blocklist.map(wordKeys).filter((words) => words.length > 0);
   const seen = new Set<string>();
   const accepted: string[] = [];
 
@@ -103,7 +147,7 @@ export function validateNamesOutput(
     seen.add(key);
     if (library.has(key)) errors.push(`${label} ${quoted} is already a library name`);
     if (excluded.has(key)) errors.push(`${label} ${quoted} was already suggested`);
-    if (isBlocked(name, blocked)) errors.push(`${label} ${quoted} is not allowed`);
+    if (isBlocked(name, blocklist)) errors.push(`${label} ${quoted} is not allowed`);
   }
 
   return errors.length === 0 ? { ok: true, names: accepted } : { ok: false, errors };
@@ -142,14 +186,12 @@ function wordKeys(text: string): string[] {
     .map(nameKey);
 }
 
-function isBlocked(name: string, blocked: readonly string[][]): boolean {
+/** Do an entry's words appear in the name's as a contiguous run, starting at any word? */
+function isBlocked(name: string, { byFirstWord }: PreparedBlocklist): boolean {
   const words = wordKeys(name);
-  return blocked.some((entry) => containsRun(words, entry));
-}
-
-function containsRun(words: readonly string[], run: readonly string[]): boolean {
-  for (let start = 0; start + run.length <= words.length; start += 1) {
-    if (run.every((word, offset) => words[start + offset] === word)) return true;
-  }
-  return false;
+  return words.some((word, start) =>
+    (byFirstWord.get(word) ?? []).some((rest) =>
+      rest.every((next, offset) => words[start + 1 + offset] === next),
+    ),
+  );
 }

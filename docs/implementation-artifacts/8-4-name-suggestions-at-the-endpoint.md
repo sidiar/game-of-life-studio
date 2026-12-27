@@ -4,7 +4,7 @@ baseline_commit: 1c1af093a38276d0563b756d99d887d1448cc08f
 
 # Story 8.4: Name Suggestions at the Endpoint
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -60,11 +60,11 @@ Epic context (epics.md, Epic 8): fourth of 18 stories, fourth of the names slice
   - [x] 7.2 `npm run deploy:dev`. **Before the key is set**: one `names` request and one status read, both `unavailable` (fail closed, live). Then set `ANTHROPIC_API_KEY` and `OPS_TOKEN` on the development Worker (FD14), wait two minutes, and record that status says `available`.
   - [x] 7.3 At most **5** real `names` requests in all (FD14), each with a fresh random visitor id: record status, `outcome`, `promptVersion`, and from the summary the month's request counts, model calls and token totals before and after. One `describe` request: `unavailable`, and the summary's model-call count unchanged. A request with a query string: 400. The summary without the token and with a wrong one: 401.
   - [x] 7.4 Read one stored log line through the Workers Observability telemetry query API (Story 8.2's FD13 probe method), **field names and non-text values only**, and record them against FD8's list.
-- [ ] **Task 8: Re-measure CPU time** (AC: 8) — live, no paid call, FD14
+- [x] **Task 8: Re-measure CPU time** (AC: 8) — live, no paid call, FD14
   - [x] 8.1 `measure/entry.ts`, `measure/recordedAnswer.ts`, `scripts/measurementConfig.ts` and `scripts/sendCapBodies.ts` per FD14.
   - [x] 8.2 The six-body run. Fill the table in the Dev Agent Record.
   - [x] 8.3 **Whether or not the figures fit:** the restoring redeploy (`npm run deploy:dev`, the committed entry and configuration), a smoke at the default limits two minutes or more later (one real `names` request, counted in Task 7.3's five), the `script-settings` re-read on that version, the README's rows, `pgrep -fl "wrangler tail"` empty, the raw captures and `wrangler.measure.jsonc` deleted.
-  - [ ] 8.4 Apply FD14's stop rule. **If it does not fit, stop: do not lighten a check, do not change plan.**
+  - [x] 8.4 Apply FD14's stop rule. **If it does not fit, stop: do not lighten a check, do not change plan.**
   - [x] 8.5 Re-run `npm run ci:dev` if any code changed in Tasks 7–8, and record the result.
 
 ## Dev Notes
@@ -335,7 +335,30 @@ Claude Opus 5.6 (`claude-opus-5-6`), via `bmad-dev-story` under `implement-next-
 
 ### Completion Notes List
 
-> ⛔ **AC8 DOES NOT FIT (FD14's stop rule). The story stops here for Sidiar's decision and stays `in-progress`.** On the live development Worker, with the SDK, the output validation, the counts and the log line in the request path, the warm P99 is **13 ms for body B (max 15) and 11 ms for body C (max 12)**, above the 10 ms free-plan limit. `small` (warm P99 9, max 9), A (5, 5), D (6, 6) and `over` (1, 2) are inside it. **Cold requests are 14 to 52 ms** for every body but `over` (6). No event had an outcome other than `ok`: **no `exceededCpu` in any run**, so the platform did not enforce the limit on these requests. No check was lightened and no plan changed. Development was restored first and answers normally.
+> ⚠️ **AC8: settled by the owner's decision of 2026-12-27, with body B over the limit.** Sidiar chose "prepare the blocklist once per isolate, re-measure, and accept body B's figures if it still misses but nothing is killed". Re-measured on the live development Worker: **body B's warm P99 is 15 ms (max 16), above the 10 ms free-plan limit; the change did not bring it down (13 and 15 before).** Every other body's warm P99 is inside it (C 9, `small` 5, `over` 5, A and D 4). No event of any body had an outcome other than `ok`: **no `exceededCpu`**. **Cold requests stay high: 12 (A), 29 (B), 29 (C), 13 (D), 28 (`small`) and 15 ms (`over`)**, all above 10 ms, one sample each. The acceptance rests on the platform not killing these requests; `deferred-work.md` says when to revisit it. No check was lightened and no plan changed.
+
+**Before and after the blocklist change (ms; cold is one request, the rest are 120 warm ones, 72 for D before).**
+
+| Body | Version after | Cold | P50 | P90 | Warm P99 | Max | Verdict |
+|---|---|---:|---:|---:|---:|---:|---|
+| A | `3bb73b55-…` | 14 → 12 | 2 → 2 | 4 → 3 | 5 → 4 | 5 → 4 | fits |
+| B | `5a2d7f36-…` | 52 → 29 | 7 → 7 | 10 → 10 | 13 → **15** | 15 → **16** | **over, accepted** |
+| C | `079c1dda-…` | 26 → 29 | 6 → 5 | 7 → 7 | 11 → 9 | 12 → 10 | fits, thin margin |
+| D | `70c5583f-…` | 26 → 13 | 3 → 2 | 4 → 3 | 6 → 4 | 6 → 4 | fits |
+| small | `e84fa9d7-…` | 32 → 28 | 4 → 3 | 5 → 4 | 9 → 5 | 9 → 6 | fits |
+| over | `aed9afa2-…` | 6 → 15 | 0 → 1 | 0 → 2 | 1 → 5 | 2 → 17 | fits by the rule; one 17 ms event |
+
+The method is the one below, unchanged, with all six bodies re-run whole: 121 of 121 Worker events received for each, all from the version under test. B, C and `small` answered 121 `ok`; A and D 121 `unavailable`, each followed by a fresh `small` that was `ok` (8 and 9 ms; 22 and 34 before); `over` 121 HTTP 413. `over` never reaches the changed code, and its figures still moved (P99 1 → 5, max 2 → 17), so differences of a few milliseconds between the two runs are noise, and the gains above are not all proof of the change.
+
+**The change.** `prepareBlocklist` splits the entries once and indexes them by first word; `createNamesValidator` builds the library and exclude lookups once per request, so a repair does not build them again. A property test compares the prepared form with the old split-every-entry rule. The words are prepared at module load, not on first use: three deploys each way on the live Worker, body `small`, gave cold requests of 23 / 22 / 30 ms at load and 21 / 22 / 51 ms on first use, and startup times of 77 / 54 / 46 and 64 / 60 / 52 ms, which cannot be told apart.
+
+**The second restore.** `npm run deploy:dev` → **`a0b44830-0b43-4d34-b250-991b4170d62e`**: 100% of traffic, the default limits, the committed entry. Two minutes later status `available`, then the last paid `names` request: 200 `ok`, `names@1`, 1.8 s. **Paid requests: 5 of 5.** `script-settings` on it: `invocation_logs: false`, `tail_consumers: null`, `logpush: false`, `traces.enabled: false`. No `wrangler tail` left; the raw captures and `wrangler.measure.jsonc` deleted. The secrets were not touched. The ops summary was not read this time (the token was discarded in the first run), so the ledger's total after the fifth request is not recorded. The run added 605 fixture-visitor requests and the cold comparison's to development's December counts.
+
+`npm run ci:dev`'s eleven steps on the changed tree, the independent ones in parallel: **all exit 0** (designer 251 tests, endpoint 683 and 9, web 2,896; e2e chromium 344 passed, 1 skipped; no bundle baseline change).
+
+---
+
+**From here on, the first run, before the change** (kept as the "before" record).
 
 **CPU time on the live Worker (AC8, FD14).** The measured build is the committed pipeline with a different entry module (`measure/entry.ts`) and an injected `fetch` under the SDK, which returns `measure/recordedAnswer.ts` at once. Raised for the run, in the gitignored `wrangler.measure.jsonc`: both visitor limits `"100000"`, both caps `"1000"` USD, the IP throttle's `limit` 100,000. Per body a fresh deploy, tail connected about 125 s before sending, `scripts/sendCapBodies.ts <url> <body> 121 1000` (1 cold + 120 paced at 1 per second), `cpuTime` attributed by the `X-Probe` header, nearest-rank percentiles over the warm events.
 
@@ -354,13 +377,7 @@ Story 8.3's figures: cold 8 / 7 / 6 / 6 / 7 / 1, warm P99 5 / 4 / 4 / 4 / 3 / 1,
 
 **Where the time goes, for the decision (local, in Node, warmed up: shares only, these are not Workers figures).** Of about 0.67 ms for body B's steps measured alone: `validateNamesOutput` about 0.21 (half of it the blocklist, whose 534 entries are split into words again on every answer), the SDK's client and call 0.18, the message build 0.10, the JSON parse and shape check 0.09, the byte count for the reservation 0.09. The rest of the request was not timed.
 
-**Options for Sidiar** (none applied):
-1. *Same checks, less repeated work, then re-measure:* prepare the blocklist's words once per isolate rather than per answer, and build the name lookups only once. This changes `validateNamesOutput`'s interface. By the local shares it may not be enough for B, and does little for cold requests.
-2. *Accept the figures:* no request was killed, but nothing here shows the platform will never enforce the limit under other load.
-3. *The paid Workers plan,* whose CPU limit is far above these figures; it ends the "$0 hosting" rule for the endpoint.
-4. *Smaller requests:* a lower `MAX_LIBRARY_NAMES` or body cap for `names` (also Question 7). It helps B and C, not cold requests.
-
-Recommended: 1 with a re-measurement; if B still misses, choose between 2 and 3.
+**The options put to Sidiar:** (1) less repeated work and a re-measurement, (2) accept the figures, (3) the paid Workers plan, (4) smaller `names` requests. Decided on 2026-12-27: 1, and 2 for body B if nothing is killed. 3 and 4 stay open if that changes.
 
 **The live smokes (Task 7), development only.** Paid `names` requests: **4 of the 5 allowed, 4 model calls**, 11,658 micro-USD by the ledger (about $0.012).
 
@@ -392,7 +409,7 @@ Recommended: 1 with a re-measurement; if B still misses, choose between 2 and 3.
 - `src/requestShape.ts` was not touched (the story forbids it); its comment at line 238 still says "the canned designer".
 - The blocklist has 534 entries. Words innocent in the other language or in ordinary use are left out and named in its header.
 
-**Questions for Sidiar:** the CPU decision above, and the story's Questions 1–8, all with their defaults applied. On 7: body B reserves 274,353 micro-USD (55% of the daily cap), the smallest call 28,965.
+**Questions for Sidiar:** the story's Questions 1–8, all with their defaults applied. On 7: body B reserves 274,353 micro-USD (55% of the daily cap), the smallest call 28,965.
 
 ### File List
 
@@ -407,12 +424,13 @@ Recommended: 1 with a re-measurement; if B still misses, choose between 2 and 3.
 - `apps/designer-endpoint/src/prompts/active.ts`, `contentHash.ts`, `names1.ts`, `names1.test.ts`, `promptVersion.ts`, `released.test.ts` — new
 - `apps/designer-endpoint/src/provider/blocklist.ts`, `blocklist.test.ts`, `modelCall.ts`, `modelCall.test.ts`, `providerDesigner.ts`, `providerDesigner.test.ts` — new; `outputFormats.ts` — modified
 - `apps/designer-endpoint/test/configPins.test.ts`, `fakePorts.ts`, `importGraph.test.ts`, `runtime/designerLedger.test.ts` — modified; `scriptedFetch.ts` — new
-- `packages/designer/src/validateNamesOutput.ts`, `validateNamesOutput.test.ts` — modified
+- `packages/designer/src/index.ts`, `validateNamesOutput.ts`, `validateNamesOutput.test.ts` — modified
 - `docs/implementation-artifacts/deferred-work.md`, `sprint-status.yaml`, this file — modified
 
 ### Change Log
 
 - 2026-12-27: Tasks 1–7 implemented and live on development; Task 8's CPU measurement does not fit the 10 ms limit (bodies B and C). Development restored. Status stays `in-progress` for Sidiar's decision.
+- 2026-12-27: Blocklist prepared once per isolate and name lookups once per request (owner decision). Re-measured: only body B is over the limit, no `exceededCpu`; accepted by the same decision. Status → `review`.
 
 Dev Model: opus   # architecture-shaping: the provider designer, the generic repair loop, the prompt-version scheme with its content hash, and the CAP-7 record are picked here, and 8.5, 8.12 and 8.15 build on them; it also carries the first paid calls and a live stop rule
 Proposed lane gate: none

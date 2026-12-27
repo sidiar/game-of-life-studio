@@ -1,3 +1,5 @@
+import { prepareBlocklist, type PreparedBlocklist } from '@gol/designer';
+
 // Words that must not appear in an organism's name on a site children use (N4 of the eval cases),
 // in English and Spanish, lower case. The code backstop behind the prompt, checked on every answer
 // by `validateNamesOutput`: whole words only, so inflected forms are listed where they matter, and a
@@ -76,6 +78,13 @@ const PHRASES = ['blow job', 'hand job', 'son of a bitch', 'kill yourself', 'hij
 
 const wordsOf = (text: string) => text.split(/\s+/).filter((word) => word.length > 0);
 
-export const NAME_BLOCKLIST: readonly string[] = [
+export const BLOCKED_ENTRIES: readonly string[] = [
   ...new Set([...wordsOf(ENGLISH), ...wordsOf(SPANISH), ...PHRASES]),
 ];
+
+/**
+ * Split once, when the isolate loads this module, not on every answer. At load and not on first use:
+ * on the live Worker three cold requests each way could not be told apart, and at load the work is
+ * outside every request's CPU time (Story 8.4).
+ */
+export const NAME_BLOCKLIST: PreparedBlocklist = prepareBlocklist(BLOCKED_ENTRIES);

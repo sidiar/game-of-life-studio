@@ -1,13 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { nameKey, validateNamesOutput, type NamesValidationContext } from './validateNamesOutput';
+import fc from 'fast-check';
+import {
+  createNamesValidator,
+  nameKey,
+  prepareBlocklist,
+  validateNamesOutput,
+  type NamesValidationContext,
+} from './validateNamesOutput';
 
 const FIVE = ['Coral Bloom', 'Tide Walker', 'Ember Moss', 'Glass Fern', 'Quiet Spiral'];
-const NONE: NamesValidationContext = { libraryNames: [], exclude: [], blocklist: [] };
+const NONE: NamesValidationContext = {
+  libraryNames: [],
+  exclude: [],
+  blocklist: prepareBlocklist([]),
+};
+type Context = Omit<Partial<NamesValidationContext>, 'blocklist'> & { blocklist?: string[] };
 
-const check = (names: unknown, context: Partial<NamesValidationContext> = {}) =>
-  validateNamesOutput({ names }, { ...NONE, ...context });
+const check = (names: unknown, context: Context = {}) =>
+  validateNamesOutput(
+    { names },
+    { ...NONE, ...context, blocklist: prepareBlocklist(context.blocklist ?? []) },
+  );
 
-const errorsOf = (names: unknown, context: Partial<NamesValidationContext> = {}) => {
+const errorsOf = (names: unknown, context: Context = {}) => {
   const verdict = check(names, context);
   return verdict.ok ? [] : verdict.errors;
 };
@@ -211,6 +226,43 @@ describe('validateNamesOutput', () => {
       expect(errors.join(' ')).not.toContain('secretword');
     });
 
+    // The rule as it was before the blocklist was prepared (Story 8.4): every entry split for every
+    // name, and compared at every word.
+    it('gives the verdict of comparing every entry with every run of words', () => {
+      const words = (text: string) =>
+        text
+          .normalize('NFC')
+          .replace(/[\p{Cf}\uFE00-\uFE0F\u034F\u{E0100}-\u{E01EF}]/gu, '')
+          .split(/[^\p{L}\p{M}\p{N}]+/u)
+          .filter((word) => word.length > 0)
+          .map(nameKey);
+      const blocked = (name: string, entries: string[]) =>
+        entries
+          .map(words)
+          .filter((run) => run.length > 0)
+          .some((run) =>
+            words(name).some((_word, at) => run.every((word, i) => words(name)[at + i] === word)),
+          );
+      // Few words and many separators, so entries often match, share a first word or run past the
+      // end of the name.
+      const word = fc.constantFrom('a', 'b', 'B', 'ab', '\u00e9', 'e\u0301', 'a\u200bb', 'a\uFE0F');
+      const gap = fc.constantFrom(' ', '-', '  ', '!', '');
+      const text = fc
+        .array(fc.tuple(word, gap), { maxLength: 5 })
+        .map((parts) => parts.flat().join(''));
+      let hits = 0;
+      fc.assert(
+        fc.property(text, fc.array(text, { maxLength: 4 }), (name, blocklist) => {
+          const expected = name.trim() !== '' && blocked(name, blocklist);
+          const errors = errorsOf(withFirst(name), { blocklist });
+          expect(errors.some((error) => /^name 1 .* is not allowed$/u.test(error))).toBe(expected);
+          if (expected) hits += 1;
+        }),
+        { numRuns: 500 },
+      );
+      expect(hits).toBeGreaterThan(20);
+    });
+
     it('accepts everything with an empty blocklist', () => {
       expect(check(FIVE, { blocklist: [] }).ok).toBe(true);
     });
@@ -256,4 +308,17 @@ describe('validateNamesOutput', () => {
       'name 5 is empty',
     ]);
   });
+});
+
+it('createNamesValidator gives each answer the verdict validateNamesOutput gives it', () => {
+  const context: NamesValidationContext = {
+    libraryNames: ['Coral Bloom'],
+    exclude: ['tide walker'],
+    blocklist: prepareBlocklist(['moss']),
+  };
+  const validate = createNamesValidator(context);
+  // Twice each, interleaved: no answer leaves anything behind for the next.
+  for (const names of [FIVE, besides('New Reef'), FIVE, 'no list', withFirst('Moss')]) {
+    expect(validate({ names })).toEqual(validateNamesOutput({ names }, context));
+  }
 });
