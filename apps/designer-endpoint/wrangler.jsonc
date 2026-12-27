@@ -9,7 +9,8 @@
 // in wrangler's code and not run, a Worker that does not exist yet can have its salt set before
 // its first deploy only through a placeholder Worker outside this file or a secrets file;
 // production is checked after each deploy by a `GET /v1/status` smoke instead, owner decision
-// 2026-12-27, Story 8.3's second review), `tail_consumers`, `logpush`, traces, a route or a custom
+// 2026-12-27, Story 8.3's second review; the deploy workflow runs it and only warns, third
+// review), `tail_consumers`, `logpush`, traces, a route or a custom
 // domain. Story 8.3 adds the spend caps and the visitor limits (the
 // `DesignerLedger` Durable Object, the `IP_THROTTLE` binding and four variables), each in BOTH
 // environments because an environment inherits no binding and no `vars`. Any of them missing or

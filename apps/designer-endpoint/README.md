@@ -68,7 +68,8 @@ faster path than the Workers runtime allows.
   keeps it. **After every production deploy, smoke it,** a minute or more after the deploy (and
   after the `secret put`, the first time):
   `curl -s https://gol-designer-endpoint.sidiar.workers.dev/v1/status` must print
-  `{"status":"available"}` (owner decision 2026-12-27, Story 8.3's second review). How to read
+  `{"status":"available"}` (owner decision 2026-12-27, Story 8.3's second review; the deploy
+  workflow runs this smoke for production and only warns, see Deploying). How to read
   anything else: `unavailable` means the salt is missing or too short, or a limit or binding is
   unreadable, **or** the smoke's own address is throttled (30 a minute), or the ledger object did
   not answer, so run it once more a minute later before touching the salt;
@@ -112,13 +113,6 @@ about the `cf` CLI still prints as a `[WARNING]`; it is not about this Worker.) 
 output: if a later wrangler advises adding a variable to production, read the advice against the
 table below before acting on it.
 
-**After every production deploy, by either path, run the `GET /v1/status` smoke** described under
-`VISITOR_SALT` above: nothing else checks that production has its salt. The workflow below runs it for production
-(a minute after the deploy, and once more a minute later) and only **warns** when the answer is
-not `available` or `budget_exhausted`: the job still ends green, so read its annotations. On the
-first production deploy the warning is expected (the salt is set after the Worker exists): set the
-salt, then smoke by hand (owner decision 2026-12-27, Story 8.3's third review).
-
 Or Actions → **Deploy designer endpoint** → Run workflow, choosing the environment
 (`.github/workflows/deploy-designer-endpoint.yml`). The job runs the repo's lint (which carries the
 endpoint's `fetch`, `Buffer` / `process` and provider-import bans), the endpoint's typecheck and its
@@ -128,6 +122,16 @@ the ref, not the commit: **re-running an old production run redeploys that run's
 a rollback, so start a new run to deploy the head of `main`. `ci.yml` never
 deploys the Worker, and a `v*` site release does not touch it: the two release independently
 (RFC-009 Decision 1).
+
+**After every production deploy, by either path, the `GET /v1/status` smoke** described under
+`VISITOR_SALT` above must be read: nothing else checks that production has its salt. After a
+wrangler deploy from a machine, run it by hand. The workflow runs it itself for production: a minute
+after the deploy, and once more a minute later only if the first answer is not `available` or
+`budget_exhausted`. It only **warns**, in an annotation and in the job summary, and the job still
+ends green, so open the run and read them. On the first production deploy the warning is expected
+(the salt is set after the Worker exists): set the salt, then smoke by hand. On any other warning,
+smoke by hand once more before touching the salt; an answer starting with `curl:` means the
+workflow's request itself failed (owner decision 2026-12-27, Story 8.3's third review).
 
 ## Configuration
 

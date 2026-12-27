@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isAllowedOrigin, parseAllowedOrigins, parseOriginPolicy } from '../src/cors';
+import { DesignerStatusResponseSchema } from '@gol/designer';
 import { IP_THROTTLE_RETRY_SECONDS } from '../src/handleRequest';
 import { parseLimits } from '../src/limits';
 import { parseJsonc, readRepoFile } from './readConfig';
@@ -8,6 +9,7 @@ interface WorkerConfig {
   name: string;
   vars?: Record<string, unknown> & { ALLOWED_ORIGINS?: string; ALLOW_ANY_LOCALHOST_PORT?: string };
   observability?: unknown;
+  workers_dev?: boolean;
   env: { production: WorkerConfig };
   [key: string]: unknown;
 }
@@ -187,15 +189,60 @@ describe('the deploy workflows', () => {
     expect(triggers).toEqual(['workflow_dispatch']);
   });
 
-  // Owner decision 2026-12-27 (Story 8.3's third review): production's deploy smokes
-  // `GET /v1/status` and only warns, so the salt-less first deploy still ends green.
-  it('smoke production status after the deploy, warning and never failing the job', () => {
-    const step = deploy.slice(deploy.indexOf('- name: Smoke production status'));
-    expect(step).toContain("if: inputs.environment == 'production'");
-    expect(step).toContain('https://gol-designer-endpoint.sidiar.workers.dev/v1/status');
-    expect(step).toContain('::warning::');
-    expect(step).not.toMatch(/exit [1-9]/);
-    expect(step).not.toContain('::error::');
+  // Owner decision 2026-12-27 (Story 8.3's third review, answer (b)): after a production deploy
+  // the job smokes `GET /v1/status`, and on anything but `available` or `budget_exhausted` writes
+  // a warning and the job summary, never failing the job (the first deploy has no salt yet).
+  describe('the production status smoke', () => {
+    // The step's OWN lines (fourth review): a step added after it must neither satisfy nor break
+    // these pins.
+    const steps = stepBlocks(deploy);
+    const names = steps.map((lines) => lines[0]?.trim());
+    const index = names.indexOf('- name: Smoke production status');
+    // Up to the blank line that ends the step, so the next step's leading comment is not read.
+    const step = (steps[index] ?? []).join('\n').split('\n\n')[0] ?? '';
+    const lines = step.split('\n').map((line) => line.trim());
+
+    it('runs for production only, after the deploy', () => {
+      expect(index).toBeGreaterThan(names.indexOf('- name: Deploy'));
+      expect(names.indexOf('- name: Deploy')).toBeGreaterThanOrEqual(0);
+      expect(lines).toContain("if: inputs.environment == 'production'");
+    });
+
+    it('asks the Worker production deploys, at its workers.dev address', () => {
+      // The address follows `env.production.name`: after a rename the old Worker would go on
+      // answering `available` with its own salt.
+      expect(production.workers_dev).toBe(true);
+      expect(lines).toContain(`url=https://${production.name}.sidiar.workers.dev/v1/status`);
+    });
+
+    it('waits before each try and accepts exactly the two bodies the endpoint sends', () => {
+      expect(lines.filter((line) => line === 'sleep 60')).toHaveLength(1);
+      expect(lines).toContain('for attempt in 1 2; do');
+      // The `case` compares bytes, so the patterns are tied to what `statusResponse` serialises.
+      const available = JSON.stringify(DesignerStatusResponseSchema.parse({ status: 'available' }));
+      const exhausted = JSON.stringify(
+        DesignerStatusResponseSchema.parse({ status: 'budget_exhausted', retryAfterSeconds: 60 }),
+      );
+      const arms = lines.filter((line) => line.endsWith(')') && line.startsWith("'"));
+      expect(arms).toEqual([`'${available}'|'{"status":"budget_exhausted"'*)`]);
+      expect(exhausted.startsWith('{"status":"budget_exhausted"')).toBe(true);
+      expect(lines.filter((line) => /^exit\b/.test(line))).toEqual(['exit 0 ;;']);
+    });
+
+    it('warns in an annotation and in the job summary, and cannot fail the job', () => {
+      expect(step).toContain('echo "::warning::$message');
+      expect(step).toContain('>> "$GITHUB_STEP_SUMMARY"');
+      expect(step).not.toContain('::error::');
+      expect(lines).toContain('continue-on-error: true');
+      // Under the runner's `bash -e` a failed curl must not end the script, and the answer is
+      // made one capped line before it is echoed (a body line starting `::` is a command).
+      const curl = lines.filter((line) => line.includes('curl '));
+      expect(curl).toHaveLength(1);
+      expect(curl[0]).toMatch(/\| tr -d '\\r\\n' \| head -c 200 \|\| true\)$/);
+      expect(curl[0]).not.toMatch(/--fail|\s-f\b/);
+      expect(step).not.toMatch(/\bexit +(?!0\b)/);
+      expect(step).not.toMatch(/^\s*(false|set -[a-z]*)\s*$/m);
+    });
   });
 
   // Owner decision, Sidiar, 2026-12-24 (Story 8.2, review decision 6).
