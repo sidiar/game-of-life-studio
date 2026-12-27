@@ -65,7 +65,7 @@ faster path than the Workers runtime allows.
   `secrets.required`. Measured, wrangler 4.177.0 refuses a deploy while a listed secret is unset;
   read in its code and not run, it refuses that on a Worker that does not exist yet too, and
   `secret put` on a missing Worker first creates a placeholder outside this configuration). A deploy
-  keeps it. **After every production deploy, smoke it,** a minute or more after the deploy (and
+  keeps it. **After every production deploy, smoke it,** two minutes or more after the deploy (and
   after the `secret put`, the first time):
   `curl -s https://gol-designer-endpoint.sidiar.workers.dev/v1/status` must print
   `{"status":"available"}` (owner decision 2026-12-27, Story 8.3's second review; the deploy
@@ -125,8 +125,8 @@ deploys the Worker, and a `v*` site release does not touch it: the two release i
 
 **After every production deploy, by either path, the `GET /v1/status` smoke** described under
 `VISITOR_SALT` above must be read: nothing else checks that production has its salt. After a
-wrangler deploy from a machine, run it by hand. The workflow runs it itself for production: a minute
-after the deploy, and once more a minute later only if the first answer is not `available` or
+wrangler deploy from a machine, run it by hand. The workflow runs it itself for production: two
+minutes after the deploy, and once more a minute later only if the first answer is not `available` or
 `budget_exhausted`. It only **warns**, in an annotation and in the job summary, and the job still
 ends green, so open the run and read them. On the first production deploy the warning is expected
 (the salt is set after the Worker exists): set the salt, then smoke by hand. On any other warning,

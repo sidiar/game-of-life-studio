@@ -216,8 +216,11 @@ describe('the deploy workflows', () => {
     });
 
     it('waits before each try and accepts exactly the two bodies the endpoint sends', () => {
-      expect(lines.filter((line) => line === 'sleep 60')).toHaveLength(1);
-      expect(lines).toContain('for attempt in 1 2; do');
+      // Two minutes before the first try (owner decision 2026-12-27, Story 8.3's fourth review),
+      // one more before the second.
+      expect(lines).toContain('for wait in 120 60; do');
+      expect(lines.filter((line) => line === 'sleep "$wait"')).toHaveLength(1);
+      expect(lines.filter((line) => line.startsWith('sleep'))).toHaveLength(1);
       // The `case` compares bytes, so the patterns are tied to what `statusResponse` serialises.
       const available = JSON.stringify(DesignerStatusResponseSchema.parse({ status: 'available' }));
       const exhausted = JSON.stringify(
