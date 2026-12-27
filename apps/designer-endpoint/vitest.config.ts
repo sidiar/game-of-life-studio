@@ -20,7 +20,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'measure/**/*.test.ts', 'test/**/*.test.ts'],
     exclude: ['test/runtime/**', '**/node_modules/**'],
     coverage: {
       provider: 'v8',

@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createFakeLedger, createFakeThrottle, TEST_SALT } from '../test/fakePorts';
+import { createFakeLedger, createFakeThrottle, TEST_KEY, TEST_SALT } from '../test/fakePorts';
 import { assertEveryResponse, minimalRequests, postDesign, URL_BASE } from '../test/requests';
 import type { Env } from './env';
 import worker, { DesignerLedger } from './index';
 
-/** A configured development `env`, with in-memory stand-ins for the two bindings. */
+/**
+ * A configured development `env`, with in-memory stand-ins for the two bindings. ⚠️ No provider key:
+ * the composition root passes no `fetch` of its own, so a design request through it with a key
+ * would call the real provider. `endpointDeps.test.ts` covers the configured designer.
+ */
 function configured(overrides: Record<string, unknown> = {}): Env {
   const env: unknown = {
     ALLOWED_ORIGINS: 'http://localhost:3000',
@@ -20,78 +24,83 @@ function configured(overrides: Record<string, unknown> = {}): Env {
   return env as Env;
 }
 
+/** The entry as the platform calls it, with what it kept alive. */
+function call(request: Request, env: Env) {
+  const kept: Promise<unknown>[] = [];
+  const response = worker.fetch(request, env, {
+    waitUntil: (promise) => {
+      kept.push(promise);
+    },
+  });
+  return { response, kept };
+}
+
+const answer = async (request: Request, env: Env) =>
+  assertEveryResponse(await call(request, env).response);
+
+const DEV = 'http://localhost:3000';
+const names = (origin: string) => postDesign(JSON.stringify(minimalRequests().names), { origin });
+const statusRequest = () => new Request(`${URL_BASE}/v1/status`, { headers: { Origin: DEV } });
+
 describe('the composition root', () => {
   it('exports the Durable Object class the platform looks for', () => {
     expect(typeof DesignerLedger).toBe('function');
   });
 
-  it('reads env and answers with the gated canned designer', async () => {
+  it('answers unavailable, design and status, on a Worker with no provider key', async () => {
     const env = configured();
-    const response = assertEveryResponse(
-      await worker.fetch(
-        postDesign(JSON.stringify(minimalRequests().names), { origin: 'http://localhost:3000' }),
-        env,
-      ),
-    );
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ outcome: 'ok', promptVersion: 'canned@0' });
+    expect(await (await answer(names(DEV), env)).json()).toEqual({ outcome: 'unavailable' });
+    expect(await (await answer(statusRequest(), env)).json()).toEqual({ status: 'unavailable' });
     const ledger = env.LEDGER as unknown as ReturnType<typeof createFakeLedger>;
-    // The one clock is the real one: the month instance is named from it.
+    expect(ledger.calls).toEqual([]);
+  });
+
+  it('reads env, the key included, and the real clock', async () => {
+    const env = configured({ ANTHROPIC_API_KEY: TEST_KEY });
+    expect(await (await answer(statusRequest(), env)).json()).toEqual({ status: 'available' });
+    const ledger = env.LEDGER as unknown as ReturnType<typeof createFakeLedger>;
     const month = new Date().toISOString().slice(0, 7);
-    expect(ledger.calls.map((c) => c.instance)).toEqual([
-      'visitors',
-      `ledger:${month}`,
-      `ledger:${month}`,
-    ]);
+    expect(ledger.calls.map((c) => c.instance)).toEqual([`ledger:${month}`]);
   });
 
-  it('answers status from env', async () => {
-    const response = assertEveryResponse(
-      await worker.fetch(
-        new Request(`${URL_BASE}/v1/status`, { headers: { Origin: 'http://localhost:3000' } }),
-        configured(),
-      ),
-    );
-    expect(await response.json()).toEqual({ status: 'available' });
+  it('keeps the invocation alive until the pipeline has finished', async () => {
+    const { response, kept } = call(names(DEV), configured());
+    expect(kept).toHaveLength(1);
+    let finished = false;
+    void response.then(() => {
+      finished = true;
+    });
+    // Resolves to nothing, and only after the answer: the settle, the count and the log line are
+    // all awaited inside it.
+    expect(await kept[0]).toBeUndefined();
+    expect(finished).toBe(true);
   });
 
-  it('starts, and answers unavailable, with no limits, salt or bindings at all', async () => {
-    const response = assertEveryResponse(
-      await worker.fetch(
-        postDesign(JSON.stringify(minimalRequests().names), { origin: 'http://localhost:3000' }),
-        { ALLOWED_ORIGINS: 'http://localhost:3000' },
-      ),
-    );
+  it('starts, and answers unavailable, with no limits, secrets or bindings at all', async () => {
+    const response = await answer(names(DEV), { ALLOWED_ORIGINS: DEV });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ outcome: 'unavailable' });
   });
 
   it('refuses every origin when ALLOWED_ORIGINS is not set', async () => {
-    const response = assertEveryResponse(
-      await worker.fetch(postDesign('{}', { origin: 'http://localhost:3000' }), {}),
-    );
-    expect(response.status).toBe(403);
+    expect((await answer(names(DEV), {})).status).toBe(403);
   });
 
   it('refuses every origin, and does not throw, when ALLOWED_ORIGINS is not a string', async () => {
     // What `wrangler.jsonc` would deliver for `"ALLOWED_ORIGINS": ["http://localhost:3000"]`.
-    const env: unknown = { ALLOWED_ORIGINS: ['http://localhost:3000'] };
-    const response = assertEveryResponse(
-      await worker.fetch(postDesign('{}', { origin: 'http://localhost:3000' }), env as Env),
-    );
-    expect(response.status).toBe(403);
+    const env: unknown = { ALLOWED_ORIGINS: [DEV] };
+    expect((await answer(names(DEV), env as Env)).status).toBe(403);
   });
 
   it('allows any localhost port only when ALLOW_ANY_LOCALHOST_PORT is "true"', async () => {
-    const body = JSON.stringify(minimalRequests().names);
-    const send = async (env: Env) =>
-      assertEveryResponse(
-        await worker.fetch(postDesign(body, { origin: 'http://localhost:5173' }), env),
-      );
-    expect((await send({ ALLOWED_ORIGINS: 'http://localhost:3000' })).status).toBe(403);
-    const on = await send(configured({ ALLOWED_ORIGINS: '', ALLOW_ANY_LOCALHOST_PORT: 'true' }));
+    const other = 'http://localhost:5173';
+    expect((await answer(names(other), { ALLOWED_ORIGINS: DEV })).status).toBe(403);
+    const on = await answer(
+      names(other),
+      configured({ ALLOWED_ORIGINS: '', ALLOW_ANY_LOCALHOST_PORT: 'true' }),
+    );
     expect(on.status).toBe(200);
-    expect(on.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173');
+    expect(on.headers.get('Access-Control-Allow-Origin')).toBe(other);
   });
 
   // However the switch arrives (`wrangler.jsonc`, the dashboard, `--var ALLOW_ANY_LOCALHOST_PORT:true`
@@ -102,26 +111,21 @@ describe('the composition root', () => {
       ALLOWED_ORIGINS: 'https://game-of-life-studio.com,https://www.game-of-life-studio.com',
       ALLOW_ANY_LOCALHOST_PORT: 'true',
     });
-    const body = JSON.stringify(minimalRequests().names);
     for (const origin of ['http://localhost', 'http://localhost:3000', 'http://localhost:5173']) {
-      const post = assertEveryResponse(await worker.fetch(postDesign(body, { origin }), env));
+      const post = await answer(names(origin), env);
       expect(post.status).toBe(403);
       expect(post.headers.get('Access-Control-Allow-Origin')).toBeNull();
-      const preflight = assertEveryResponse(
-        await worker.fetch(
-          new Request('https://endpoint.example/v1/design', {
-            method: 'OPTIONS',
-            headers: { origin, 'access-control-request-method': 'POST' },
-          }),
-          env,
-        ),
+      const preflight = await answer(
+        new Request('https://endpoint.example/v1/design', {
+          method: 'OPTIONS',
+          headers: { origin, 'access-control-request-method': 'POST' },
+        }),
+        env,
       );
       expect(preflight.status).toBe(403);
       expect(preflight.headers.get('Access-Control-Allow-Origin')).toBeNull();
     }
-    const real = assertEveryResponse(
-      await worker.fetch(postDesign(body, { origin: 'https://game-of-life-studio.com' }), env),
-    );
+    const real = await answer(names('https://game-of-life-studio.com'), env);
     expect(real.status).toBe(200);
     expect(real.headers.get('Access-Control-Allow-Origin')).toBe('https://game-of-life-studio.com');
   });

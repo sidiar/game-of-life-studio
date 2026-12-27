@@ -16,12 +16,14 @@
 #
 # After a PRODUCTION deploy the job asks the live Worker's `GET /v1/status` (Story 8.3, owner
 # decision 2026-12-27) and only warns on anything but `available` or `budget_exhausted`: it is the
-# one check that production has its `VISITOR_SALT`, which this workflow never sets.
+# one check that production has its `VISITOR_SALT` and its provider key, which this workflow never
+# sets.
 #
 # Secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, set on the GitHub environment the job
 # names (`development` or `production`), so production's can carry a required reviewer if Sidiar
-# wants one. No provider key is deployed by this workflow: Story 8.3 added the caps a deployed
-# Worker needs before it may reach the provider (Decision L.5), and the key itself is Story 8.4's.
+# wants one. This workflow sets no Worker secret: `VISITOR_SALT`, the provider key
+# `ANTHROPIC_API_KEY` and `OPS_TOKEN` (Story 8.4) are set by hand with `wrangler secret put`, once per
+# Worker, and a deploy keeps them.
 # Setup: apps/designer-endpoint/README.md.
 
 name: Deploy designer endpoint

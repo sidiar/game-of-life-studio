@@ -181,6 +181,20 @@ describe('validateNamesOutput', () => {
       },
     );
 
+    // Combining marks to Unicode, but nothing a reader sees (Story 8.4).
+    it.each([
+      ['a trailing variation selector', 'Spiral\uFE0F'],
+      ['a mid-word variation selector', 'Spi\uFE00ral'],
+      ['a mid-word U+034F', 'Spi\u034Fral'],
+      ['a supplementary variation selector', 'Spiral\u{E0100}'],
+    ])('removes %s before the split', (_label, name) => {
+      expect(errorsOf(besides(name), { blocklist: ['spiral'] })).toEqual([
+        `name 1 ${JSON.stringify(name)} is not allowed`,
+      ]);
+      // Still two names to `nameKey`: only the blocklist comparison changed.
+      expect(nameKey(name)).not.toBe('spiral');
+    });
+
     it('removes format characters from an entry too', () => {
       expect(errorsOf(besides('Spiral'), { blocklist: ['spi\u200bral'] })).toEqual([
         'name 1 "Spiral" is not allowed',

@@ -41,7 +41,7 @@ const COLOUR_SELECTOR_GROUP = [
 // The endpoint's import bans (RFC-009, Decision L). `no-restricted-imports` does not merge across
 // flat-config blocks (a later block's options REPLACE an earlier one's for the files both match),
 // so each scope gets one block holding its whole list, built here from one source:
-//   - the provider SDK only under src/provider/ (RFC-009 Decision 4; Decision L.5 until 8.3's caps),
+//   - the provider SDK only under src/provider/ (RFC-009 Decision 4),
 //   - @gol/test-utils only in `*.test.ts`,
 //   - @gol/persistence and any relative path into apps/web nowhere.
 const ENDPOINT_SRC = 'apps/designer-endpoint/src';
@@ -52,8 +52,8 @@ function endpointImportBans({ sdk, testUtils }) {
           {
             group: ['@anthropic-ai/*'],
             message:
-              'The provider SDK is imported only under src/provider/ (RFC-009 Decision 4), so the ' +
-              "bundle check can prove the Worker's import graph never reaches it.",
+              'The provider SDK is imported only under src/provider/ (RFC-009 Decision 4), so ' +
+              'every call to it goes through the provider designer and its spend gate (Decision L.5).',
           },
         ]
       : []),
@@ -396,11 +396,12 @@ export default tseslint.config(
   // into the ones above: their scopes, exemptions and the rules their messages cite are their own.
   ...endpointImportBoundary,
   {
-    files: ['apps/designer-endpoint/src/**/*.ts'],
+    // `measure/` is the CPU measurement's entry (Story 8.4): it runs in the Worker too.
+    files: ['apps/designer-endpoint/{src,measure}/**/*.ts'],
     rules: {
-      // The Worker writes no log line (Decision L.4: no user text and no IP stored or logged), and
-      // a stored custom line carries the request's full URL (Story 8.2's probe). Story 8.4 allows
-      // its one log-record module and nothing else.
+      // The Worker writes one kind of log line, the CAP-7 record (Decision L.4: no user text and no
+      // IP stored or logged), from the one module exempted below. A stored custom line carries the
+      // request's full URL as well (Story 8.2's probe).
       'no-console': 'error',
       'no-restricted-globals': [
         'error',
@@ -408,7 +409,7 @@ export default tseslint.config(
           name: 'fetch',
           message:
             'No global fetch in the endpoint (RFC-009 Decision 4): the provider is reached through ' +
-            'its official SDK, and in Story 8.2 nothing in the Worker reaches the network at all.',
+            'its official SDK, which is the only thing in the Worker that reaches the network.',
         },
         // @cloudflare/workers-types declares both as `any`, so the Worker's `"types"` does not
         // make them compile errors (Story 8.2): neither exists on the platform without
@@ -419,6 +420,12 @@ export default tseslint.config(
         })),
       ],
     },
+  },
+
+  // The log record's module, by name: its record type admits no request value (Story 8.4).
+  {
+    files: ['apps/designer-endpoint/src/requestLog.ts'],
+    rules: { 'no-console': 'off' },
   },
 
   // Must be last: turn off every stylistic rule that would fight Prettier.

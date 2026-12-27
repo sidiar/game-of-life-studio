@@ -4,6 +4,7 @@ import {
   createFailingLedger,
   createFailingThrottle,
   createTestDeps,
+  TEST_KEY,
   TEST_LIMITS,
   TEST_NOW,
   TEST_SALT,
@@ -17,11 +18,13 @@ import {
   URL_BASE,
   VISITOR,
 } from '../test/requests';
-import { createCannedDesigner } from './cannedDesigner';
 import { RESPONSE_SCHEMAS } from './dispatch';
 import { handleRequest, IP_THROTTLE_RETRY_SECONDS, type EndpointDeps } from './handleRequest';
-import { CANNED_CALL_SPEC, gateDesigner } from './ledger/gateDesigner';
+import { worstCaseMicroUsd } from './ledger/cost';
 import { createLedgerGate } from './ledger/spendGate';
+import { ACTIVE_PROMPTS } from './prompts/active';
+import { NAME_BLOCKLIST } from './provider/blocklist';
+import { createProviderDesigner } from './provider/providerDesigner';
 import { createVisitorWindows } from './visitors/visitorWindows';
 
 const IP = '203.0.113.7';
@@ -63,17 +66,19 @@ async function statusOf(response: Response) {
   return body;
 }
 
-/** Nothing that crossed to the Durable Object carries the raw token or the client IP. */
-function expectNoTokenOrIp(ledger: FakeLedger) {
+/** Nothing that crossed to the Durable Object carries the token, the IP, the key or request text. */
+function expectNoRequestData(ledger: FakeLedger) {
   const crossed = JSON.stringify(ledger.calls);
   expect(crossed).not.toContain(VISITOR);
   expect(crossed).not.toContain(VISITOR.replaceAll('-', ''));
   expect(crossed).not.toContain(IP);
   expect(crossed).not.toContain(TEST_SALT);
+  expect(crossed).not.toContain(TEST_KEY);
+  expect(crossed).not.toContain(minimalRequests().names.organism.name);
 }
 
 describe('POST /v1/design, the order of the checks', () => {
-  it('answers ok through the throttle, the visitor windows and the ledger, in that order', async () => {
+  it('reaches the throttle, the visitor windows, the ledger and the counts, in that order', async () => {
     const { deps, ledger, throttle } = createTestDeps();
     for (const [type, body] of Object.entries(minimalRequests())) {
       const response = await send(design(JSON.stringify(body)), deps);
@@ -81,20 +86,26 @@ describe('POST /v1/design, the order of the checks', () => {
       expect(RESPONSE_SCHEMAS[type as keyof typeof RESPONSE_SCHEMAS].safeParse(json).success).toBe(
         true,
       );
-      expect(json).toMatchObject({ outcome: 'ok', promptVersion: 'canned@0' });
+      expect(json).toMatchObject({ outcome: type === 'names' ? 'ok' : 'unavailable' });
     }
     expect(throttle.keys).toEqual(Array(4).fill(`design:${IP}`));
-    // One visit, one reservation and one settle per request, the canned call settled to zero.
-    expect(ledger.calls.map(({ instance, method }) => `${instance}.${method}`)).toEqual(
-      Array(4)
-        .fill(['visitors.recordVisit', 'ledger:2026-12.reserve', 'ledger:2026-12.settle'])
-        .flat(),
-    );
+    // Only `names` is served, so only it reserves; every type is visited and counted.
+    const notServed = ['visitors.recordVisit', 'ledger:2026-12.recordRequest'];
+    expect(ledger.calls.map(({ instance, method }) => `${instance}.${method}`)).toEqual([
+      ...notServed,
+      ...notServed,
+      'visitors.recordVisit',
+      'ledger:2026-12.reserve',
+      'ledger:2026-12.settle',
+      'ledger:2026-12.recordRequest',
+      ...notServed,
+    ]);
+    // 1,000 tokens in and 200 out, at the version's prices.
     expect(ledger.storage('ledger:2026-12').get('day:2026-12-24')).toEqual({
-      spentMicroUsd: 0,
+      spentMicroUsd: 4000,
       open: {},
     });
-    expectNoTokenOrIp(ledger);
+    expectNoRequestData(ledger);
   });
 
   it('row 1: refuses a throttled address with rate_limited and the binding period, before anything else', async () => {
@@ -193,6 +204,7 @@ describe('POST /v1/design, the order of the checks', () => {
 
   it('row 7: refuses the 11th request in 10 minutes as rate_limited, before the ledger', async () => {
     let now = TEST_NOW;
+    // The provider's ten answers cost 0.04 USD: well under the daily cap.
     const { deps, ledger } = createTestDeps({ now: () => now });
     for (let i = 0; i < 10; i++) {
       expect(await (await send(design(names()), deps)).json()).toMatchObject({ outcome: 'ok' });
@@ -201,7 +213,7 @@ describe('POST /v1/design, the order of the checks', () => {
     const refused = await send(design(names()), deps);
     expect(await outcomeOf(refused)).toEqual({ outcome: 'rate_limited', retryAfterSeconds: 590 });
     expect(ledger.calls.filter((c) => c.method === 'reserve')).toHaveLength(10);
-    expectNoTokenOrIp(ledger);
+    expectNoRequestData(ledger);
   });
 
   it('row 7: answers unavailable when the visitor windows throw', async () => {
@@ -218,34 +230,33 @@ describe('POST /v1/design, the order of the checks', () => {
   });
 
   it('row 8: refuses a call past the daily cap as budget_exhausted, after counting the visit', async () => {
-    // 61,440 micro-USD per canned reservation: eight fit under 0.50 USD at once, a ninth does not.
-    const { deps, ledger } = createTestDeps({ limits: { ...TEST_LIMITS, visitorLimit10Min: 100 } });
-    ledger.storage('ledger:2026-12').put('day:2026-12-24', { spentMicroUsd: 8 * 61_440, open: {} });
+    const { deps, ledger, provider } = createTestDeps();
+    ledger.storage('ledger:2026-12').put('day:2026-12-24', { spentMicroUsd: 499_999, open: {} });
     const response = await send(design(names()), deps);
     expect(await outcomeOf(response)).toEqual({
       outcome: 'budget_exhausted',
       retryAfterSeconds: 12 * 3600,
+      promptVersion: 'names@1',
     });
-    expect(ledger.calls.map((c) => c.method)).toEqual(['recordVisit', 'reserve']);
+    expect(provider.requests).toEqual([]);
+    expect(ledger.calls.map((c) => c.method)).toEqual(['recordVisit', 'reserve', 'recordRequest']);
   });
 
-  it('row 8: answers unavailable when the ledger throws, and calls no designer', async () => {
-    const { deps } = createTestDeps();
-    let called = false;
-    const canned = createCannedDesigner();
-    const watched = {
-      ...canned,
-      suggestNames: (...args: Parameters<typeof canned.suggestNames>) => (
-        (called = true),
-        canned.suggestNames(...args)
-      ),
-    };
-    const gate = createLedgerGate(createFailingLedger(), TEST_LIMITS, () => TEST_NOW);
-    const designer = gateDesigner(watched, gate, CANNED_CALL_SPEC);
+  it('row 8: answers unavailable when the ledger throws, and calls no provider', async () => {
+    const { deps, provider } = createTestDeps();
+    const designer = createProviderDesigner({
+      apiKey: TEST_KEY,
+      prompts: ACTIVE_PROMPTS,
+      gate: createLedgerGate(createFailingLedger(), TEST_LIMITS, () => TEST_NOW),
+      blocklist: NAME_BLOCKLIST,
+      now: () => TEST_NOW,
+      fetch: provider.fetch,
+    });
     expect(await outcomeOf(await send(design(names()), { ...deps, designer }))).toEqual({
       outcome: 'unavailable',
+      promptVersion: 'names@1',
     });
-    expect(called).toBe(false);
+    expect(provider.requests).toEqual([]);
   });
 });
 
@@ -256,30 +267,40 @@ describe('GET /v1/status', () => {
     expect(throttle.keys).toEqual([`status:${IP}`]);
     expect(ledger.calls.map((c) => `${c.instance}.${c.method}`)).toEqual(['ledger:2026-12.peek']);
     expect(ledger.storage('ledger:2026-12').entries()).toEqual([]);
-    expectNoTokenOrIp(ledger);
+    expectNoRequestData(ledger);
   });
 
   it('reports budget_exhausted once the smallest call no longer fits, with the wait', async () => {
     const { deps, ledger } = createTestDeps();
-    // The probe is the canned spec, the only call this Worker makes: 61,440 micro-USD. Below it,
-    // every design request would be refused, so status must not say `available`.
-    ledger
-      .storage('ledger:2026-12')
-      .put('day:2026-12-24', { spentMicroUsd: 500_000 - 61_440, open: {} });
+    if (deps.statusProbe === null) throw new Error('expected a probe');
+    const room = worstCaseMicroUsd(deps.statusProbe);
+    // The smallest request the Worker accepts, so status and design must agree to the micro-USD.
+    const smallest = JSON.stringify({
+      ...minimalRequests().names,
+      organism: { name: '', rules: [] },
+    });
+    const spend = (spentMicroUsd: number) =>
+      ledger.storage('ledger:2026-12').put('day:2026-12-24', { spentMicroUsd, open: {} });
+    const refused = { retryAfterSeconds: 12 * 3600 };
+
+    spend(500_000 - room);
     expect(await statusOf(await send(status(), deps))).toEqual({ status: 'available' });
-    // With exactly that room a design request is granted (the canned call settles to zero).
-    expect(await (await send(design(names()), deps)).json()).toMatchObject({ outcome: 'ok' });
-    ledger
-      .storage('ledger:2026-12')
-      .put('day:2026-12-24', { spentMicroUsd: 500_000 - 61_439, open: {} });
+    expect(await (await send(design(smallest), deps)).json()).toMatchObject({ outcome: 'ok' });
+    // A larger request is still refused there: `available` promises only the smallest call.
+    spend(500_000 - room);
+    expect(await (await send(design(names()), deps)).json()).toMatchObject({
+      outcome: 'budget_exhausted',
+    });
+
+    spend(500_000 - room + 1);
     expect(await statusOf(await send(status(), deps))).toEqual({
       status: 'budget_exhausted',
-      retryAfterSeconds: 12 * 3600,
+      ...refused,
     });
-    // At the same room a design request is refused too: status and design agree at the boundary.
-    expect(await outcomeOf(await send(design(names()), deps))).toEqual({
+    expect(await outcomeOf(await send(design(smallest), deps))).toEqual({
       outcome: 'budget_exhausted',
-      retryAfterSeconds: 12 * 3600,
+      promptVersion: 'names@1',
+      ...refused,
     });
   });
 
@@ -306,7 +327,8 @@ describe('GET /v1/status', () => {
     ['the throttle throws', { ipThrottle: createFailingThrottle() }],
     ['a setting is missing', { limits: null }],
     ['the salt is missing', { visitors: null }],
-    ['the gated designer is missing', { designer: null }],
+    ['the designer is missing', { designer: null }],
+    ['no type is served', { statusProbe: null }],
     ['the ledger is missing', { budget: null }],
     [
       'the ledger throws',

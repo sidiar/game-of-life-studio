@@ -8,7 +8,6 @@ import {
   NamesOutputSchema,
   type DescribeOutput,
   type ExplainOutput,
-  type NamesOutput,
 } from '@gol/designer';
 import { z } from 'zod';
 
@@ -25,10 +24,6 @@ import { z } from 'zod';
 // transform throws on `false`. A `range` condition's `[min, max]` pattern is the only tuple, so
 // `describe` and `refine` declare it as `{ min, max }` here. Both are a union at the root, which the
 // API accepts only without `$defs` beside it, so they are sent with their definitions inlined.
-//
-// ⚠️ Nothing in src/index.ts's import graph may reach this file until Story 8.3's caps exist
-// (Decision L.5): `test/importGraph.test.ts` pins it on every run, and Story 8.2 checked the
-// deployed bundle once by hand (no SDK string in `dist/`).
 
 const generatedRule = DescribeOrganismOutputSchema.shape.rules.element;
 const [cellStateCondition, organismTypeCondition, numericCondition] =
@@ -113,8 +108,11 @@ export function fromProviderDescribeOutput(
   };
 }
 
-/** `names` and `explain` go to the provider unchanged, so their conversion is the identity. */
-export function fromProviderNamesOutput(output: NamesOutput): NamesOutput {
+/**
+ * `names` and `explain` go to the provider unchanged, so their conversion is the identity. `names`
+ * takes the answer as parsed JSON: `validateNamesOutput`, which reads it next, takes any value.
+ */
+export function fromProviderNamesOutput(output: unknown): unknown {
   return output;
 }
 export function fromProviderExplainOutput(output: ExplainOutput): ExplainOutput {
@@ -163,13 +161,33 @@ function inlinedOutputFormat<T extends z.ZodType>(schema: T) {
   return { ...format, schema: inlineDefinitions(format.schema) };
 }
 
+/** Built once, on the first read. */
+function lazily<T>(build: () => T): () => T {
+  let built: { value: T } | undefined;
+  return () => (built ??= { value: build() }).value;
+}
+
+const names = lazily(() => zodOutputFormat(NamesOutputSchema));
+const explain = lazily(() => zodOutputFormat(ExplainOutputSchema));
+const describe = lazily(() => inlinedOutputFormat(ProviderDescribeOutputSchema));
+const refine = lazily(() => inlinedOutputFormat(ProviderRefineOutputSchema));
+
 /**
- * The four formats, keyed by wire request type. Built on import: this module is loaded only by the
- * provider designer (Story 8.4) and the schema check script, never by the Story 8.2 Worker.
+ * The four formats, keyed by wire request type. Getters, each built on first use: this module is in
+ * the Worker's import graph, and an isolate pays only for the types it serves (a prompt version
+ * reads its own).
  */
 export const OUTPUT_FORMATS = {
-  names: zodOutputFormat(NamesOutputSchema),
-  explain: zodOutputFormat(ExplainOutputSchema),
-  describe: inlinedOutputFormat(ProviderDescribeOutputSchema),
-  refine: inlinedOutputFormat(ProviderRefineOutputSchema),
-} as const;
+  get names() {
+    return names();
+  },
+  get explain() {
+    return explain();
+  },
+  get describe() {
+    return describe();
+  },
+  get refine() {
+    return refine();
+  },
+};

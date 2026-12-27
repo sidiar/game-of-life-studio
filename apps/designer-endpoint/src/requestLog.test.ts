@@ -1,0 +1,278 @@
+import fc from 'fast-check';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFailingLedger, createFakeLedger, createTestDeps } from '../test/fakePorts';
+import { ALLOWED, minimalRequests, postDesign, URL_BASE, VISITOR } from '../test/requests';
+import { FIVE_NAMES, namesAnswer, providerError, type Step } from '../test/scriptedFetch';
+import { handleRequest, type EndpointDeps } from './handleRequest';
+import { createRequestCounts } from './ledger/requestCounts';
+import { writeRequestLog, type RequestRecord } from './requestLog';
+
+// The CAP-7 record and the month's counts of `POST /v1/design`, through the whole pipeline.
+
+const FIELDS = [
+  'record',
+  'type',
+  'traitRepair',
+  'promptVersion',
+  'model',
+  'modelCalls',
+  'inputTokens',
+  'outputTokens',
+  'cacheReadTokens',
+  'cacheWriteTokens',
+  'latencyMs',
+  'outcome',
+];
+const CLAIMS = [{ fact: 'trend', value: 'stable' }];
+const names = () => JSON.stringify(minimalRequests().names);
+const badThen = (second: Step) => [namesAnswer(['x']), second];
+
+const NOTHING_USED = {
+  modelCalls: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+};
+const NO_VERSION = { promptVersion: null, model: null, ...NOTHING_USED };
+const VERSION = { promptVersion: 'names@1', model: 'claude-sonnet-5-5' };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it('writes the record as one JSON line', () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const record: RequestRecord = {
+    record: 'design',
+    type: 'names',
+    traitRepair: false,
+    promptVersion: 'names@1',
+    model: 'claude-sonnet-5-5',
+    ...NOTHING_USED,
+    latencyMs: 5,
+    outcome: 'ok',
+  };
+  writeRequestLog(record);
+  expect(log.mock.calls).toEqual([[JSON.stringify(record)]]);
+});
+
+describe('one record per 200', () => {
+  it('carries exactly the CAP-7 fields, the usage summed over the calls and the latency', async () => {
+    let now = Date.parse('2026-12-24T12:00:00.000Z');
+    const { deps, records } = createTestDeps({
+      now: () => now,
+      script: badThen(async () => {
+        now += 1500;
+        return namesAnswer()();
+      }),
+    });
+    await handleRequest(postDesign(names()), deps);
+    expect(records).toEqual([
+      {
+        record: 'design',
+        type: 'names',
+        traitRepair: false,
+        ...VERSION,
+        modelCalls: 2,
+        inputTokens: 2000,
+        outputTokens: 400,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        latencyMs: 1500,
+        outcome: 'ok',
+      },
+    ]);
+    expect(Object.keys(records[0] ?? {})).toEqual(FIELDS);
+  });
+
+  it.each([
+    ['a type not served', minimalRequests().explain, { type: 'explain', ...NO_VERSION }],
+    ['describe', minimalRequests().describe, { type: 'describe', traitRepair: false }],
+    [
+      'a trait repair',
+      {
+        ...minimalRequests().describe,
+        traitRepair: {
+          draft: {
+            kind: 'organism',
+            name: 'Blob',
+            dominance: 50,
+            agingEnabled: false,
+            rules: minimalRequests().names.organism.rules,
+            claims: CLAIMS,
+          },
+          claims: CLAIMS,
+          measured: { trend: 'grows', oscillation: ['none'], maxAge: 4 },
+        },
+      },
+      { type: 'describe', traitRepair: true },
+    ],
+  ])('for %s', async (_label, body, expected) => {
+    const { deps, records } = createTestDeps();
+    const response = await handleRequest(postDesign(JSON.stringify(body)), deps);
+    expect(response.status).toBe(200);
+    expect(records).toMatchObject([{ ...expected, outcome: 'unavailable' }]);
+  });
+
+  it('names the version when the ledger refused the call', async () => {
+    const { deps, ledger, records } = createTestDeps();
+    ledger.storage('ledger:2026-12').put('day:2026-12-24', { spentMicroUsd: 499_999, open: {} });
+    await handleRequest(postDesign(names()), deps);
+    expect(records).toMatchObject([{ ...VERSION, ...NOTHING_USED, outcome: 'budget_exhausted' }]);
+  });
+
+  // Answered before the designer: a line, and nothing written to the Durable Object's counts.
+  it.each<[string, Partial<EndpointDeps>, string, string | null, string]>([
+    [
+      'the IP throttle',
+      { ipThrottle: { limit: async () => ({ success: false }) } },
+      names(),
+      null,
+      'rate_limited',
+    ],
+    ['no throttle binding', { ipThrottle: null }, names(), null, 'unavailable'],
+    [
+      'a bad token',
+      {},
+      JSON.stringify({ ...minimalRequests().names, visitor: 'x' }),
+      null,
+      'rate_limited',
+    ],
+    ['no configuration', { designer: null }, names(), 'names', 'unavailable'],
+    [
+      'the visitor window',
+      { visitors: { record: async () => ({ allowed: false, retryAfterSeconds: 9 }) } },
+      names(),
+      'names',
+      'rate_limited',
+    ],
+  ])('for a request held by %s, uncounted', async (_label, override, body, type, outcome) => {
+    const { deps, records, ledger } = createTestDeps();
+    const response = await handleRequest(postDesign(body), { ...deps, ...override });
+    expect(response.status).toBe(200);
+    expect(records).toMatchObject([{ type, traitRepair: false, ...NO_VERSION, outcome }]);
+    expect(Object.keys(records[0] ?? {})).toEqual(FIELDS);
+    expect(ledger.calls).toEqual([]);
+  });
+
+  it.each([
+    ['403', postDesign(names(), { origin: 'https://other.example' }), 403],
+    ['404', new Request(`${URL_BASE}/v1/other`, { headers: { Origin: ALLOWED } }), 404],
+    ['405', new Request(`${URL_BASE}/v1/design`, { headers: { Origin: ALLOWED } }), 405],
+    ['415', postDesign(names(), { headers: { 'Content-Type': 'text/plain' } }), 415],
+    ['413', postDesign(' '.repeat(98_305)), 413],
+    ['400, the body', postDesign('{'), 400],
+    ['400, the query string', new Request(`${URL_BASE}/v1/design?q=x`, postDesign(names())), 400],
+  ])('and none for a %s', async (_label, request, status) => {
+    const { deps, records, ledger } = createTestDeps();
+    expect((await handleRequest(request, deps)).status).toBe(status);
+    expect(records).toEqual([]);
+    expect(ledger.calls).toEqual([]);
+  });
+
+  it('and none, and no count, for a 500', async () => {
+    const { deps, records, ledger } = createTestDeps();
+    const lying = { outcome: 'ok', result: { names: ['one'] } };
+    const designer = { ...deps.designer, suggestNames: async () => lying };
+    const response = await handleRequest(postDesign(names()), {
+      ...deps,
+      designer: designer as unknown as EndpointDeps['designer'],
+    });
+    expect(response.status).toBe(500);
+    expect(records).toEqual([]);
+    expect(ledger.calls.map((c) => c.method)).toEqual(['recordVisit']);
+  });
+
+  it('refuses a query string before the throttle', async () => {
+    const { deps, throttle } = createTestDeps();
+    await handleRequest(new Request(`${URL_BASE}/v1/design?q=x`, postDesign(names())), deps);
+    expect(throttle.keys).toEqual([]);
+  });
+});
+
+describe('the counts', () => {
+  it('adds each request that reached the designer to the month it started in', async () => {
+    const ledger = createFakeLedger();
+    const start = Date.parse('2026-12-31T23:59:59.000Z');
+    let now = start;
+    const send = (body: string, script?: Step | Step[]) => {
+      now = start;
+      return handleRequest(
+        postDesign(body),
+        createTestDeps({ ledger, now: () => now, script }).deps,
+      );
+    };
+    await send(names(), async () => {
+      now += 5000;
+      return namesAnswer()();
+    });
+    await send(names(), badThen(namesAnswer()));
+    await send(names(), providerError(529));
+    await send(JSON.stringify(minimalRequests().explain));
+    expect(ledger.storage('ledger:2026-12').get('counts')).toEqual({
+      requests: { 'names@1': { ok: 2, unavailable: 1 }, none: { unavailable: 1 } },
+      modelCalls: 4,
+      tokens: { input: 3000, output: 600, cacheRead: 0, cacheWrite: 0 },
+    });
+    expect(ledger.storage('ledger:2027-01').entries()).toEqual([]);
+  });
+
+  it('that fail do not fail the answer or its record', async () => {
+    const { deps, records } = createTestDeps();
+    const response = await handleRequest(postDesign(names()), {
+      ...deps,
+      counts: createRequestCounts(createFailingLedger()),
+    });
+    expect(await response.json()).toMatchObject({ outcome: 'ok' });
+    expect(records).toHaveLength(1);
+  });
+});
+
+it('puts no request value in the line, nor in the counts', async () => {
+  // Marked, so that a value cannot be a substring of the line by chance (`a`, `1`).
+  const text = fc.string({ minLength: 1 }).map((value) => `\u00a7${value}`);
+  await fc.assert(
+    fc.asyncProperty(
+      text,
+      text,
+      text,
+      text,
+      text,
+      async (name, description, summary, library, ip) => {
+        const request = minimalRequests().names;
+        const [rule] = request.organism.rules;
+        const body = {
+          ...request,
+          organism: { name, description, rules: [{ ...rule, summary }] },
+          libraryNames: [library],
+          exclude: [library],
+        };
+        // A header carries ASCII only; the value is still one of the request's own.
+        const address = `ip-${encodeURIComponent(ip.replace(/[\ud800-\udfff]/g, ''))}`;
+        const { deps, records, ledger } = createTestDeps();
+        const response = await handleRequest(
+          postDesign(JSON.stringify(body), { headers: { 'CF-Connecting-IP': address } }),
+          deps,
+        );
+        expect(response.status).toBe(200);
+        const kept = JSON.stringify([
+          records,
+          ledger.calls.filter((c) => c.method === 'recordRequest'),
+        ]);
+        expect(records).toHaveLength(1);
+        for (const value of [
+          name,
+          description,
+          summary,
+          library,
+          address,
+          VISITOR,
+          ...FIVE_NAMES,
+        ]) {
+          expect(kept).not.toContain(JSON.stringify(value).slice(1, -1));
+        }
+      },
+    ),
+  );
+});

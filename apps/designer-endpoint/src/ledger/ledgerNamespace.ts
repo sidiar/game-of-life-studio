@@ -1,4 +1,5 @@
 import type { VisitVerdict, VisitorLimits } from '../visitors/visitorCore';
+import type { CountedRequest, MonthSummary } from './countsCore';
 import type {
   ReservationHandle,
   ReserveRequest,
@@ -22,6 +23,8 @@ export interface LedgerStub {
   settle(handle: ReservationHandle, end: SettleEnd): Promise<boolean>;
   peek(request: ReserveRequest): Promise<Verdict>;
   recordVisit(visitorKey: string, now: number, limits: VisitorLimits): Promise<VisitVerdict>;
+  recordRequest(entry: CountedRequest): Promise<void>;
+  summary(month: string): Promise<MonthSummary>;
 }
 
 /** The instance that holds the visitor windows; the month instances are `ledger:<YYYY-MM>`. */

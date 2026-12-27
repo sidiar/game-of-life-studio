@@ -10,14 +10,14 @@ import {
   URL_BASE,
 } from '../test/requests';
 import { createTestDeps } from '../test/fakePorts';
-import { createCannedDesigner } from './cannedDesigner';
+import { FIVE_NAMES } from '../test/scriptedFetch';
 import { parseOriginPolicy } from './cors';
 import { RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
 import { handleRequest, type EndpointDeps } from './handleRequest';
 
-// Generous limits: these tests are about the pipeline around the limits, which
+// Generous limits, and a provider that answers every call with five good names: these tests are about the pipeline around the limits, which
 // `handleRequestLimits.test.ts` covers.
-const { deps } = createTestDeps({
+const { deps, provider } = createTestDeps({
   limits: {
     monthlyCapMicroUsd: 1_000_000_000,
     dailyCapMicroUsd: 1_000_000_000,
@@ -56,9 +56,23 @@ describe('POST /v1/design, understood', () => {
       const json: unknown = await response.json();
       const schema = RESPONSE_SCHEMAS[type as keyof typeof RESPONSE_SCHEMAS];
       expect(schema.safeParse(json).success).toBe(true);
-      expect(json).toMatchObject({ outcome: 'ok', promptVersion: 'canned@0' });
+      // `names` is the one type with an active prompt version (Story 8.4).
+      expect(json).toEqual(
+        type === 'names'
+          ? { outcome: 'ok', result: { names: FIVE_NAMES }, promptVersion: 'names@1' }
+          : { outcome: 'unavailable' },
+      );
     },
   );
+
+  it('calls the provider for names only', async () => {
+    const before = provider.requests.length;
+    const { names, ...others } = minimalRequests();
+    for (const body of Object.values(others)) await send(postDesign(JSON.stringify(body)));
+    expect(provider.requests).toHaveLength(before);
+    await send(postDesign(JSON.stringify(names)));
+    expect(provider.requests).toHaveLength(before + 1);
+  });
 
   it('accepts a Content-Type with parameters', async () => {
     const body = JSON.stringify(minimalRequests().names);
@@ -71,10 +85,10 @@ describe('POST /v1/design, understood', () => {
   it('passes the port an input without type and visitor, and the request signal', async () => {
     const seen: unknown[] = [];
     const recording: EndpointDesigner = {
-      ...createCannedDesigner(),
+      ...throwingDesigner,
       suggestNames: async (input, signal) => {
         seen.push(input, signal.aborted);
-        return createCannedDesigner().suggestNames(input, signal);
+        return { outcome: 'unavailable' };
       },
     };
     const { type, visitor, ...input } = minimalRequests().names;
@@ -214,6 +228,14 @@ describe.each([
     404,
     'not_found',
   ],
+  // The platform stores the full URL beside the request's log line (Decision L.4).
+  [
+    '400, a query string',
+    () =>
+      new Request(`${URL_BASE}/v1/design?q=x`, postDesign(JSON.stringify(minimalRequests().names))),
+    400,
+    'bad_request',
+  ],
   ['405, GET', () => request('/v1/design'), 405, 'method_not_allowed'],
   [
     '405, an OPTIONS that is not a preflight',
@@ -312,7 +334,7 @@ describe('a failure inside the pipeline', () => {
 
   it('answers an outgoing body that fails its schema with 500, never sending it', async () => {
     const lying: EndpointDesigner = {
-      ...createCannedDesigner(),
+      ...throwingDesigner,
       // A decline is never an `ok` result on the wire (Story 8.1).
       describe: async () =>
         ({ outcome: 'ok', result: { kind: 'decline', reason: 'unsafe' } }) as never,

@@ -12,8 +12,15 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      // A fixed test salt: the real one is a secret set per Worker, and `.dev.vars` is gitignored.
-      miniflare: { bindings: { VISITOR_SALT: 'runtime-test-salt-0123456789abcdef0123' } },
+      // Fixed test values: the real ones are secrets set per Worker, and `.dev.vars` is gitignored.
+      // ⚠️ Never an `ANTHROPIC_API_KEY`: without one the Worker answers `unavailable`, so this suite,
+      // which runs the real composition root, cannot reach the provider (Story 8.4).
+      miniflare: {
+        bindings: {
+          VISITOR_SALT: 'runtime-test-salt-0123456789abcdef0123',
+          OPS_TOKEN: 'runtime-test-ops-token-0123456789abcdef',
+        },
+      },
     }),
   ],
   test: {

@@ -116,23 +116,27 @@ function readNames(output: unknown): unknown {
 
 const CONTROL = /\p{Cc}/u;
 const INVISIBLE = /[\p{Cf}\s]/gu;
-const FORMAT = /\p{Cf}/gu;
+const NOT_RENDERED = /[\p{Cf}\uFE00-\uFE0F\u034F\u{E0100}-\u{E01EF}]/gu;
 const NON_WORD = /[^\p{L}\p{M}\p{N}]+/u;
 
 /**
  * The words of a name or a blocklist entry, each through `nameKey`, for the blocklist comparison
  * only. Normalised to NFC first (a decomposed `é` must meet a composed one), then format characters
- * (`\p{Cf}`: U+200B, a soft hyphen, ZWJ/ZWNJ) are removed, so "Spi\u200bral" is the word `spiral` it
- * renders as; then the text is split on runs that are neither a letter, a combining mark nor a
+ * (`\p{Cf}`: U+200B, a soft hyphen, ZWJ/ZWNJ), variation selectors and U+034F are removed, so
+ * "Spi\u200bral" and "Spiral\uFE0F" are the word `spiral` they render as (the last two are combining
+ * marks to Unicode, so counting marks as word characters would let them keep a blocked word alive);
+ * then the text is split on runs that are neither a letter, a combining mark nor a
  * digit. Combining marks count as word characters, because the scripts that write vowels or tone as
  * marks (Devanagari, Thai, Arabic) would otherwise be cut at each mark and matched on what is left
- * (owner decision on the second review, 2026-12-21). `nameKey`, duplicate detection and the name
- * the user sees keep their format characters.
+ * (owner decision on the second review, 2026-12-21). ⚠️ So a mark that does show, on a Latin letter
+ * ("Spiral\u0335"), still makes another word: stripping marks would also turn `año` into `ano`, and
+ * the prompt is the defence there (Story 8.4). `nameKey`, duplicate detection and the name
+ * the user sees keep all of them.
  */
 function wordKeys(text: string): string[] {
   return text
     .normalize('NFC')
-    .replace(FORMAT, '')
+    .replace(NOT_RENDERED, '')
     .split(NON_WORD)
     .filter((word) => word.length > 0)
     .map(nameKey);

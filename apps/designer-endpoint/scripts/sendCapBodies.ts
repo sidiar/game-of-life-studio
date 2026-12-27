@@ -18,12 +18,14 @@
 // `delay-ms` paces the requests: measured in Story 8.2, `wrangler tail` delivered only the first
 // ~12 events of 50 back-to-back requests and dropped the rest silently, so the run is paced.
 //
-// Each request carries `?probe=<body>&n=<i>`, which the router ignores (it matches the path only)
-// and the tail event's URL shows, so each event can be attributed to its body. Prints the count of
-// each status and, from Story 8.3, the count of each 200 answer's `outcome` and the indices `n` whose
-// 200 was not `ok`: a run counts only if every 200 is `ok` (the allowed path, Story 8.3's FD12), so a
-// limit reached during a run is seen, not measured as if it were the allowed path. It reads that
-// one field and never prints a body.
+// Each request carries an `X-Probe: <body>-<i>` header, which the Worker does not read and the tail
+// event shows, so each event can be attributed to its body (a header since Story 8.4: a query string
+// on this route is refused, because a stored log line carries the full URL). Prints the count of
+// each status, the count of each 200 answer's `outcome`, and the indices `i` whose outcome was not
+// the one its body's run must have (Story 8.4's FD14): `ok` for the `names` bodies, `unavailable` for
+// A and D, whose type is not served yet. So a limit reached during a run is seen, not measured as if
+// it were the allowed path. After A or D, send one `small` to the same deploy: `ok` shows that the
+// `unavailable` was not a configuration failure. It reads that one field and never prints a body.
 
 import {
   namesFull,
@@ -33,6 +35,9 @@ import {
   smallNames,
   stringHeavy,
 } from '../test/capBodies';
+
+/** Not served until Story 8.12. */
+const EXPLAIN_BODIES = ['A', 'D'];
 
 const BODIES: Record<string, () => string> = {
   A: () => JSON.stringify(nodeDenseExplain()),
@@ -56,19 +61,22 @@ if (url === undefined || make === undefined || !Number.isInteger(count) || count
 const body = make();
 const statuses = new Map<number, number>();
 const outcomes = new Map<string, number>();
-const notOk: number[] = [];
+/** `over` has none: every one of its answers is a 413. */
+const expected =
+  name === 'over' ? null : EXPLAIN_BODIES.includes(name ?? '') ? 'unavailable' : 'ok';
+const unexpected: number[] = [];
 for (let i = 0; i < count; i++) {
   if (i > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
-  const response = await fetch(`${url}/v1/design?probe=${name}&n=${i}`, {
+  const response = await fetch(`${url}/v1/design`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Probe': `${name}-${i}` },
     body,
   });
   statuses.set(response.status, (statuses.get(response.status) ?? 0) + 1);
   if (response.status === 200) {
     const outcome = outcomeOf(await response.text());
     outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
-    if (outcome !== 'ok') notOk.push(i);
+    if (outcome !== expected) unexpected.push(i);
   } else {
     await response.arrayBuffer();
   }
@@ -79,7 +87,8 @@ console.log(
     bytes: new TextEncoder().encode(body).byteLength,
     statuses: Object.fromEntries(statuses),
     outcomes: Object.fromEntries(outcomes),
-    notOk,
+    expected,
+    unexpected,
   }),
 );
 

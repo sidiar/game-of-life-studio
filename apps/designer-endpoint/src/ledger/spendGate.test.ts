@@ -3,9 +3,20 @@ import { createFakeLedger, TEST_LIMITS, TEST_SALT } from '../../test/fakePorts';
 import { VISITOR } from '../../test/requests';
 import { createVisitorWindows } from '../visitors/visitorWindows';
 import { visitorKey } from '../visitors/visitorKey';
-import { CANNED_CALL_SPEC } from './gateDesigner';
+import type { ModelCallSpec } from './cost';
 import { createLedgerGate } from './spendGate';
 
+// 61,440 micro-USD at worst: 40,960 for the input at the cache-write price, 20,480 for the output.
+const SPEC: ModelCallSpec = {
+  inputBytes: 16_384,
+  maxOutputTokens: 2048,
+  prices: {
+    inputPerMTok: 2_000_000,
+    outputPerMTok: 10_000_000,
+    cacheReadPerMTok: 100_000,
+    cacheWritePerMTok: 2_500_000,
+  },
+};
 const at = (iso: string) => Date.parse(iso);
 
 describe('createLedgerGate', () => {
@@ -13,7 +24,7 @@ describe('createLedgerGate', () => {
     const ledger = createFakeLedger();
     let now = at('2026-12-31T23:59:59.999Z');
     const gate = createLedgerGate(ledger, TEST_LIMITS, () => now);
-    const result = await gate.reserve(CANNED_CALL_SPEC);
+    const result = await gate.reserve(SPEC);
     expect(result).toMatchObject({
       granted: true,
       handle: { month: '2026-12', day: '2026-12-31' },
@@ -42,7 +53,7 @@ describe('createLedgerGate', () => {
   it("peeks at the current month's instance, writing nothing", async () => {
     const ledger = createFakeLedger();
     const gate = createLedgerGate(ledger, TEST_LIMITS, () => at('2027-01-05T10:00:00Z'));
-    expect(await gate.peek(CANNED_CALL_SPEC)).toEqual({ allowed: true });
+    expect(await gate.peek(SPEC)).toEqual({ allowed: true });
     expect(ledger.calls.map((c) => [c.instance, c.method])).toEqual([['ledger:2027-01', 'peek']]);
     expect(ledger.storage('ledger:2027-01').entries()).toEqual([]);
   });

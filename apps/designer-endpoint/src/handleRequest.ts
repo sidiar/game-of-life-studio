@@ -3,14 +3,21 @@ import {
   MAX_REQUEST_BODY_BYTES,
   VisitorTokenSchema,
   type DesignerFailureOutcome,
+  type DesignerOutcome,
+  type DesignerRequest,
+  type DesignerRequestType,
   type DesignerStatusResponse,
 } from '@gol/designer';
 import { corsHeaders, isAllowedOrigin, preflightHeaders, type OriginPolicy } from './cors';
 import { dispatch, RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
-import { STATUS_PROBE } from './ledger/gateDesigner';
+import type { ModelCallSpec } from './ledger/cost';
+import type { RequestCounts } from './ledger/requestCounts';
 import type { BudgetStatus } from './ledger/spendGate';
 import type { Limits } from './limits';
+import { isOperator } from './opsToken';
 import { readBody } from './readBody';
+import type { RequestRecord } from './requestLog';
+import type { RequestMeter } from './requestMeter';
 import { checkRequestShape } from './requestShape';
 import type { VisitVerdict } from './visitors/visitorCore';
 import type { VisitorWindows } from './visitors/visitorWindows';
@@ -23,9 +30,9 @@ export interface IpThrottle {
 /**
  * Everything the pipeline needs, built per request by `createEndpointDeps` from `env` (RFC-009
  * Decision 2's seam, applied to the endpoint). `null` means "not configured", and every `null`
- * is answered `unavailable` (Decision L.5: fail closed). `designer` is the gated one: every call
- * it makes is reserved in the ledger first. Story 8.4 swaps the canned designer for the provider
- * one behind the same gate, without editing `handleRequest`.
+ * is answered `unavailable` (Decision L.5: fail closed), `opsToken` apart (a 401). `designer`
+ * reserves every model call in the ledger before making it, and reports what it used to `meter`,
+ * which is one request's and is read when its record is written.
  */
 export interface EndpointDeps {
   allowedOrigins: OriginPolicy;
@@ -34,10 +41,18 @@ export interface EndpointDeps {
   visitors: VisitorWindows | null;
   budget: BudgetStatus | null;
   designer: EndpointDesigner | null;
+  /** The smallest call the Worker could make; `null` when it could make none. */
+  statusProbe: ModelCallSpec | null;
+  counts: RequestCounts | null;
+  opsToken: string | null;
+  meter: Pick<RequestMeter, 'snapshot'>;
+  now: () => number;
+  log: (record: RequestRecord) => void;
 }
 
 export const DESIGN_PATH = '/v1/design';
 export const STATUS_PATH = '/v1/status';
+export const OPS_SUMMARY_PATH = '/v1/ops/summary';
 
 /**
  * What a throttled request is told to wait. Pinned to the `IP_THROTTLE` binding's `period` in
@@ -49,7 +64,7 @@ export const IP_THROTTLE_RETRY_SECONDS = 60;
 /**
  * The fixed error classes of a non-200 answer. A body never echoes input and never carries Zod
  * issues: 200 is for a request the endpoint understood, and anything else is not an outcome of the
- * designer, so it must not reach Story 8.4's per-outcome counts as `unavailable`.
+ * designer, so it gets no log record and no count.
  */
 type ErrorClass =
   | 'origin_not_allowed'
@@ -58,13 +73,15 @@ type ErrorClass =
   | 'unsupported_media_type'
   | 'payload_too_large'
   | 'bad_request'
+  | 'unauthorized'
+  | 'too_many_requests'
   | 'internal_error';
 
 const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 
 /**
- * `POST /v1/design` and `GET /v1/status` (RFC-009 Decision 4). A pure function of its arguments. The whole body is
- * wrapped so that no exception escapes: an escaped one becomes Cloudflare's own error page, which
+ * `POST /v1/design` and `GET /v1/status` (RFC-009 Decision 4), and the operator's
+ * `GET /v1/ops/summary` (Decision 9). A function of its arguments alone. The whole body is wrapped so that no exception escapes: an escaped one becomes Cloudflare's own error page, which
  * has no CORS headers, so the browser would hide the status from the page (RFC-009 Decision 1,
  * "errors included").
  */
@@ -88,6 +105,7 @@ export async function handleRequest(request: Request, deps: EndpointDeps): Promi
     // Exact match, one route per path.
     const { pathname } = new URL(request.url);
     if (pathname === STATUS_PATH) return await handleStatus(request, deps, cors);
+    if (pathname === OPS_SUMMARY_PATH) return await handleOpsSummary(request, deps, cors);
     if (pathname !== DESIGN_PATH) return errorResponse(404, 'not_found', cors);
     return await handleDesign(request, deps, cors);
   } catch {
@@ -95,73 +113,165 @@ export async function handleRequest(request: Request, deps: EndpointDeps): Promi
   }
 }
 
+/** The two facts of a request the log record carries; `type` is `null` until it is known. */
+interface RequestKind {
+  type: DesignerRequestType | null;
+  traitRepair: boolean;
+}
+
+/** What the pipeline decided: a fixed error, or an HTTP 200 body with its outcome. */
+type DesignAnswer =
+  | { kind: 'error'; status: number; error: ErrorClass }
+  | {
+      kind: 'outcome';
+      request: RequestKind;
+      outcome: DesignerOutcome;
+      body: unknown;
+      /** The designer was reached: the request is counted in the month's ledger. */
+      dispatched: boolean;
+    };
+
 /**
- * `POST /v1/design` after the routing, in the order of Story 8.3's FD9. A malformed request (415,
- * 413, 400) consumes no visitor quota and reaches no Durable Object: only the IP throttle meets
- * it. A request refused by a cap has consumed visitor quota (every request type counts toward the
- * same limits). The answers before the request type is known (`rate_limited`, `unavailable`) carry
- * the failure branch, which is the same in all four response schemas.
+ * `POST /v1/design` after the routing: the answer, and then what is kept of it (RFC-009 Decision 9).
+ * Every HTTP 200, wherever it was decided, writes one log record; a non-200 is not an outcome of
+ * the designer and writes none. Only a request that reached the designer is also counted in the
+ * ledger, so that one held by the throttle or the visitor window cannot spend Durable Object
+ * writes through the counts.
  */
 async function handleDesign(
   request: Request,
   deps: EndpointDeps,
   cors: Record<string, string>,
 ): Promise<Response> {
+  const startedAt = deps.now();
   if (request.method !== 'POST') {
     return errorResponse(405, 'method_not_allowed', { ...cors, Allow: 'POST, OPTIONS' });
   }
-  const throttle = await throttled(deps.ipThrottle, 'design', request);
-  if (throttle === 'unavailable') return outcomeResponse({ outcome: 'unavailable' }, cors);
-  if (throttle === 'throttled') {
-    return outcomeResponse(
-      { outcome: 'rate_limited', retryAfterSeconds: IP_THROTTLE_RETRY_SECONDS },
-      cors,
-    );
+  // The platform stores the request's full URL beside a log line (Story 8.2's probe), so whatever a
+  // script put in a query string would be stored with it (Decision L.4). The app sends none.
+  if (new URL(request.url).search !== '') return errorResponse(400, 'bad_request', cors);
+
+  const answer = await answerDesign(request, deps);
+  if (answer.kind === 'error') return errorResponse(answer.status, answer.error, cors);
+
+  const { promptVersion, model, modelCalls, tokens } = deps.meter.snapshot();
+  const { outcome } = answer;
+  if (answer.dispatched) {
+    try {
+      await deps.counts?.record(startedAt, { promptVersion, outcome, modelCalls, tokens });
+    } catch {
+      // The answer is worth more than its count.
+    }
   }
+  deps.log({
+    record: 'design',
+    ...answer.request,
+    promptVersion,
+    model,
+    modelCalls,
+    ...tokens,
+    latencyMs: deps.now() - startedAt,
+    outcome,
+  });
+  return jsonResponse(answer.body, cors);
+}
+
+/**
+ * The checks and the designer, in the order of Story 8.3's FD9. A malformed request (415, 413,
+ * 400) consumes no visitor quota and reaches no Durable Object: only the IP throttle meets it. A
+ * request refused by a cap has consumed visitor quota (every request type counts toward the same
+ * limits). The answers before the request type is known (`rate_limited`, `unavailable`) carry the
+ * failure branch, which is the same in all four response schemas.
+ */
+async function answerDesign(request: Request, deps: EndpointDeps): Promise<DesignAnswer> {
+  let kind: RequestKind = { type: null, traitRepair: false };
+  const error = (status: number, error: ErrorClass) => ({ kind: 'error', status, error }) as const;
+  const refused = (outcome: DesignerFailureOutcome, retryAfterSeconds?: number) =>
+    ({
+      kind: 'outcome',
+      request: kind,
+      outcome,
+      body: { outcome, retryAfterSeconds },
+      dispatched: false,
+    }) as const;
+
+  const throttle = await throttled(deps.ipThrottle, 'design', request);
+  if (throttle === 'unavailable') return refused('unavailable');
+  if (throttle === 'throttled') return refused('rate_limited', IP_THROTTLE_RETRY_SECONDS);
   if (!isJsonContentType(request.headers.get('Content-Type'))) {
-    return errorResponse(415, 'unsupported_media_type', cors);
+    return error(415, 'unsupported_media_type');
   }
 
   const body = await readBody(request, MAX_REQUEST_BODY_BYTES);
-  if (body.kind === 'too_large') return errorResponse(413, 'payload_too_large', cors);
-  if (body.kind === 'not_text') return errorResponse(400, 'bad_request', cors);
+  if (body.kind === 'too_large') return error(413, 'payload_too_large');
+  if (body.kind === 'not_text') return error(400, 'bad_request');
 
   const json = parseJson(body.text);
-  if (json === NOT_JSON || !isObject(json)) return errorResponse(400, 'bad_request', cors);
+  if (json === NOT_JSON || !isObject(json)) return error(400, 'bad_request');
   // The token on its own, BEFORE the shape check (RFC-009 Decision 4, Story 8.1): a missing or
   // malformed token is `rate_limited` before any model call (RFC-009 Decision 1). No
   // `retryAfterSeconds`: waiting fixes nothing.
   const token = VisitorTokenSchema.safeParse(json.visitor);
-  if (!token.success) return outcomeResponse({ outcome: 'rate_limited' }, cors);
+  if (!token.success) return refused('rate_limited');
   // Structure only, not `DesignerRequestSchema`: the app parses every request with the full
   // contract before sending it, and the Worker checks what cost, abuse and the prompt builder
   // need (owner decision, 2026-12-24; `requestShape.ts` says what is and is not checked). It
   // re-checks the token, which keeps it complete on its own.
   const parsed = checkRequestShape(json);
-  if (parsed === null) return errorResponse(400, 'bad_request', cors);
+  if (parsed === null) return error(400, 'bad_request');
+  kind = kindOf(parsed);
 
   const { limits, visitors, designer } = deps;
-  if (limits === null || visitors === null || designer === null) {
-    return outcomeResponse({ outcome: 'unavailable' }, cors);
-  }
+  if (limits === null || visitors === null || designer === null) return refused('unavailable');
   let visit: VisitVerdict;
   try {
     visit = await visitors.record(token.data);
   } catch {
-    return outcomeResponse({ outcome: 'unavailable' }, cors);
+    return refused('unavailable');
   }
-  if (!visit.allowed) {
-    return outcomeResponse(
-      { outcome: 'rate_limited', retryAfterSeconds: visit.retryAfterSeconds },
-      cors,
-    );
-  }
+  if (!visit.allowed) return refused('rate_limited', visit.retryAfterSeconds);
 
   const result = await dispatch(parsed, designer, request.signal);
   // Every ANSWER is still parsed with its full result schema: that is where correctness lives.
   const outgoing = RESPONSE_SCHEMAS[parsed.type].safeParse(result);
-  if (!outgoing.success) return errorResponse(500, 'internal_error', cors);
-  return jsonResponse(outgoing.data, cors);
+  if (!outgoing.success) return error(500, 'internal_error');
+  const { data } = outgoing;
+  return { kind: 'outcome', request: kind, outcome: data.outcome, body: data, dispatched: true };
+}
+
+function kindOf(request: DesignerRequest): RequestKind {
+  return {
+    type: request.type,
+    traitRepair: request.type === 'describe' && request.traitRepair !== undefined,
+  };
+}
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * `GET /v1/ops/summary?month=YYYY-MM` (RFC-009 Decision 9): the month's totals, for the operator's
+ * token only. Not for the browser. The throttle comes before the token, so guesses are held to its
+ * rate. It writes no log line and calls no model.
+ */
+async function handleOpsSummary(
+  request: Request,
+  deps: EndpointDeps,
+  cors: Record<string, string>,
+): Promise<Response> {
+  if (request.method !== 'GET') {
+    return errorResponse(405, 'method_not_allowed', { ...cors, Allow: 'GET, OPTIONS' });
+  }
+  const throttle = await throttled(deps.ipThrottle, 'ops', request);
+  if (throttle === 'unavailable') return errorResponse(500, 'internal_error', cors);
+  if (throttle === 'throttled') return errorResponse(429, 'too_many_requests', cors);
+  if (!(await isOperator(request.headers.get('Authorization'), deps.opsToken))) {
+    return errorResponse(401, 'unauthorized', cors);
+  }
+  const month = new URL(request.url).searchParams.get('month');
+  if (month === null || !MONTH.test(month)) return errorResponse(400, 'bad_request', cors);
+  // No ledger binding is a 500, as a ledger that throws is (`handleRequest`'s catch).
+  if (deps.counts === null) return errorResponse(500, 'internal_error', cors);
+  return jsonResponse(await deps.counts.summary(month), cors);
 }
 
 /**
@@ -191,14 +301,20 @@ async function currentStatus(
   if ((await throttled(deps.ipThrottle, 'status', request)) !== 'allowed') {
     return { status: 'unavailable' };
   }
-  // The same configuration as design needs, salt included: status must not say `available` for a
-  // Worker whose every design request would answer `unavailable`.
-  const { limits, budget, visitors, designer } = deps;
-  if (limits === null || budget === null || visitors === null || designer === null) {
+  // The same configuration as design needs, salt and provider key included: status must not say
+  // `available` for a Worker whose every design request would answer `unavailable`.
+  const { limits, budget, visitors, designer, statusProbe } = deps;
+  if (
+    limits === null ||
+    budget === null ||
+    visitors === null ||
+    designer === null ||
+    statusProbe === null
+  ) {
     return { status: 'unavailable' };
   }
   try {
-    const verdict = await budget.peek(STATUS_PROBE);
+    const verdict = await budget.peek(statusProbe);
     return verdict.allowed
       ? { status: 'available' }
       : { status: 'budget_exhausted', retryAfterSeconds: verdict.retryAfterSeconds };
@@ -215,7 +331,7 @@ async function currentStatus(
  */
 async function throttled(
   throttle: IpThrottle | null,
-  route: 'design' | 'status',
+  route: 'design' | 'status' | 'ops',
   request: Request,
 ): Promise<'allowed' | 'throttled' | 'unavailable'> {
   if (throttle === null) return 'unavailable';
@@ -255,14 +371,6 @@ function baseHeaders(extra: Record<string, string>): Headers {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** A failure answered before the request type is known: valid under every response schema. */
-function outcomeResponse(
-  body: { outcome: DesignerFailureOutcome; retryAfterSeconds?: number },
-  cors: Record<string, string>,
-): Response {
-  return jsonResponse(body, cors);
 }
 
 /** The status body is parsed on the way out, as every design answer is. */
