@@ -32,8 +32,11 @@ export interface PromptVersion<TInput> {
   readonly maxTokens: number;
   /** One call's own ceiling; the request's deadline can shorten it. */
   readonly callTimeoutMs: number;
-  /** A repair is not started with less than this left before the deadline. */
-  readonly repairReserveMs: number;
+  /**
+   * No call, first or repair, is sent with less than this left before the deadline: cut off before
+   * the model could answer, it would still keep its whole reservation spent (RFC-009 Decision 1).
+   */
+  readonly minCallMs: number;
   readonly prices: Readonly<PriceTable>;
   readonly system: string;
   readonly format: { readonly type: 'json_schema'; readonly schema: Record<string, unknown> };

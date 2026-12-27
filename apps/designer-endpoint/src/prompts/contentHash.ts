@@ -15,8 +15,7 @@ export async function contentHash<TInput>(
   version: PromptVersion<TInput>,
   fixture: HashFixture<TInput>,
 ): Promise<string> {
-  const { id, type, model, effort, maxTokens, callTimeoutMs, repairReserveMs, prices, system } =
-    version;
+  const { id, type, model, effort, maxTokens, callTimeoutMs, minCallMs, prices, system } = version;
   const pinned = canonicalJson({
     id,
     type,
@@ -24,7 +23,7 @@ export async function contentHash<TInput>(
     effort,
     maxTokens,
     callTimeoutMs,
-    repairReserveMs,
+    minCallMs,
     prices,
     system,
     schema: version.format.schema,

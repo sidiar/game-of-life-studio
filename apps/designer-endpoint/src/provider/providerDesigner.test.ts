@@ -1,5 +1,5 @@
 import { prepareBlocklist, type NamesInput } from '@gol/designer';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFailingLedger,
   createFakeLedger,
@@ -171,21 +171,35 @@ describe('one model call', () => {
     expect(reports[0]?.usage === null).toBe(end !== 'usage');
   });
 
-  it.each([
-    ['no answer', hanging],
-    ['a body that never ends', stalledBody],
-  ])('%s by the deadline is a timeout, kept as spent', async (_label, step) => {
-    const { designer, provider, settles, ledger } = setup([step]);
-    expect(await designer.suggestNames({ ...INPUT, deadlineMs: 20 }, SIGNAL)).toEqual({
-      outcome: 'timeout',
-      promptVersion: 'names@1',
+  // The SDK's own timer, on a faked clock: the deadline cuts a call short, and without that the
+  // version's own ceiling does.
+  describe('cut off after it was sent is a timeout, kept as spent', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
     });
-    expect(provider.requests).toHaveLength(1);
-    expect(settles()).toEqual([{ kind: 'no_usage' }]);
-    const spec = modelCallSpec(NAMES_1, NAMES_1.buildMessage(INPUT));
-    expect(ledger.storage(LEDGER).get(DAY)).toEqual({
-      spentMicroUsd: worstCaseMicroUsd(spec),
-      open: {},
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['no answer by the deadline', hanging, 5000, 5000],
+      ['a body that never ends, by the deadline', stalledBody, 5000, 5000],
+      ['no answer by callTimeoutMs', hanging, 15_000, NAMES_1.callTimeoutMs],
+    ])('%s', async (_label, step, deadlineMs, cutAt) => {
+      const { designer, provider, settles, reports, ledger } = setup([step]);
+      const answer = designer.suggestNames({ ...INPUT, deadlineMs }, SIGNAL);
+      await vi.advanceTimersByTimeAsync(cutAt - 1);
+      expect(provider.requests).toHaveLength(1);
+      expect(settles()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await answer).toEqual({ outcome: 'timeout', promptVersion: 'names@1' });
+      expect(settles()).toEqual([{ kind: 'no_usage' }]);
+      expect(reports).toHaveLength(1);
+      const spec = modelCallSpec(NAMES_1, NAMES_1.buildMessage(INPUT));
+      expect(ledger.storage(LEDGER).get(DAY)).toEqual({
+        spentMicroUsd: worstCaseMicroUsd(spec),
+        open: {},
+      });
     });
   });
 
@@ -233,21 +247,6 @@ describe('one model call', () => {
     // Nothing was sent, so nothing can be billed, and no call is reported.
     expect(provider.requests).toEqual([]);
     expect(ends).toEqual([{ kind: 'rejected' }]);
-    expect(reports).toEqual([]);
-  });
-
-  it('is not sent, and released, when the deadline passed while the ledger answered', async () => {
-    let now = TEST_NOW;
-    const { designer, provider, settles, reports } = setup([], {
-      now: () => {
-        const at = now;
-        now += 8000;
-        return at;
-      },
-    });
-    expect(await designer.suggestNames(INPUT, SIGNAL)).toMatchObject({ outcome: 'timeout' });
-    expect(provider.requests).toEqual([]);
-    expect(settles()).toEqual([{ kind: 'rejected' }]);
     expect(reports).toEqual([]);
   });
 
@@ -368,7 +367,7 @@ describe('the repair', () => {
     const { designer, provider } = setup(
       [
         async () => {
-          now += 15_000 - NAMES_1.repairReserveMs;
+          now += 15_000 - NAMES_1.minCallMs;
           return bad();
         },
         // What the SDK's timer does to a `fetch` in flight, without waiting its 4 s.
@@ -396,26 +395,6 @@ describe('the repair', () => {
     expect(provider.requests).toHaveLength(1);
   });
 
-  it.each([
-    ['is started with exactly repairReserveMs left', 0, 'ok', 2],
-    ['is not started with a millisecond less: timeout', 1, 'timeout', 1],
-  ])('%s', async (_label, late, outcome, calls) => {
-    let now = TEST_NOW;
-    const { designer, provider, methods } = setup(
-      [
-        async () => {
-          now += INPUT.deadlineMs - NAMES_1.repairReserveMs + late;
-          return bad();
-        },
-        namesAnswer(),
-      ],
-      { now: () => now },
-    );
-    expect(await designer.suggestNames(INPUT, SIGNAL)).toMatchObject({ outcome });
-    expect(provider.requests).toHaveLength(calls);
-    expect(methods().filter((method) => method === 'reserve')).toHaveLength(calls);
-  });
-
   it('can be switched off: one call, and an invalid answer is invalid_output', async () => {
     const { options, provider } = setup([bad]);
     const run = createPromptRunner(options);
@@ -428,6 +407,109 @@ describe('the repair', () => {
     });
     expect(result).toEqual({ outcome: 'invalid_output', promptVersion: 'names@1' });
     expect(provider.requests).toHaveLength(1);
+  });
+});
+
+// One rule for both calls: none is sent with less than `minCallMs` left (owner decision on Story
+// 8.4's second review, 2026-12-27).
+describe('the time a call needs', () => {
+  /** `answerMs` is what the first model call takes, `ledgerMs` what each reservation takes. */
+  function timed(answerMs: number, ledgerMs: readonly number[]) {
+    let now = TEST_NOW;
+    const ledger = createFakeLedger();
+    const inner = createLedgerGate(ledger, TEST_LIMITS, () => now);
+    const waits = [...ledgerMs];
+    const { designer, provider, reports } = setup(
+      [
+        async () => {
+          now += answerMs;
+          return bad();
+        },
+        namesAnswer(),
+      ],
+      {
+        now: () => now,
+        gate: {
+          ...inner,
+          reserve: async (spec) => {
+            const reservation = await inner.reserve(spec);
+            now += waits.shift() ?? 0;
+            return reservation;
+          },
+        },
+      },
+    );
+    const calls = () =>
+      ledger.calls.map((c) =>
+        c.method === 'settle' ? (c.args[1] as SettleEnd).kind : String(c.method),
+      );
+    const day = () => ledger.storage(LEDGER).get(DAY);
+    return { designer, provider, reports, calls, day };
+  }
+  const FLOOR = NAMES_1.minCallMs;
+  const ROOM = INPUT.deadlineMs - FLOOR;
+
+  it('is four seconds', () => {
+    expect(FLOOR).toBe(4000);
+  });
+
+  it.each([
+    ['1 ms', 1],
+    ['a millisecond under the floor', FLOOR - 1],
+  ])('a first call with %s is neither reserved nor sent', async (_label, deadlineMs) => {
+    const { designer, provider, reports, calls } = timed(0, []);
+    expect(await designer.suggestNames({ ...INPUT, deadlineMs }, SIGNAL)).toEqual({
+      outcome: 'timeout',
+      promptVersion: 'names@1',
+    });
+    expect([provider.requests, reports, calls()]).toEqual([[], [], []]);
+  });
+
+  it('a first call exactly at the floor is sent', async () => {
+    const { designer, provider } = timed(0, []);
+    const result = await designer.suggestNames({ ...INPUT, deadlineMs: FLOOR }, SIGNAL);
+    expect(result).toMatchObject({ outcome: 'ok' });
+    expect(provider.requests).toHaveLength(2);
+  });
+
+  it.each([
+    ['at the floor is sent', 0, 'ok', ['reserve', 'usage', 'reserve', 'usage']],
+    ['under it is released, unsent', 1, 'timeout', ['reserve', 'rejected']],
+  ])('a first call the ledger leaves %s', async (_label, late, outcome, expected) => {
+    const { designer, provider, reports, calls, day } = timed(0, [ROOM + late]);
+    expect(await designer.suggestNames(INPUT, SIGNAL)).toMatchObject({ outcome });
+    expect(calls()).toEqual(expected);
+    const sent = expected.filter((call) => call === 'usage').length;
+    expect(provider.requests).toHaveLength(sent);
+    expect(reports).toHaveLength(sent);
+    expect(day()).toEqual({ spentMicroUsd: sent * COST, open: {} });
+  });
+
+  it.each([
+    ['with exactly the floor left is sent', 0, 0, 'ok', ['reserve', 'usage', 'reserve', 'usage']],
+    ['a millisecond later is not reserved', 1, 0, 'timeout', ['reserve', 'usage']],
+    [
+      'the ledger leaves at the floor is sent',
+      -500,
+      500,
+      'ok',
+      ['reserve', 'usage', 'reserve', 'usage'],
+    ],
+    [
+      'the ledger leaves under it is released, unsent',
+      -500,
+      501,
+      'timeout',
+      ['reserve', 'usage', 'reserve', 'rejected'],
+    ],
+  ])('a repair %s', async (_label, late, ledgerMs, outcome, expected) => {
+    const { designer, provider, reports, calls, day } = timed(ROOM + late, [0, ledgerMs]);
+    expect(await designer.suggestNames(INPUT, SIGNAL)).toMatchObject({ outcome });
+    expect(calls()).toEqual(expected);
+    const sent = expected.filter((call) => call === 'usage').length;
+    expect(provider.requests).toHaveLength(sent);
+    expect(reports).toHaveLength(sent);
+    expect(day()).toEqual({ spentMicroUsd: sent * COST, open: {} });
   });
 });
 

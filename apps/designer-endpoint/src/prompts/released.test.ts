@@ -10,7 +10,7 @@ import { NAMES_1 } from './names1';
  * eval report, a log line and a month's count all name a version by id and mean this content.
  */
 const RELEASED: Record<string, string> = {
-  'names@1': 'af8bae8b30e90f61210fbf44efcfe4636f3e77253973d6de45bad5196b631287',
+  'names@1': '4f23c928343544f127d7350598b1b7c32550be67708e9608ded54a3bb6313a8a',
 };
 
 /** ⚠️ Part of the hash: editing it changes every `names` hash. */
@@ -63,7 +63,7 @@ describe('released prompt versions', () => {
     ['effort', { effort: 'medium' }],
     ['maxTokens', { maxTokens: 2049 }],
     ['callTimeoutMs', { callTimeoutMs: 1 }],
-    ['repairReserveMs', { repairReserveMs: 1 }],
+    ['minCallMs', { minCallMs: 1 }],
     ['a price', { prices: { ...NAMES_1.prices, cacheReadPerMTok: 1 } }],
     ['the system text', { system: `${NAMES_1.system} ` }],
     ['the output schema', { format: { type: 'json_schema', schema: {} } }],

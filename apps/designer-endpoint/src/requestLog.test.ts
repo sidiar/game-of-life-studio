@@ -132,6 +132,15 @@ describe('one record per 200', () => {
     expect(records).toMatchObject([{ ...VERSION, ...NOTHING_USED, outcome: 'budget_exhausted' }]);
   });
 
+  it('says timeout, with no call and nothing reserved, for a deadline too short to answer in', async () => {
+    const { deps, ledger, records } = createTestDeps();
+    const body = JSON.stringify({ ...minimalRequests().names, deadlineMs: 1000 });
+    const response = await handleRequest(postDesign(body), deps);
+    expect(response.status).toBe(200);
+    expect(records).toMatchObject([{ ...VERSION, ...NOTHING_USED, outcome: 'timeout' }]);
+    expect(ledger.calls.map((c) => c.method)).toEqual(['recordVisit', 'recordRequest']);
+  });
+
   // Answered before the designer: a line, and nothing written to the Durable Object's counts.
   it.each<[string, Partial<EndpointDeps>, string, string | null, string]>([
     [

@@ -122,7 +122,6 @@ export function createPromptRunner({
     if (first.kind === 'failed') return fail(first.failure);
     if (!repair) return fail({ outcome: 'invalid_output' });
 
-    if (deadlineAt - now() < version.repairReserveMs) return fail({ outcome: 'timeout' });
     const message = version.buildRepairMessage(input, first.rejected, first.errors);
     const second = await call(version, message, validate, deadlineAt, signal);
     if (second.kind === 'ok') return { outcome: 'ok', result: second.result, promptVersion };
@@ -142,8 +141,11 @@ export function createPromptRunner({
       failure: { outcome, ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) },
     });
 
-    // Nobody is waiting: a call that would be aborted at once would still keep its reservation.
+    const outOfTime = () => deadlineAt - now() < version.minCallMs;
+
+    // Nobody is waiting, or no answer could come in time: not worth a reservation.
     if (signal.aborted) return failed('unavailable');
+    if (outOfTime()) return failed('timeout');
     let reservation: ReserveResult;
     try {
       reservation = await gate.reserve(modelCallSpec(version, message));
@@ -154,17 +156,17 @@ export function createPromptRunner({
     if (!reservation.granted) return failed('budget_exhausted', reservation.retryAfterSeconds);
     const { handle } = reservation;
 
-    // The caller went, or the deadline passed, while the ledger answered. Nothing was sent, so
-    // nothing can be billed: `rejected` releases the reservation.
+    // The same two again: the ledger's answer took time. Nothing was sent, so nothing can be
+    // billed: `rejected` releases the reservation.
     if (signal.aborted) {
       await settle(handle, { kind: 'rejected' });
       return failed('unavailable');
     }
-    const timeout = Math.min(version.callTimeoutMs, deadlineAt - now());
-    if (timeout <= 0) {
+    if (outOfTime()) {
       await settle(handle, { kind: 'rejected' });
       return failed('timeout');
     }
+    const timeout = Math.min(version.callTimeoutMs, deadlineAt - now());
 
     const report = (usage: TokenUsage | null) =>
       onModelCall?.({ promptVersion: version.id, model: version.model, usage });

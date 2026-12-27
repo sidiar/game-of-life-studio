@@ -100,7 +100,7 @@ Give a corrected answer: five names that follow every rule, with none of these f
 /**
  * Model and effort: RFC-009 Decision 4 starts every type on this model; naming is a short creative
  * task and thinking cannot be turned off for it, so effort is the only depth control. Story 8.5's
- * eval judges both. `repairReserveMs` is a first guess, until that eval reports observed latency.
+ * eval judges both. `minCallMs`: the five live answers of Story 8.4 took 1.8 to 3.3 s.
  *
  * Prices: the provider's list, read 2026-12-27 (platform.claude.com, "Pricing"): $2 input, $10
  * output, $0.10 cache read, $2.50 five-minute cache write, per million tokens.
@@ -112,7 +112,7 @@ export const NAMES_1 = Object.freeze({
   effort: 'low',
   maxTokens: 2048,
   callTimeoutMs: 12_000,
-  repairReserveMs: 4_000,
+  minCallMs: 4_000,
   prices: Object.freeze({
     inputPerMTok: 2_000_000,
     outputPerMTok: 10_000_000,
