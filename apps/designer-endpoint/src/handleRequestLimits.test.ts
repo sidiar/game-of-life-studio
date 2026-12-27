@@ -267,6 +267,8 @@ describe('GET /v1/status', () => {
       .storage('ledger:2026-12')
       .put('day:2026-12-24', { spentMicroUsd: 500_000 - 61_440, open: {} });
     expect(await statusOf(await send(status(), deps))).toEqual({ status: 'available' });
+    // With exactly that room a design request is granted (the canned call settles to zero).
+    expect(await (await send(design(names()), deps)).json()).toMatchObject({ outcome: 'ok' });
     ledger
       .storage('ledger:2026-12')
       .put('day:2026-12-24', { spentMicroUsd: 500_000 - 61_439, open: {} });

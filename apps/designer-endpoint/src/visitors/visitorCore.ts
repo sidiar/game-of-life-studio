@@ -25,6 +25,7 @@ export function recordVisit(
   now: number,
   limits: VisitorLimits,
 ): VisitVerdict {
+  checkLimits(limits);
   const key = `${VISITOR_PREFIX}${visitorKey}`;
   const kept = live(readTimestamps(storage.get(key)), now);
   const tenMinute = kept.filter((t) => inTenMinuteWindow(t, now));
@@ -88,6 +89,18 @@ function inTenMinuteWindow(t: number, now: number): boolean {
 /** The day window resets at UTC midnight, like the daily cap. */
 function inDayWindow(t: number, now: number): boolean {
   return t >= nextUtcDayStart(now) - 86_400_000;
+}
+
+/**
+ * A limit that is not a positive integer THROWS (the caller answers `unavailable`), as the ledger
+ * does on a malformed cap. The limits arrive as an argument of each call: with a zero, a fraction
+ * or a `NaN`, the two comparisons in `recordVisit` would refuse nothing. `parseLimits` never
+ * produces one; this is the object's own check.
+ */
+function checkLimits({ visitorLimit10Min, visitorLimitDay }: VisitorLimits) {
+  if (![visitorLimit10Min, visitorLimitDay].every((n) => Number.isSafeInteger(n) && n > 0)) {
+    throw new Error('visitors: a limit is malformed');
+  }
 }
 
 /** A stored value that is not a list of times THROWS (the caller answers `unavailable`). */

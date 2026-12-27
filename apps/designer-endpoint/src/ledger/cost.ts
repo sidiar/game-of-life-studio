@@ -1,6 +1,8 @@
 // The spend ledger's arithmetic (RFC-009 Decision 1). Every amount is an integer number of
 // micro-USD, and every division rounds UP: the ledger may read higher than the money spent, never
-// lower, so a rounding error can only refuse a call early, never let one through past a cap.
+// lower. The bound of one call rounds two parts up and its actual cost four, so a call can settle
+// up to 3 micro-USD above its reservation (`cost.test.ts`), and no further: rounding moves a cap by
+// micro-USD, not by a call.
 
 /**
  * Integer micro-USD per million tokens, per kind of token. Per MILLION, not per token: a cache
@@ -42,9 +44,10 @@ function priceOf(count: number, perMTok: number): number {
 }
 
 /**
- * The most one call can cost. A byte is an upper bound on a token, and a cache write is priced
- * above plain input, so every input byte is priced at the dearer of the two: a call whose whole
- * input is written to the cache is still inside the bound.
+ * The most one call can cost, to within 3 micro-USD of rounding (the header). A byte is an upper
+ * bound on a token, and a cache write is priced above plain input, so every input byte is priced
+ * at the dearer of the two: a call whose whole input is written to the cache is still inside the
+ * bound.
  */
 export function worstCaseMicroUsd(spec: ModelCallSpec): number {
   const { inputPerMTok, cacheWritePerMTok, outputPerMTok } = spec.prices;

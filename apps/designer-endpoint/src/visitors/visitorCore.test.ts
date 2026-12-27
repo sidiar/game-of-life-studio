@@ -125,6 +125,19 @@ describe('recordVisit, the UTC day', () => {
     }
   });
 
+  it('throws on a limit that is not a positive integer, writing nothing', () => {
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      for (const limits of [
+        { ...LIMITS, visitorLimit10Min: bad },
+        { ...LIMITS, visitorLimitDay: bad },
+      ]) {
+        const storage = createMemoryStorage();
+        expect(() => recordVisit(storage, KEY, NOW, limits)).toThrow('a limit is malformed');
+        expect(storage.entries()).toEqual([]);
+      }
+    }
+  });
+
   it('tells a visitor above a lowered limit to wait for the request that frees a place', () => {
     // 5 requests a minute apart under a limit of 10, then the limit is lowered to 3 by a deploy:
     // the count is below 3 only once the THIRD oldest has left the window, not the oldest.

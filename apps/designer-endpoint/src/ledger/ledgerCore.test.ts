@@ -97,6 +97,7 @@ describe('reserve', () => {
       { spentMicroUsd: '1', open: {} },
       { spentMicroUsd: 1, open: { a: -1 } },
       { spentMicroUsd: 1, open: null },
+      { spentMicroUsd: 1, open: [1, 2] },
       { spentMicroUsd: 1 },
     ]) {
       const storage = createMemoryStorage();

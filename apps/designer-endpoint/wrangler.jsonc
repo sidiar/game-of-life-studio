@@ -56,7 +56,7 @@
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:3000",
     "ALLOW_ANY_LOCALHOST_PORT": "true",
-    // The limits (RFC-009 Decision 1; parsed by `parseLimits`, strings only): USD caps as decimal
+    // The limits (RFC-009 Decision 1; parsed by `parseLimits`, which reads a JSON number as its spelling): USD caps as decimal
     // strings, visitor limits as counts. Changing one is a deploy of the endpoint alone. Any
     // invalid value (`"off"`) is the off switch: every design request answers `unavailable`.
     // Keep the daily cap several times one worst-case call (RFC-009 Risk 2).
@@ -68,8 +68,10 @@
   "env": {
     "production": {
       "name": "gol-designer-endpoint",
-      // Production only: a production deploy without its salt is refused by wrangler, rather than
-      // going live answering `unavailable` to every visitor (owner decision 2026-12-27, Story 8.3).
+      // Production only: a production deploy with its salt UNSET is refused by wrangler, rather
+      // than going live answering `unavailable` to every visitor (owner decision 2026-12-27, Story
+      // 8.3). It checks that the secret is set, not its length: a salt shorter than 32 characters
+      // still deploys and answers `unavailable`.
       "secrets": { "required": ["VISITOR_SALT"] },
       "workers_dev": true,
       "preview_urls": false,

@@ -159,6 +159,7 @@ function asDayRecord(value: unknown): DayRecord {
       isAmount(spentMicroUsd) &&
       typeof open === 'object' &&
       open !== null &&
+      !Array.isArray(open) &&
       Object.values(open).every(isAmount)
     ) {
       return { spentMicroUsd, open: open as Record<string, number> };

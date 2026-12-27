@@ -40,10 +40,11 @@ export const MAX_DEADLINE_MS = 15_000;
  * 2026-12-21). Every request string and list has a bound of its own and request text rejects
  * every control character but a line break and a tab (most of the rest of C0 take 6-byte JSON
  * escapes; third review, 2026-12-21), but the bounds multiply: an `explain` with every list full and every field
- * at its limit is over 1.2 MB. So no reservation's input part in Story 8.3's ledger exceeds
- * `MAX_REQUEST_BODY_BYTES`: each call reserves on its actual input's UTF-8 byte length (RFC-009
- * Decision 1), and the cap is only that reservation's ceiling (owner decision on the third review,
- * 2026-12-21). Story 8.2 times a body at the cap, and the client (Stories 8.8,
+ * at its limit is over 1.2 MB. So the request body's share of a reservation's input part in
+ * Story 8.3's ledger never exceeds `MAX_REQUEST_BODY_BYTES`: each call reserves on its whole
+ * input's UTF-8 byte length (RFC-009 Decision 1), which adds the system text and the output schema
+ * to the body, and the cap bounds the body's share of it (owner decision on the third review,
+ * 2026-12-21; reworded with RFC-009 Decision 4 on Story 8.3's review, 2026-12-27). Story 8.2 times a body at the cap, and the client (Stories 8.8,
  * 8.13, 8.17, 8.18) measures each body with `utf8ByteLength` before sending: over the cap, the
  * action is disabled with its reason, like "too many rules", never sent (names keeps sending "as
  * many library names as fit").

@@ -168,8 +168,9 @@ async function handleDesign(
  * `GET /v1/status` (RFC-009 Decision 10): `available`, `budget_exhausted` with the ledger's
  * `retryAfterSeconds`, or `unavailable`. It calls no model, takes no visitor token and records
  * nothing. Behind the IP throttle under its own key prefix, so polling cannot eat a visitor's
- * design quota, and one address reaches the ledger object through it at most as often as the
- * throttle allows (30 reads a minute; it bounds that, it does not prevent it). A throttled status
+ * design quota, and one address reaches the ledger object through it about as often as the
+ * throttle allows (30 reads a minute, counted per Cloudflare location and approximately; it limits
+ * that, it does not prevent it). A throttled status
  * says `unavailable`, the closest value the vocabulary has.
  */
 async function handleStatus(
