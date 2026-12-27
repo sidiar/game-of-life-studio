@@ -1,13 +1,23 @@
 import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFailingLedger, createFakeLedger, createTestDeps } from '../test/fakePorts';
-import { ALLOWED, minimalRequests, postDesign, URL_BASE, VISITOR } from '../test/requests';
+import {
+  ALLOWED,
+  assertEveryResponse,
+  minimalRequests,
+  postDesign,
+  URL_BASE,
+  VISITOR,
+} from '../test/requests';
 import { FIVE_NAMES, namesAnswer, providerError, type Step } from '../test/scriptedFetch';
-import { handleRequest, type EndpointDeps } from './handleRequest';
+import { handleRequest as handle, type EndpointDeps } from './handleRequest';
 import { createRequestCounts } from './ledger/requestCounts';
 import { writeRequestLog, type RequestRecord } from './requestLog';
 
 // The CAP-7 record and the month's counts of `POST /v1/design`, through the whole pipeline.
+
+const handleRequest = async (request: Request, deps: EndpointDeps) =>
+  assertEveryResponse(await handle(request, deps));
 
 const FIELDS = [
   'record',
@@ -256,10 +266,9 @@ it('puts no request value in the line, nor in the counts', async () => {
           deps,
         );
         expect(response.status).toBe(200);
-        const kept = JSON.stringify([
-          records,
-          ledger.calls.filter((c) => c.method === 'recordRequest'),
-        ]);
+        // Every call to the ledger object, not the counts alone: the visit and the reservation too.
+        const kept = JSON.stringify([records, ledger.calls]);
+        expect(ledger.calls.map((c) => c.method)).toContain('recordRequest');
         expect(records).toHaveLength(1);
         for (const value of [
           name,
@@ -274,5 +283,26 @@ it('puts no request value in the line, nor in the counts', async () => {
         }
       },
     ),
+  );
+});
+
+it('puts no visitor value in the line, whatever was sent as one', async () => {
+  // Any JSON value: one that is not a token is refused `rate_limited`, which is a logged 200 too.
+  const visitor = fc.oneof(
+    fc.string({ minLength: 1 }).map((value) => `\u00a7${value}`),
+    fc.constant(VISITOR),
+  );
+  await fc.assert(
+    fc.asyncProperty(visitor, async (value) => {
+      const { deps, records, ledger } = createTestDeps();
+      const body = JSON.stringify({ ...minimalRequests().names, visitor: value });
+      const response = await handleRequest(postDesign(body), deps);
+      expect(response.status).toBe(200);
+      expect(records).toHaveLength(1);
+      expect(records[0]?.outcome).toBe(value === VISITOR ? 'ok' : 'rate_limited');
+      expect(JSON.stringify([records, ledger.calls])).not.toContain(
+        JSON.stringify(value).slice(1, -1),
+      );
+    }),
   );
 });

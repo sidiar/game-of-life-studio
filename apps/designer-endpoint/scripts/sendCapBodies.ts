@@ -21,8 +21,8 @@
 // Each request carries an `X-Probe: <body>-<i>` header, which the Worker does not read and the tail
 // event shows, so each event can be attributed to its body (a header since Story 8.4: a query string
 // on this route is refused, because a stored log line carries the full URL). Prints the count of
-// each status, the count of each 200 answer's `outcome`, and the indices `i` whose outcome was not
-// the one its body's run must have (Story 8.4's FD14): `ok` for the `names` bodies, `unavailable` for
+// each status, the count of each 200 answer's `outcome`, and the indices `i` whose answer was not a 200 with
+// the outcome its body's run must have (Story 8.4's FD14): `ok` for the `names` bodies, `unavailable` for
 // A and D, whose type is not served yet. So a limit reached during a run is seen, not measured as if
 // it were the allowed path. After A or D, send one `small` to the same deploy: `ok` shows that the
 // `unavailable` was not a configuration failure. It reads that one field and never prints a body.
@@ -78,6 +78,8 @@ for (let i = 0; i < count; i++) {
     outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
     if (outcome !== expected) unexpected.push(i);
   } else {
+    // A body that must be answered with an outcome was not: as unexpected as a wrong outcome.
+    if (expected !== null) unexpected.push(i);
     await response.arrayBuffer();
   }
 }

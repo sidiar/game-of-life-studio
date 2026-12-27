@@ -1,4 +1,4 @@
-import { MAX_REQUEST_BODY_BYTES, type NamesInput } from '@gol/designer';
+import { MAX_REQUEST_BODY_BYTES, utf8ByteLength, type NamesInput } from '@gol/designer';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { namesFull, stringHeavy } from '../../test/capBodies';
@@ -75,8 +75,10 @@ describe('names@1, the message', () => {
   it('builds a request at the list limits and the body cap', () => {
     for (const body of [namesFull(), stringHeavy()] as NamesInput[]) {
       expect(NAMES_1.buildMessage(body).length).toBeGreaterThan(10_000);
-      expect(NAMES_1.buildRepairMessage(body, '{}', ['e']).length).toBeLessThan(
-        MAX_REQUEST_BODY_BYTES,
+      // Nothing caps a message: a repair of a request at the body cap is longer than the cap, and
+      // is reserved on its own length.
+      expect(utf8ByteLength(NAMES_1.buildRepairMessage(body, '{}', ['e']))).toBeGreaterThan(
+        MAX_REQUEST_BODY_BYTES - 4096,
       );
     }
   });

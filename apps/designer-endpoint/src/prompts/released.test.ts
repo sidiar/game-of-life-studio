@@ -10,14 +10,15 @@ import { NAMES_1 } from './names1';
  * eval report, a log line and a month's count all name a version by id and mean this content.
  */
 const RELEASED: Record<string, string> = {
-  'names@1': '4ff69cbf455e8745196941f8b178b2e625a6730a79cc1dc45d56a57d1913ad9b',
+  'names@1': 'af8bae8b30e90f61210fbf44efcfe4636f3e77253973d6de45bad5196b631287',
 };
 
 /** ⚠️ Part of the hash: editing it changes every `names` hash. */
 const NAMES_FIXTURE: HashFixture<NamesInput> = {
   input: {
     organism: {
-      name: 'Blob "1"',
+      // A C1 control and a line separator: `JSON.stringify` leaves both raw, the builders must not.
+      name: 'Blob "1"\u0085\u2028',
       description: 'crece despacio\ny se detiene',
       rules: [
         {
@@ -34,7 +35,7 @@ const NAMES_FIXTURE: HashFixture<NamesInput> = {
     exclude: ['Tide Walker'],
     deadlineMs: 15_000,
   },
-  rejected: '{"names":["Tide Walker"]}',
+  rejected: '{"names":["Tide Walker\u007f"]}',
   errors: ['expected exactly 5 names, got 1', 'name 1 "Tide Walker" was already suggested'],
 };
 

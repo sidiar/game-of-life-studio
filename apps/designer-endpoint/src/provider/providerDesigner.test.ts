@@ -216,7 +216,7 @@ describe('one model call', () => {
     const controller = new AbortController();
     const inner = createLedgerGate(createFakeLedger(), TEST_LIMITS, () => TEST_NOW);
     const ends: SettleEnd[] = [];
-    const { designer } = setup([hanging], {
+    const { designer, provider } = setup([hanging], {
       gate: {
         reserve: (spec) => {
           controller.abort();
@@ -230,6 +230,9 @@ describe('one model call', () => {
     expect(await designer.suggestNames(INPUT, controller.signal)).toMatchObject({
       outcome: 'unavailable',
     });
+    // The SDK refuses an aborted signal before it calls `fetch`. The reservation is still kept as
+    // spent: an aborted call is `no_usage` whenever it was aborted (Story 8.4's FD4).
+    expect(provider.requests).toEqual([]);
     expect(ends).toEqual([{ kind: 'no_usage' }]);
   });
 

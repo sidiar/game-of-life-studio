@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeLedger, createFakeThrottle, TEST_KEY, TEST_SALT } from '../test/fakePorts';
 import { assertEveryResponse, minimalRequests, postDesign, URL_BASE } from '../test/requests';
 import type { Env } from './env';
@@ -7,7 +7,8 @@ import worker, { DesignerLedger } from './index';
 /**
  * A configured development `env`, with in-memory stand-ins for the two bindings. ⚠️ No provider key:
  * the composition root passes no `fetch` of its own, so a design request through it with a key
- * would call the real provider. `endpointDeps.test.ts` covers the configured designer.
+ * would call the real provider. `endpointDeps.test.ts` covers the configured designer. The one test
+ * here that has a key asks for the status only, with the network stubbed to reject.
  */
 function configured(overrides: Record<string, unknown> = {}): Env {
   const env: unknown = {
@@ -42,6 +43,10 @@ const DEV = 'http://localhost:3000';
 const names = (origin: string) => postDesign(JSON.stringify(minimalRequests().names), { origin });
 const statusRequest = () => new Request(`${URL_BASE}/v1/status`, { headers: { Origin: DEV } });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe('the composition root', () => {
   it('exports the Durable Object class the platform looks for', () => {
     expect(typeof DesignerLedger).toBe('function');
@@ -56,8 +61,11 @@ describe('the composition root', () => {
   });
 
   it('reads env, the key included, and the real clock', async () => {
+    const network = vi.fn(() => Promise.reject(new Error('no network in a test')));
+    vi.stubGlobal('fetch', network);
     const env = configured({ ANTHROPIC_API_KEY: TEST_KEY });
     expect(await (await answer(statusRequest(), env)).json()).toEqual({ status: 'available' });
+    expect(network).not.toHaveBeenCalled();
     const ledger = env.LEDGER as unknown as ReturnType<typeof createFakeLedger>;
     const month = new Date().toISOString().slice(0, 7);
     expect(ledger.calls.map((c) => c.instance)).toEqual([`ledger:${month}`]);

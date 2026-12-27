@@ -84,7 +84,7 @@ export const BLOCKED_ENTRIES: readonly string[] = [
 
 /**
  * Split once, when the isolate loads this module, not on every answer. At load and not on first use:
- * on the live Worker three cold requests each way could not be told apart, and at load the work is
- * outside every request's CPU time (Story 8.4).
+ * on the live Worker, three deploys each way, neither the cold requests nor the startup times could
+ * be told apart (Story 8.4). Where the platform counts the work done at load was not measured.
  */
 export const NAME_BLOCKLIST: PreparedBlocklist = prepareBlocklist(BLOCKED_ENTRIES);

@@ -16,7 +16,7 @@ preflight, which carries no request, is a 204). The client maps every non-200 to
 **Story 8.4 state:** the provider designer (`src/provider/providerDesigner.ts`) serves `names`; `describe`,
 `refine` and `explain` have no active prompt version yet and answer `unavailable`, with no model call
 (Stories 8.12 and 8.15). The provider key and the official SDK are in the Worker, whose only outbound
-call is the SDK's to the provider. Every `POST /v1/design` passes the IP throttle, the visitor-token
+call is the SDK's to the provider. Every `POST /v1/design` without a query string passes the IP throttle, the visitor-token
 check and the visitor windows (Story 8.3), and every model call is reserved in the ledger before it
 starts and settled once when it ends (Decision L.5): at most two per request, the second one the
 repair of an answer that failed validation. `GET /v1/status` reports `available`,
@@ -263,7 +263,7 @@ request was answered before its type was known, `promptVersion` and `model` when
 selected. A non-200 writes no line. It is written by `src/requestLog.ts`, the one file of `src/` where
 `console` is allowed.
 
-**A query string on `POST /v1/design` is refused with a 400**, before anything else is read: the
+**A query string on `POST /v1/design` is refused with a 400**, before the IP throttle and before the body is read (the origin and the method are checked first): the
 platform stores the request's full URL beside a line (the probe in the checklist below), so whatever
 a script put there would be stored. The app sends none.
 
@@ -290,8 +290,8 @@ and no IP is stored (Decision L.4).
 - **A month's ledger**, instance `ledger:<YYYY-MM>`: one value per UTC day, `day:<YYYY-MM-DD>` →
   `{ spentMicroUsd, open: { <reservation id>: <amount in micro-USD> } }`. A reservation is the call's
   worst-case cost, taken before the call; it settles to the actual cost when the provider reported
-  `usage`, is released when the provider rejected the call, and stays spent when the call ended
-  without `usage`. One never settled (the Worker stopped first) stays open and counts as spent.
+  `usage`, is released when the provider rejected the call or when the call was never sent (the
+  deadline passed while the ledger answered), and stays spent when the call ended without `usage`. One never settled (the Worker stopped first) stays open and counts as spent.
   Nothing is ever deleted from a month's instance: it is kept, for the operator. **There is no reset
   route or script**: a way to clear the ledger is a way to clear the cap. Beside the days, one value
   under `counts` (Story 8.4): `{ requests: { <prompt version or "none">: { <outcome>: n } }, modelCalls,
@@ -351,7 +351,8 @@ wrangler.measure.jsonc --env=""`, `npx wrangler tail --format json` connected be
    requests, not served until Story 8.12: they time the request check, the limits, the counts and
    the log line, every 200 must be `unavailable`, **and** one `small` sent to the same deploy after
    them must be `ok`, so the `unavailable` is not a configuration failure. `over`: every answer a 413.
-   The script's `outcomes` and `unexpected` show it.
+   The script's `statuses`, `outcomes` and `unexpected` show it (a non-200 where an outcome was
+   expected is listed in `unexpected` too).
 3. **Always, whatever the figures:** `npm run deploy:dev` (the committed configuration), a smoke at
    the default limits with a fresh random visitor id, sent two minutes or more after the deploy (in
    Story 8.3's run a smoke sent 5 s after it got 11 of 11 `ok`, and one sent 65 s later was refused
