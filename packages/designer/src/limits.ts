@@ -1,8 +1,8 @@
 import { MAX_ORGANISM_DESCRIPTION_LENGTH, MAX_ORGANISM_NAME_LENGTH } from '@gol/domain';
 
 // Every size bound RFC-009 Decision 4 puts on a designer request or result, in one place. They keep
-// each field sane; the body cap below is what bounds the worst-case input cost the endpoint's
-// ledger reserves before each model call (RFC-009 Decision 1). The app itself has no such limits
+// each field sane; the body cap below is what bounds the request body's share of the worst-case
+// input cost the endpoint's ledger reserves before each model call (RFC-009 Decisions 1 and 4). The app itself has no such limits
 // (the library is uncapped, M6), which is why the client keeps each request inside them rather
 // than relying on the endpoint to reject.
 
@@ -36,7 +36,7 @@ export const MAX_DEADLINE_MS = 15_000;
  * limits, with the app's own 36-character ids, fits in any script and no feature fails by language
  * (owner decision, 2026-12-21).
  *
- * The cap, not the field limits, bounds the cost (owner decision on the second review,
+ * The cap, not the field limits, bounds the body's share of the cost (owner decision on the second review,
  * 2026-12-21). Every request string and list has a bound of its own and request text rejects
  * every control character but a line break and a tab (most of the rest of C0 take 6-byte JSON
  * escapes; third review, 2026-12-21), but the bounds multiply: an `explain` with every list full and every field

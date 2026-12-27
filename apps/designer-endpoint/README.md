@@ -62,12 +62,18 @@ faster path than the Workers runtime allows.
   from a random value that is never printed, from `apps/designer-endpoint`:
   `openssl rand -hex 32 | npx wrangler secret put VISITOR_SALT` (development; production adds
   `--env production`, Sidiar's call, right after its first deploy: neither environment declares
-  `secrets.required`, because wrangler then refuses to deploy a Worker that does not exist yet, and
-  `secret put` on a missing Worker creates a placeholder outside this configuration). A deploy
-  keeps it. **After every production deploy, smoke it:**
+  `secrets.required`. Measured, wrangler 4.177.0 refuses a deploy while a listed secret is unset;
+  read in its code and not run, it refuses that on a Worker that does not exist yet too, and
+  `secret put` on a missing Worker first creates a placeholder outside this configuration). A deploy
+  keeps it. **After every production deploy, smoke it,** a minute or more after the deploy (and
+  after the `secret put`, the first time):
   `curl -s https://gol-designer-endpoint.sidiar.workers.dev/v1/status` must print
-  `{"status":"available"}`; `unavailable` means the salt is missing or too short, or a limit or
-  binding is unreadable (owner decision 2026-12-27, Story 8.3's second review). Missing or shorter than
+  `{"status":"available"}` (owner decision 2026-12-27, Story 8.3's second review). How to read
+  anything else: `unavailable` means the salt is missing or too short, or a limit or binding is
+  unreadable, **or** the smoke's own address is throttled (30 a minute), or the ledger object did
+  not answer, so run it once more a minute later before touching the salt;
+  `{"status":"budget_exhausted",…}` means the salt, the limits and the bindings were all read and a
+  spend cap is reached, which is not a failed deploy. Missing or shorter than
   32 characters, every design request answers `unavailable`. **Changing it orphans
   every stored visitor key** (they no longer match any token), which the `visitors` alarm then
   deletes at its first run after their last UTC day ends (00:10 UTC); visitors start their windows
@@ -100,10 +106,15 @@ A production run prints no warning about this configuration either: `npx wrangle
 --env production --outdir <scratch dir>` (which deploys nothing) was checked with wrangler 4.177.0
 on 2026-12-24, after production declared `ALLOW_ANY_LOCALHOST_PORT: "false"`, and wrangler's "vars
 exist at the top level, but not on env.production.vars" advice is gone; re-checked on 2026-12-27
-(Story 8.3's second review), again with no warning about this configuration. (Wrangler's own banner
+(Story 8.3's third review, on the configuration as it is now, with no `secrets` key in either
+environment), again with no warning about this configuration. (Wrangler's own banner
 about the `cf` CLI still prints as a `[WARNING]`; it is not about this Worker.) Nothing pins that
 output: if a later wrangler advises adding a variable to production, read the advice against the
 table below before acting on it.
+
+**After every production deploy, by either path, run the `GET /v1/status` smoke** described under
+`VISITOR_SALT` above: nothing else checks that production has its salt, and the workflow below does
+not run it.
 
 Or Actions → **Deploy designer endpoint** → Run workflow, choosing the environment
 (`.github/workflows/deploy-designer-endpoint.yml`). The job runs the repo's lint (which carries the

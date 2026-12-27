@@ -125,6 +125,14 @@ describe('recordVisit, the UTC day', () => {
     }
   });
 
+  it('throws on a time that is not a finite number, writing nothing', () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const storage = createMemoryStorage();
+      expect(() => recordVisit(storage, KEY, bad, LIMITS)).toThrow('now is malformed');
+      expect(storage.entries()).toEqual([]);
+    }
+  });
+
   it('throws on a limit that is not a positive integer, writing nothing', () => {
     for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       for (const limits of [

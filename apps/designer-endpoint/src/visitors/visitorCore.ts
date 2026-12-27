@@ -26,6 +26,9 @@ export function recordVisit(
   limits: VisitorLimits,
 ): VisitVerdict {
   checkLimits(limits);
+  // A `now` that is not a finite number would pass both window filters as "nothing in the window",
+  // be allowed, and be stored where every later read of the key throws. `Date.now()` never is one.
+  if (!Number.isFinite(now)) throw new Error('visitors: now is malformed');
   const key = `${VISITOR_PREFIX}${visitorKey}`;
   const kept = live(readTimestamps(storage.get(key)), now);
   const tenMinute = kept.filter((t) => inTenMinuteWindow(t, now));
