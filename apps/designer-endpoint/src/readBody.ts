@@ -1,8 +1,8 @@
 export type BodyRead = { kind: 'ok'; text: string } | { kind: 'too_large' } | { kind: 'not_text' };
 
 /**
- * Read a request body with a hard stop at `maxBytes` (RFC-009 Decision 1: the body cap is what
- * bounds the cost). `Content-Length` over the cap is refused before reading, but the header can be
+ * Read a request body with a hard stop at `maxBytes` (RFC-009 Decision 4: the body cap is what
+ * bounds the body's share of the cost). `Content-Length` over the cap is refused before reading, but the header can be
  * absent or wrong and the platform itself accepts bodies up to 100 MB, so the stream is counted
  * chunk by chunk and cancelled the moment it passes the cap. Never `request.text()` / `.json()` /
  * `.arrayBuffer()`: each buffers the whole body first.

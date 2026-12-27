@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { isAllowedOrigin, parseAllowedOrigins, parseOriginPolicy } from '../src/cors';
+import { DesignerStatusResponseSchema } from '@gol/designer';
+import { IP_THROTTLE_RETRY_SECONDS } from '../src/handleRequest';
+import { parseLimits } from '../src/limits';
 import { parseJsonc, readRepoFile } from './readConfig';
 
 interface WorkerConfig {
   name: string;
-  vars?: { ALLOWED_ORIGINS?: string; ALLOW_ANY_LOCALHOST_PORT?: string };
+  vars?: Record<string, unknown> & { ALLOWED_ORIGINS?: string; ALLOW_ANY_LOCALHOST_PORT?: string };
   observability?: unknown;
+  workers_dev?: boolean;
   env: { production: WorkerConfig };
   [key: string]: unknown;
 }
@@ -76,20 +80,76 @@ describe('wrangler.jsonc', () => {
   it.each([
     ['development', development],
     ['production', production],
-  ])('turns invocation logs off in %s and declares nothing Story 8.2 forbids', (_l, env) => {
+  ])('turns invocation logs off in %s, and declares no log sink, trace or route', (_l, env) => {
+    // `observability` exactly: no `traces` key, so traces stay off (RFC-009 Risk 7).
     expect(env.observability).toEqual({ logs: { enabled: true, invocation_logs: false } });
-    for (const key of [
-      'tail_consumers',
-      'logpush',
-      'durable_objects',
-      'migrations',
-      'routes',
-      'route',
-      'secrets',
-    ]) {
+    for (const key of ['tail_consumers', 'logpush', 'routes', 'route']) {
       expect(env).not.toHaveProperty(key);
     }
     expect(env.preview_urls).toBe(false);
+  });
+
+  // The limits (Story 8.3, RFC-009 Decision 1's settings table), in BOTH environments: an
+  // environment inherits no binding and no `vars`, and a missing one fails closed as `unavailable`,
+  // which would read as an outage rather than as a missing line here.
+  it.each([
+    ['development', development],
+    ['production', production],
+  ])("declares RFC-009's default limits in %s, as strings", (_l, env) => {
+    const limits = {
+      MONTHLY_CAP_USD: env.vars?.MONTHLY_CAP_USD,
+      DAILY_CAP_USD: env.vars?.DAILY_CAP_USD,
+      VISITOR_LIMIT_10_MIN: env.vars?.VISITOR_LIMIT_10_MIN,
+      VISITOR_LIMIT_DAY: env.vars?.VISITOR_LIMIT_DAY,
+    };
+    expect(limits).toEqual({
+      MONTHLY_CAP_USD: '5',
+      DAILY_CAP_USD: '0.50',
+      VISITOR_LIMIT_10_MIN: '10',
+      VISITOR_LIMIT_DAY: '60',
+    });
+    expect(parseLimits(limits)).toEqual({
+      monthlyCapMicroUsd: 5_000_000,
+      dailyCapMicroUsd: 500_000,
+      visitorLimit10Min: 10,
+      visitorLimitDay: 60,
+    });
+  });
+
+  it.each([
+    ['development', development],
+    ['production', production],
+  ])('binds the SQLite-backed DesignerLedger and the IP throttle in %s', (_l, env) => {
+    expect(env.durable_objects).toEqual({
+      bindings: [{ name: 'LEDGER', class_name: 'DesignerLedger' }],
+    });
+    expect(env.exports).toEqual({ DesignerLedger: { type: 'durable-object', storage: 'sqlite' } });
+    // `exports` and `migrations` are mutually exclusive in wrangler's schema.
+    expect(env).not.toHaveProperty('migrations');
+    const throttles = env.ratelimits as { name: string; namespace_id: string; simple: unknown }[];
+    expect(throttles).toHaveLength(1);
+    const [throttle] = throttles;
+    expect(throttle?.name).toBe('IP_THROTTLE');
+    expect(throttle?.namespace_id).toMatch(/^[1-9]\d*$/);
+    expect(throttle?.simple).toEqual({ limit: 30, period: IP_THROTTLE_RETRY_SECONDS });
+    // The salt is set with `wrangler secret put`, never here. No `secrets.required` either:
+    // wrangler 4.177.0 refuses to deploy while a listed secret is unset (Story 8.3, measured on a
+    // development deploy), so development could not show its salt-less `unavailable`; and, read in
+    // wrangler's code and not run, production's first deploy could not happen without a placeholder
+    // Worker or a secrets file. Production is checked after each deploy by a `GET /v1/status` smoke
+    // (owner decision 2026-12-27, Story 8.3's second review).
+    expect(env).not.toHaveProperty('secrets');
+    expect(JSON.stringify(env.vars)).not.toContain('VISITOR_SALT');
+  });
+
+  it('gives each environment its own throttle namespace', () => {
+    const id = (env: WorkerConfig) =>
+      (env.ratelimits as { namespace_id: string }[] | undefined)?.[0]?.namespace_id;
+    expect(id(development)).not.toBe(id(production));
+  });
+
+  it('pins the throttle retry to the 60-second period', () => {
+    expect(IP_THROTTLE_RETRY_SECONDS).toBe(60);
   });
 
   // A setting of the wrangler CLI, valid at the top level only: inside an environment wrangler
@@ -127,6 +187,75 @@ describe('the deploy workflows', () => {
       .filter((line) => /^ {2}\S/.test(line))
       .map((line) => line.trim().replace(/:.*$/, ''));
     expect(triggers).toEqual(['workflow_dispatch']);
+  });
+
+  // Owner decision 2026-12-27 (Story 8.3's third review, answer (b)): after a production deploy
+  // the job smokes `GET /v1/status`, and on anything but `available` or `budget_exhausted` writes
+  // a warning and the job summary, never failing the job (the first deploy has no salt yet).
+  describe('the production status smoke', () => {
+    // The step's OWN lines (fourth review): a step added after it must neither satisfy nor break
+    // these pins.
+    const steps = stepBlocks(deploy);
+    const names = steps.map((lines) => lines[0]?.trim());
+    const index = names.indexOf('- name: Smoke production status');
+    // Up to the blank line that ends the step, so the next step's leading comment is not read.
+    const step = (steps[index] ?? []).join('\n').split('\n\n')[0] ?? '';
+    const lines = step.split('\n').map((line) => line.trim());
+
+    it('runs for production only, after the deploy', () => {
+      expect(index).toBeGreaterThan(names.indexOf('- name: Deploy'));
+      expect(names.indexOf('- name: Deploy')).toBeGreaterThanOrEqual(0);
+      expect(lines).toContain("if: inputs.environment == 'production'");
+    });
+
+    it('asks the Worker production deploys, at its workers.dev address', () => {
+      // The address follows `env.production.name`: after a rename the old Worker would go on
+      // answering `available` with its own salt.
+      expect(production.workers_dev).toBe(true);
+      expect(lines).toContain(`url=https://${production.name}.sidiar.workers.dev/v1/status`);
+    });
+
+    it('waits before each try and accepts exactly the two bodies the endpoint sends', () => {
+      // Two minutes before the first try (owner decision 2026-12-27, Story 8.3's fourth review),
+      // one more before the second.
+      // The one sleep anywhere in the step, inside the loop and before the request (fifth review:
+      // a sleep below the `case` would send the first try with no wait at all).
+      const loop = lines.indexOf('for wait in 120 60; do');
+      const sleep = lines.indexOf('sleep "$wait"');
+      const request = lines.findIndex((line) => line.includes('curl '));
+      expect(loop).toBeGreaterThanOrEqual(0);
+      expect(sleep).toBeGreaterThan(loop);
+      expect(request).toBeGreaterThan(sleep);
+      expect(lines.filter((line) => /\bsleep\b/.test(line) && !line.startsWith('#'))).toEqual([
+        'sleep "$wait"',
+      ]);
+      // The 15 s limit is half of what `deferred-work.md` counts against the job's timeout.
+      expect(lines[request]).toContain('curl -sS --max-time 15 "$url"');
+      // The `case` compares bytes, so the patterns are tied to what `statusResponse` serialises.
+      const available = JSON.stringify(DesignerStatusResponseSchema.parse({ status: 'available' }));
+      const exhausted = JSON.stringify(
+        DesignerStatusResponseSchema.parse({ status: 'budget_exhausted', retryAfterSeconds: 60 }),
+      );
+      const arms = lines.filter((line) => line.endsWith(')') && line.startsWith("'"));
+      expect(arms).toEqual([`'${available}'|'{"status":"budget_exhausted"'*)`]);
+      expect(exhausted.startsWith('{"status":"budget_exhausted"')).toBe(true);
+      expect(lines.filter((line) => /^exit\b/.test(line))).toEqual(['exit 0 ;;']);
+    });
+
+    it('warns in an annotation and in the job summary, and cannot fail the job', () => {
+      expect(step).toContain('echo "::warning::$message');
+      expect(step).toContain('>> "$GITHUB_STEP_SUMMARY"');
+      expect(step).not.toContain('::error::');
+      expect(lines).toContain('continue-on-error: true');
+      // Under the runner's `bash -e` a failed curl must not end the script, and the answer is
+      // made one capped line before it is echoed (a body line starting `::` is a command).
+      const curl = lines.filter((line) => line.includes('curl '));
+      expect(curl).toHaveLength(1);
+      expect(curl[0]).toMatch(/\| tr -d '\\r\\n' \| head -c 200 \|\| true\)$/);
+      expect(curl[0]).not.toMatch(/--fail|\s-f\b/);
+      expect(step).not.toMatch(/\bexit +(?!0\b)/);
+      expect(step).not.toMatch(/^\s*(false|set -[a-z]*)\s*$/m);
+    });
   });
 
   // Owner decision, Sidiar, 2026-12-24 (Story 8.2, review decision 6).

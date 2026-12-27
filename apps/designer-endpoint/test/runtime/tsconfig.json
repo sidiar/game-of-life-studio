@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // The runtime suite's own program: Worker types plus the integration's `cloudflare:test`
+    // module, and `Cloudflare.Env` declared from the Worker's own `Env` (env.d.ts).
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["./**/*.ts"]
+}

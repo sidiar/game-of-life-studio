@@ -38,7 +38,7 @@ import { VisitorTokenSchema } from './visitorToken';
 // description, summaries) rejects control characters other than a line break or a tab (second
 // review, 2026-12-21; line breaks and tabs allowed on the third review). The bounds keep
 // each field sane, but they multiply, so they do not bound the body: the body as a whole is capped
-// separately (`MAX_REQUEST_BODY_BYTES`, which is what bounds the cost the ledger reserves), because
+// separately (`MAX_REQUEST_BODY_BYTES`, which is what bounds the body's share of the cost the ledger reserves), because
 // a parsed object has no body to measure.
 
 const RuleActionSchema = SurvivalRuleSchema.shape.payload.shape.action;

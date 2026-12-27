@@ -6,5 +6,7 @@
     // explicit for the same reason as in tsconfig.json: only the types this program means to have.
     "types": ["node"]
   },
-  "include": ["scripts", "test"]
+  "include": ["scripts", "test"],
+  // The runtime suite is its own program (test/runtime/tsconfig.json): Worker types, not Node's.
+  "exclude": ["test/runtime"]
 }

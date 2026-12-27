@@ -9,15 +9,22 @@ import {
   postDesign,
   URL_BASE,
 } from '../test/requests';
+import { createTestDeps } from '../test/fakePorts';
 import { createCannedDesigner } from './cannedDesigner';
 import { parseOriginPolicy } from './cors';
 import { RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
 import { handleRequest, type EndpointDeps } from './handleRequest';
 
-const deps: EndpointDeps = {
-  allowedOrigins: parseOriginPolicy({ ALLOWED_ORIGINS: ALLOWED }),
-  designer: createCannedDesigner(),
-};
+// Generous limits: these tests are about the pipeline around the limits, which
+// `handleRequestLimits.test.ts` covers.
+const { deps } = createTestDeps({
+  limits: {
+    monthlyCapMicroUsd: 1_000_000_000,
+    dailyCapMicroUsd: 1_000_000_000,
+    visitorLimit10Min: 100_000,
+    visitorLimitDay: 100_000,
+  },
+});
 
 async function send(request: Request, with_: EndpointDeps = deps): Promise<Response> {
   return assertEveryResponse(await handleRequest(request, with_));
@@ -199,7 +206,8 @@ const overCap = 'x'.repeat(MAX_REQUEST_BODY_BYTES + 1);
 // Every non-200 status of FD5, each for an allowed origin: every one must carry the CORS header,
 // or the browser hides the status from the page and it sees a network error instead.
 describe.each([
-  ['404, another path', () => request('/v1/status'), 404, 'not_found'],
+  ['404, another path', () => request('/v1/other'), 404, 'not_found'],
+  ['404, the status path with a trailing slash', () => request('/v1/status/'), 404, 'not_found'],
   [
     '404, a path with a trailing slash',
     () => request('/v1/design/', { method: 'POST' }),
@@ -233,12 +241,8 @@ describe.each([
   ],
   ['413, without Content-Length', () => postDesign(overCap), 413, 'payload_too_large'],
   ['400, unparseable JSON', () => postDesign('{"type":'), 400, 'bad_request'],
-  [
-    '400, a malformed visitor token',
-    () => postDesign(JSON.stringify({ ...minimalRequests().names, visitor: 'nope' })),
-    400,
-    'bad_request',
-  ],
+  ['400, a JSON value that is not an object', () => postDesign('[1]'), 400, 'bad_request'],
+  ['400, JSON null', () => postDesign('null'), 400, 'bad_request'],
   [
     '400, a structurally malformed body (rules is not a list)',
     () =>

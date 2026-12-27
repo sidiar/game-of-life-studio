@@ -857,7 +857,7 @@ describe('the 96 KB request body', () => {
   //
   // It is NOT the schema maximum, and is not meant to be: the field limits multiply, so the largest
   // body the schemas allow is over 1.2 MB (an `explain` with every list full and every field at its
-  // limit, measured on the second review). The body cap bounds the cost; the client measures each
+  // limit, measured on the second review). The body cap bounds the body's share of the cost; the client measures each
   // body and disables an action whose body is over it (owner decision, second review, 2026-12-21).
   it.each([
     ['ASCII text, mixed conditions', {}, 62_559],
