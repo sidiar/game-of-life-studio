@@ -12,13 +12,16 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      // Fixed test values: the real ones are secrets set per Worker, and `.dev.vars` is gitignored.
-      // ⚠️ Never an `ANTHROPIC_API_KEY`: without one the Worker answers `unavailable`, so this suite,
-      // which runs the real composition root, cannot reach the provider (Story 8.4).
+      // Fixed test values: the real ones are secrets set per Worker.
+      // ⚠️ Never a usable `ANTHROPIC_API_KEY`: without one the Worker answers `unavailable`, so this
+      // suite, which runs the real composition root, cannot reach the provider (Story 8.4). Set
+      // empty and not left out: a developer's gitignored `.dev.vars` beside `wrangler.jsonc` is
+      // loaded too, and a binding given here is what wins over it (both run, second review).
       miniflare: {
         bindings: {
           VISITOR_SALT: 'runtime-test-salt-0123456789abcdef0123',
           OPS_TOKEN: 'runtime-test-ops-token-0123456789abcdef',
+          ANTHROPIC_API_KEY: '',
         },
       },
     }),

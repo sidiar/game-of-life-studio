@@ -120,7 +120,7 @@ interface RequestKind {
   traitRepair: boolean;
 }
 
-/** What the pipeline decided: a fixed error, or an HTTP 200 body with its outcome. */
+/** What the pipeline decided: a fixed error, a failure of ours, or a 200 body with its outcome. */
 type DesignAnswer =
   | { kind: 'error'; status: number; error: ErrorClass }
   /** The designer threw, or its answer does not parse with its own schema: a bug of ours, a 500. */
@@ -160,12 +160,8 @@ async function handleDesign(
   if (answer.kind === 'error') return errorResponse(answer.status, answer.error, cors);
 
   if (answer.kind === 'failed') {
-    try {
-      if (deps.meter.snapshot().modelCalls > 0) {
-        await keep(deps, startedAt, answer.request, 'unavailable', true);
-      }
-    } catch {
-      // The 500 stands, whatever became of its record.
+    if (deps.meter.snapshot().modelCalls > 0) {
+      await keep(deps, startedAt, answer.request, 'unavailable', true);
     }
     return errorResponse(500, 'internal_error', cors);
   }
@@ -174,7 +170,10 @@ async function handleDesign(
   return jsonResponse(answer.body, cors);
 }
 
-/** What is kept of a request: its count, when it is to be counted, and its log record. */
+/**
+ * What is kept of a request: its count, when it is to be counted, and its log record. Neither can
+ * change the answer: a 200 whose record failed is still a 200, and a 500 still a 500.
+ */
 async function keep(
   deps: EndpointDeps,
   startedAt: number,
@@ -190,16 +189,20 @@ async function keep(
       // The answer is worth more than its count.
     }
   }
-  deps.log({
-    record: 'design',
-    ...request,
-    promptVersion,
-    model,
-    modelCalls,
-    ...tokens,
-    latencyMs: deps.now() - startedAt,
-    outcome,
-  });
+  try {
+    deps.log({
+      record: 'design',
+      ...request,
+      promptVersion,
+      model,
+      modelCalls,
+      ...tokens,
+      latencyMs: deps.now() - startedAt,
+      outcome,
+    });
+  } catch {
+    // Nor is it worth less than its record: a 200 made a 500 here would stay counted as it was.
+  }
 }
 
 /**

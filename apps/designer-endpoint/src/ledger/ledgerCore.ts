@@ -58,7 +58,8 @@ export type ReserveResult =
 /**
  * How a reservation ends. Which one applies is the provider designer's call (Story 8.4):
  * `usage` when the provider reported it, `rejected` when it refused the call with an error
- * response, `no_usage` when the call ended any other way (a timeout, a dropped connection).
+ * response or the call was never sent, `no_usage` when the call ended any other way (a timeout, a
+ * dropped connection).
  */
 export type SettleEnd =
   { kind: 'usage'; actualMicroUsd: number } | { kind: 'rejected' } | { kind: 'no_usage' };

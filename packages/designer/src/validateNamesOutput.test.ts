@@ -88,6 +88,24 @@ describe('validateNamesOutput', () => {
     ]);
   });
 
+  // Not format characters to Unicode, and nothing a reader sees either (Story 8.4's second review).
+  it.each([
+    ['a Hangul filler', '\u3164'],
+    ['a Hangul choseong filler', '\u115F'],
+    ['variation selectors', '\uFE0F\uFE0F'],
+    ['U+034F', '\u034F'],
+    ['fillers around a space', '\u3164 \uFFA0'],
+  ])('rejects a name of nothing but %s', (_label, name) => {
+    expect(errorsOf(withFirst(name))).toEqual([
+      `name 1 ${JSON.stringify(name)} has no visible characters`,
+    ]);
+  });
+
+  it('keeps a default-ignorable character inside a visible name', () => {
+    expect(check(withFirst('Coral\uFE0F Bloom')).ok).toBe(true);
+    expect(check(withFirst('\uD55C\u3164\uAE00')).ok).toBe(true);
+  });
+
   it('reports a control character as well when nothing else in the name is visible', () => {
     // A tab between two format characters survives `trim`, so both faults are present.
     expect(errorsOf(withFirst('\u200b\t\u200b'))).toEqual([
@@ -237,6 +255,13 @@ describe('validateNamesOutput', () => {
       ['an accent', 'A\u00f1o Nuevo', 'ano'],
       ['a struck-through letter', 'Spiral\u0335', 'spiral'],
       ['a Cyrillic lookalike', 'Spir\u0430l', 'spiral'],
+      // Each reading takes every symbol one way; this name needs one each way.
+      ['a circled letter beside a symbol that folds to letters', '\u24C8piral\u2122', 'spiral'],
+      ['a parenthesized letter', '\u24AEpiral', 'spiral'],
+      // A filler draws a blank, and is removed, not read as a space.
+      ['two words joined by a Hangul filler', 'Spiral\u3164Fern', 'spiral'],
+      // Split words before the fold, joins them now, as U+200B always did.
+      ['two words joined by an unassigned default-ignorable', 'Spiral\u2065Fern', 'spiral'],
     ])('keeps %s apart', (_label, name, entry) => {
       expect(check(besides(name), { blocklist: [entry] }).ok).toBe(true);
     });
@@ -375,7 +400,7 @@ it('createNamesValidator gives each answer the verdict validateNamesOutput gives
     blocklist: prepareBlocklist(['moss']),
   };
   const validate = createNamesValidator(context);
-  // Twice each, interleaved: no answer leaves anything behind for the next.
+  // `FIVE` twice, around other answers: no answer leaves anything behind for the next.
   for (const names of [FIVE, besides('New Reef'), FIVE, 'no list', withFirst('Moss')]) {
     expect(validate({ names })).toEqual(validateNamesOutput({ names }, context));
   }

@@ -289,6 +289,21 @@ describe('the counts', () => {
     expect(await response.json()).toMatchObject({ outcome: 'ok' });
     expect(records).toHaveLength(1);
   });
+
+  // Counted as `ok` already: a 500 here would leave the month saying one thing and the client another.
+  it('stand, and so does the answer, when the log fails', async () => {
+    const { deps, ledger } = createTestDeps();
+    const log = vi.fn(() => {
+      throw new Error('no log');
+    });
+    const response = await handleRequest(postDesign(names()), { ...deps, log });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ outcome: 'ok' });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(ledger.storage('ledger:2026-12').get('counts')).toMatchObject({
+      requests: { 'names@1': { ok: 1 } },
+    });
+  });
 });
 
 it('puts no request value in the line, nor in the counts', async () => {

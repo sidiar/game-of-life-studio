@@ -78,8 +78,8 @@ describe('the composition root', () => {
     void response.then(() => {
       finished = true;
     });
-    // Resolves to nothing, and only after the answer: the settle, the count and the log line are
-    // all awaited inside it.
+    // Resolves to nothing, and only after the answer, so whatever the pipeline awaits is inside it.
+    // No key here: this request ends `unavailable` with a log line, and no settle or count to wait for.
     expect(await kept[0]).toBeUndefined();
     expect(finished).toBe(true);
   });
