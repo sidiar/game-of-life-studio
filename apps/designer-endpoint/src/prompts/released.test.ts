@@ -56,6 +56,15 @@ describe('released prompt versions', () => {
     }
   });
 
+  // The floor gates the first call too: above the ceiling a call would be cut short of what the
+  // version says it needs, and at zero a call with no time left would be reserved and sent.
+  it('every active version asks for some time, and for no more than one call is given', () => {
+    for (const version of Object.values(ACTIVE_PROMPTS)) {
+      expect(version.minCallMs).toBeGreaterThan(0);
+      expect(version.minCallMs).toBeLessThanOrEqual(version.callTimeoutMs);
+    }
+  });
+
   it.each([
     ['id', { id: 'names@2' }],
     ['type', { type: 'explain' }],

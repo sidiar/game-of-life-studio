@@ -171,8 +171,9 @@ describe('one model call', () => {
     expect(reports[0]?.usage === null).toBe(end !== 'usage');
   });
 
-  // The SDK's own timer, on a faked clock: the deadline cuts a call short, and without that the
-  // version's own ceiling does.
+  // The SDK's own timer, faked; the designer's `now` stands still, but for the last test, where
+  // the ledger's answer moves it. The deadline cuts a call short, and without that the version's
+  // own ceiling does.
   describe('cut off after it was sent is a timeout, kept as spent', () => {
     beforeEach(() => {
       vi.useFakeTimers();
@@ -200,6 +201,52 @@ describe('one model call', () => {
         spentMicroUsd: worstCaseMicroUsd(spec),
         open: {},
       });
+    });
+
+    // The call gets what is left after the ledger answered, not what was left before it was asked.
+    it('by the deadline, counted from after the ledger answered', async () => {
+      let now = TEST_NOW;
+      const inner = createLedgerGate(createFakeLedger(), TEST_LIMITS, () => now);
+      const { designer, provider, reports } = setup([hanging], {
+        now: () => now,
+        gate: {
+          ...inner,
+          reserve: async (spec) => {
+            const reservation = await inner.reserve(spec);
+            now += 3000;
+            return reservation;
+          },
+        },
+      });
+      const answer = designer.suggestNames({ ...INPUT, deadlineMs: 8000 }, SIGNAL);
+      let ended = false;
+      void answer.then(() => {
+        ended = true;
+      });
+      await vi.advanceTimersByTimeAsync(4999);
+      expect([provider.requests.length, ended]).toEqual([1, false]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await answer).toEqual({ outcome: 'timeout', promptVersion: 'names@1' });
+      expect(reports).toHaveLength(1);
+    });
+
+    // One reading of the clock for the floor and for the call's time: with two, a clock that
+    // moves between them would send a call with less than the floor.
+    it('at the floor and not a millisecond under it, on a clock that moves at every reading', async () => {
+      let now = TEST_NOW;
+      const gate = createLedgerGate(createFakeLedger(), TEST_LIMITS, () => TEST_NOW);
+      const { designer, provider } = setup([hanging], { now: () => now++, gate });
+      // Read at entry, before the reservation and after the grant: two readings later, the floor.
+      const deadlineMs = NAMES_1.minCallMs + 2;
+      const answer = designer.suggestNames({ ...INPUT, deadlineMs }, SIGNAL);
+      let ended = false;
+      void answer.then(() => {
+        ended = true;
+      });
+      await vi.advanceTimersByTimeAsync(NAMES_1.minCallMs - 1);
+      expect([provider.requests.length, ended]).toEqual([1, false]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await answer).toMatchObject({ outcome: 'timeout' });
     });
   });
 

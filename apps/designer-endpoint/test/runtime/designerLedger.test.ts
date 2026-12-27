@@ -142,6 +142,9 @@ describe("the month's counts, through RPC", () => {
 
 describe('the Worker, through its default export', () => {
   it('answers POST /v1/design unavailable without a provider key, before any object', async () => {
+    // Checked before the request is made: the config's empty binding is what keeps a developer's
+    // `.dev.vars` key out of this suite, and a usable key here would make the request a paid call.
+    expect((env as { ANTHROPIC_API_KEY?: unknown }).ANTHROPIC_API_KEY).toBe('');
     const response = await exports.default.fetch('https://endpoint.example/v1/design', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN },

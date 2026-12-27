@@ -141,11 +141,9 @@ export function createPromptRunner({
       failure: { outcome, ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) },
     });
 
-    const outOfTime = () => deadlineAt - now() < version.minCallMs;
-
     // Nobody is waiting, or no answer could come in time: not worth a reservation.
     if (signal.aborted) return failed('unavailable');
-    if (outOfTime()) return failed('timeout');
+    if (deadlineAt - now() < version.minCallMs) return failed('timeout');
     let reservation: ReserveResult;
     try {
       reservation = await gate.reserve(modelCallSpec(version, message));
@@ -162,11 +160,13 @@ export function createPromptRunner({
       await settle(handle, { kind: 'rejected' });
       return failed('unavailable');
     }
-    if (outOfTime()) {
+    // Read once: the time the floor was checked on is the time the call is given.
+    const left = deadlineAt - now();
+    if (left < version.minCallMs) {
       await settle(handle, { kind: 'rejected' });
       return failed('timeout');
     }
-    const timeout = Math.min(version.callTimeoutMs, deadlineAt - now());
+    const timeout = Math.min(version.callTimeoutMs, left);
 
     const report = (usage: TokenUsage | null) =>
       onModelCall?.({ promptVersion: version.id, model: version.model, usage });

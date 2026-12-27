@@ -76,9 +76,10 @@ export type NamesVerdict = { ok: true; names: string[] } | { ok: false; errors: 
  *
  * A control character (`\p{Cc}`, a newline say) is rejected outright, and so is a name with nothing
  * left once whitespace and the characters that do not show are removed (`\p{Cf}`, U+200B say, and
- * the default-ignorable ones, a Hangul filler or a lone variation selector). Neither is folded
- * into `nameKey`: stripping format characters there would change what counts as a duplicate
- * everywhere it is used and break scripts that need ZWJ/ZWNJ (owner decision, 2026-12-21).
+ * the default-ignorable ones, a Hangul filler or a lone variation selector; the Braille blank,
+ * U+2800, with them). Neither is folded into `nameKey`: stripping format characters there would
+ * change what counts as a duplicate everywhere it is used and break scripts that need ZWJ/ZWNJ
+ * (owner decision, 2026-12-21).
  */
 export function validateNamesOutput(
   output: unknown,
@@ -165,8 +166,10 @@ const CONTROL = /\p{Cc}/u;
 // Both properties: 32 format characters are not default-ignorable (U+0600, say), and the Hangul
 // fillers and the variation selectors are default-ignorable but not format characters.
 const NOT_RENDERED = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
-// The same set and whitespace: a name of nothing else shows as blank (U+3164 is the usual one).
-const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\s]/gu;
+// The same set, whitespace and the Braille blank (U+2800, a symbol to Unicode and an empty cell to
+// a reader): a name of nothing else shows as blank (U+3164 is the usual one). Not in `NOT_RENDERED`:
+// between two words U+2800 separates them, as a space does.
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\s\u2800]/gu;
 const NON_WORD = /[^\p{L}\p{M}\p{N}]+/gu;
 
 /**

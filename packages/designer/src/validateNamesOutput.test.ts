@@ -95,6 +95,8 @@ describe('validateNamesOutput', () => {
     ['variation selectors', '\uFE0F\uFE0F'],
     ['U+034F', '\u034F'],
     ['fillers around a space', '\u3164 \uFFA0'],
+    ['Braille blanks', '\u2800\u2800'],
+    ['a Braille blank and a filler', '\u2800\u3164'],
   ])('rejects a name of nothing but %s', (_label, name) => {
     expect(errorsOf(withFirst(name))).toEqual([
       `name 1 ${JSON.stringify(name)} has no visible characters`,
@@ -104,6 +106,7 @@ describe('validateNamesOutput', () => {
   it('keeps a default-ignorable character inside a visible name', () => {
     expect(check(withFirst('Coral\uFE0F Bloom')).ok).toBe(true);
     expect(check(withFirst('\uD55C\u3164\uAE00')).ok).toBe(true);
+    expect(check(withFirst('\u2801\u2800\u2803')).ok).toBe(true);
   });
 
   it('reports a control character as well when nothing else in the name is visible', () => {
