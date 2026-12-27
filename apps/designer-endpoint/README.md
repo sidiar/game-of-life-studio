@@ -113,8 +113,11 @@ output: if a later wrangler advises adding a variable to production, read the ad
 table below before acting on it.
 
 **After every production deploy, by either path, run the `GET /v1/status` smoke** described under
-`VISITOR_SALT` above: nothing else checks that production has its salt, and the workflow below does
-not run it.
+`VISITOR_SALT` above: nothing else checks that production has its salt. The workflow below runs it for production
+(a minute after the deploy, and once more a minute later) and only **warns** when the answer is
+not `available` or `budget_exhausted`: the job still ends green, so read its annotations. On the
+first production deploy the warning is expected (the salt is set after the Worker exists): set the
+salt, then smoke by hand (owner decision 2026-12-27, Story 8.3's third review).
 
 Or Actions → **Deploy designer endpoint** → Run workflow, choosing the environment
 (`.github/workflows/deploy-designer-endpoint.yml`). The job runs the repo's lint (which carries the

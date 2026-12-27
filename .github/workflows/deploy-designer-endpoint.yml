@@ -90,3 +90,25 @@ jobs:
           else
             npx wrangler deploy --env=""
           fi
+
+      # The production smoke (owner decision 2026-12-27, Story 8.3's third review): nothing else
+      # checks that production has its `VISITOR_SALT`. It WARNS and never fails the job: the first
+      # production deploy is salt-less by construction (the salt is set on the Worker after it
+      # exists), so a failing step would need a bypass. Waits a minute first (a request seconds after
+      # a deploy was answered by the previous version, README), and asks once more a minute later,
+      # since a throttled address or a ledger hiccup also reads `unavailable`.
+      - name: Smoke production status
+        if: inputs.environment == 'production'
+        run: |
+          url=https://gol-designer-endpoint.sidiar.workers.dev/v1/status
+          for attempt in 1 2; do
+            sleep 60
+            body=$(curl -s --max-time 15 "$url" || true)
+            case "$body" in
+              '{"status":"available"}'|'{"status":"budget_exhausted"'*)
+                echo "Production status: $body"
+                exit 0 ;;
+            esac
+            echo "Attempt $attempt: production status was '$body'"
+          done
+          echo "::warning::Production /v1/status is not available after two tries ('$body'). If this was the first deploy, set VISITOR_SALT now (README, VISITOR_SALT) and smoke by hand; otherwise check the salt, the limits and the bindings."

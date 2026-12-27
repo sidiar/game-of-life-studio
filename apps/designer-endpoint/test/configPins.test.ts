@@ -187,6 +187,17 @@ describe('the deploy workflows', () => {
     expect(triggers).toEqual(['workflow_dispatch']);
   });
 
+  // Owner decision 2026-12-27 (Story 8.3's third review): production's deploy smokes
+  // `GET /v1/status` and only warns, so the salt-less first deploy still ends green.
+  it('smoke production status after the deploy, warning and never failing the job', () => {
+    const step = deploy.slice(deploy.indexOf('- name: Smoke production status'));
+    expect(step).toContain("if: inputs.environment == 'production'");
+    expect(step).toContain('https://gol-designer-endpoint.sidiar.workers.dev/v1/status');
+    expect(step).toContain('::warning::');
+    expect(step).not.toMatch(/exit [1-9]/);
+    expect(step).not.toContain('::error::');
+  });
+
   // Owner decision, Sidiar, 2026-12-24 (Story 8.2, review decision 6).
   it('refuse production from any ref but main, as the first step', () => {
     // The guard is read from the FIRST step's own lines, not from anywhere in the file: the same
