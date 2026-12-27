@@ -65,8 +65,8 @@ export type NamesVerdict = { ok: true; names: string[] } | { ok: false; errors: 
  * suggestion, never a blocklist entry, so the list cannot leak through the repair prompt.
  *
  * A blocklist entry matches by WORDS: the name and the entry are each split into words on any run
- * of characters that is not a letter, a combining mark or a digit (after removing format
- * characters, see `wordKeys`), and the entry matches when its words equal the
+ * of characters that is not a letter, a combining mark or a digit (after folding compatibility
+ * forms and removing characters that do not show, see `wordKeys`), and the entry matches when its words equal the
  * name's or appear in it as a contiguous run. So `spiral` blocks "Spiral-Fern", "Spiral!" and
  * "Quiet_Spiral", and a two-word entry matches as a phrase. Whole-name equality alone could never
  * anticipate what a model writes, and substring matching would reject innocent names that merely
@@ -160,38 +160,48 @@ function readNames(output: unknown): unknown {
 
 const CONTROL = /\p{Cc}/u;
 const INVISIBLE = /[\p{Cf}\s]/gu;
-const NOT_RENDERED = /[\p{Cf}\uFE00-\uFE0F\u034F\u{E0100}-\u{E01EF}]/gu;
-const NON_WORD = /[^\p{L}\p{M}\p{N}]+/u;
+// Both properties: 32 format characters are not default-ignorable (U+0600, say), and the Hangul
+// fillers and the variation selectors are default-ignorable but not format characters.
+const NOT_RENDERED = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+const NON_WORD = /[^\p{L}\p{M}\p{N}]+/gu;
 
 /**
  * The words of a name or a blocklist entry, each through `nameKey`, for the blocklist comparison
- * only. Normalised to NFC first (a decomposed `é` must meet a composed one), then format characters
- * (`\p{Cf}`: U+200B, a soft hyphen, ZWJ/ZWNJ), variation selectors and U+034F are removed, so
- * "Spi\u200bral" and "Spiral\uFE0F" are the word `spiral` they render as (the last two are combining
- * marks to Unicode, so counting marks as word characters would let them keep a blocked word alive);
- * then the text is split on runs that are neither a letter, a combining mark nor a
- * digit. Combining marks count as word characters, because the scripts that write vowels or tone as
- * marks (Devanagari, Thai, Arabic) would otherwise be cut at each mark and matched on what is left
- * (owner decision on the second review, 2026-12-21). ⚠️ So a mark that does show, on a Latin letter
- * ("Spiral\u0335"), still makes another word: stripping marks would also turn `año` into `ano`, and
- * the prompt is the defence there (Story 8.4). `nameKey`, duplicate detection and the name
- * the user sees keep all of them.
+ * only. Folded with NFKC first, so that a fullwidth letter or a ligature is the letter it looks like
+ * and a decomposed `é` meets a composed one; then every character a reader does not see is removed
+ * (a zero-width space, a soft hyphen, ZWJ/ZWNJ, variation selectors, the Hangul fillers), so
+ * "Spi\u200bral" and "Spiral\uFE0F" are the word `spiral` they render as (some of these are letters
+ * or combining marks to Unicode, and would keep a blocked word alive); then the text is split on
+ * runs that are neither a letter, a combining mark nor a digit. Combining marks count as word
+ * characters, because the scripts that write vowels or tone as marks (Devanagari, Thai, Arabic)
+ * would otherwise be cut at each mark and matched on what is left (owner decision on the second
+ * review, 2026-12-21). ⚠️ So a mark that does show, on a Latin letter ("Spiral\u0335"), still makes
+ * another word: stripping marks would also turn `año` into `ano`. Nor is a lookalike from another
+ * script (a Cyrillic `а`) folded. The prompt is the defence for both (Story 8.4). `nameKey`,
+ * duplicate detection and the name the user sees keep every character as it was.
  */
 function wordKeys(text: string): string[] {
   return text
-    .normalize('NFC')
+    .normalize('NFKC')
     .replace(NOT_RENDERED, '')
     .split(NON_WORD)
     .filter((word) => word.length > 0)
     .map(nameKey);
 }
 
-/** Do an entry's words appear in the name's as a contiguous run, starting at any word? */
+/**
+ * Do an entry's words appear in the name's as a contiguous run, starting at any word? The name is
+ * read twice, because NFKC turns some symbols into letters: "Ⓢpiral" is caught when they count as
+ * letters, and "Spiral™" (`spiraltm` once folded) or "´Spiral" when they separate words.
+ */
 function isBlocked(name: string, { byFirstWord }: PreparedBlocklist): boolean {
-  const words = wordKeys(name);
-  return words.some((word, start) =>
-    (byFirstWord.get(word) ?? []).some((rest) =>
-      rest.every((next, offset) => words[start + 1 + offset] === next),
-    ),
-  );
+  const symbolsSeparate = name.normalize('NFC').replace(NOT_RENDERED, '').replace(NON_WORD, ' ');
+  return [name, symbolsSeparate].some((reading) => {
+    const words = wordKeys(reading);
+    return words.some((word, start) =>
+      (byFirstWord.get(word) ?? []).some((rest) =>
+        rest.every((next, offset) => words[start + 1 + offset] === next),
+      ),
+    );
+  });
 }

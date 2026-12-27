@@ -2,7 +2,8 @@ import type { DesignerOutcome, DesignerRequestType } from '@gol/designer';
 import type { ModelId, PromptVersionId } from './requestMeter';
 
 /**
- * The CAP-7 record (RFC-009 Decision 9): one per `POST /v1/design` answered with HTTP 200. Every
+ * The CAP-7 record (RFC-009 Decision 9): one per `POST /v1/design` answered with HTTP 200, and one
+ * for a 500 that came after a model call (`unavailable`). Every
  * field is a number, a boolean, `null` or a string of a closed set defined in code, and none is
  * typed `string`, so a request value cannot be assigned to one (Decision L.4: no user text, no IP,
  * no visitor id). The platform stores the request's full URL beside a line, which is why a query

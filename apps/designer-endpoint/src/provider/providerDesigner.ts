@@ -154,10 +154,14 @@ export function createPromptRunner({
     if (!reservation.granted) return failed('budget_exhausted', reservation.retryAfterSeconds);
     const { handle } = reservation;
 
+    // The caller went, or the deadline passed, while the ledger answered. Nothing was sent, so
+    // nothing can be billed: `rejected` releases the reservation.
+    if (signal.aborted) {
+      await settle(handle, { kind: 'rejected' });
+      return failed('unavailable');
+    }
     const timeout = Math.min(version.callTimeoutMs, deadlineAt - now());
     if (timeout <= 0) {
-      // The deadline passed while the ledger answered. Nothing was sent, so nothing can be billed:
-      // `rejected` releases the reservation.
       await settle(handle, { kind: 'rejected' });
       return failed('timeout');
     }
@@ -257,13 +261,12 @@ function classifyError(error: unknown): { end: SettleEnd; outcome: DesignerFailu
 /**
  * The port's structural signal as the platform's own, which the SDK takes. Honoured when it fires,
  * relied on by nothing: on Workers a request's signal may never fire on a disconnect (not
- * verified, Story 8.2's review), so the deadline alone bounds a call.
+ * verified, Story 8.2's review), so the deadline alone bounds a call. The caller checks `aborted`
+ * just before, with nothing awaited between: an event that already fired is not repeated.
  */
 function forwardAbort(signal: DesignerAbortSignal) {
   const controller = new AbortController();
   const abort = () => controller.abort();
-  // It can have fired while the ledger answered, and an event is not repeated.
-  if (signal.aborted) abort();
   signal.addEventListener('abort', abort, { once: true });
   return {
     signal: controller.signal,

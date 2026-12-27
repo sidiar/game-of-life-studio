@@ -202,12 +202,43 @@ describe('validateNamesOutput', () => {
       ['a mid-word variation selector', 'Spi\uFE00ral'],
       ['a mid-word U+034F', 'Spi\u034Fral'],
       ['a supplementary variation selector', 'Spiral\u{E0100}'],
+      ['a Hangul filler', 'Spi\u3164ral'],
+      ['a Hangul choseong filler', 'Spi\u115Fral'],
+      ['a Hangul jungseong filler', 'Spi\u1160ral'],
+      ['a halfwidth Hangul filler', 'Spi\uFFA0ral'],
+      ['a Mongolian variation selector', 'Spi\u180Bral'],
+      ['the last Mongolian variation selector', 'Spi\u180Fral'],
+      ['a Khmer inherent vowel', 'Spi\u17B4ral'],
+      ['the other Khmer inherent vowel', 'Spi\u17B5ral'],
+      ['a format character that is not default-ignorable', 'Spi\u0600ral'],
     ])('removes %s before the split', (_label, name) => {
       expect(errorsOf(besides(name), { blocklist: ['spiral'] })).toEqual([
         `name 1 ${JSON.stringify(name)} is not allowed`,
       ]);
       // Still two names to `nameKey`: only the blocklist comparison changed.
       expect(nameKey(name)).not.toBe('spiral');
+    });
+
+    it.each([
+      ['fullwidth letters', '\uFF33\uFF50\uFF49\uFF52\uFF41\uFF4C'],
+      ['circled letters', '\u24C8\u24DF\u24D8\u24E1\u24D0\u24DB'],
+      ['a symbol that folds to letters, after the word', 'Spiral\u2122'],
+      ['a spacing accent, which folds to a mark, before it', '\u00B4Spiral'],
+      ['fullwidth letters and such a symbol', '\uFF53\uFF50\uFF49\uFF52\uFF41\uFF4C\u2122'],
+    ])('sees through %s', (_label, name) => {
+      expect(errorsOf(besides(name), { blocklist: ['spiral'] })).toEqual([
+        `name 1 ${JSON.stringify(name)} is not allowed`,
+      ]);
+      expect(nameKey(name)).not.toBe('spiral');
+    });
+
+    // Left to the prompt: folding these would also fold words that are different words.
+    it.each([
+      ['an accent', 'A\u00f1o Nuevo', 'ano'],
+      ['a struck-through letter', 'Spiral\u0335', 'spiral'],
+      ['a Cyrillic lookalike', 'Spir\u0430l', 'spiral'],
+    ])('keeps %s apart', (_label, name, entry) => {
+      expect(check(besides(name), { blocklist: [entry] }).ok).toBe(true);
     });
 
     it('removes format characters from an entry too', () => {
@@ -226,41 +257,68 @@ describe('validateNamesOutput', () => {
       expect(errors.join(' ')).not.toContain('secretword');
     });
 
-    // The rule as it was before the blocklist was prepared (Story 8.4): every entry split for every
-    // name, and compared at every word.
+    // The rule written the slow way, every entry split for every name and compared at every word. In
+    // two forms: today's, and the one before the fold (NFC, and a shorter set of unseen characters),
+    // which today's may only add to.
     it('gives the verdict of comparing every entry with every run of words', () => {
-      const words = (text: string) =>
+      const split = (text: string) =>
         text
-          .normalize('NFC')
-          .replace(/[\p{Cf}\uFE00-\uFE0F\u034F\u{E0100}-\u{E01EF}]/gu, '')
           .split(/[^\p{L}\p{M}\p{N}]+/u)
           .filter((word) => word.length > 0)
           .map(nameKey);
+      const holds = (words: string[], run: string[]) =>
+        run.length > 0 && words.some((_word, at) => run.every((word, i) => words[at + i] === word));
+
+      const seen = (text: string) => text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
+      const folded = (text: string) => split(seen(text.normalize('NFKC')));
       const blocked = (name: string, entries: string[]) =>
-        entries
-          .map(words)
-          .filter((run) => run.length > 0)
-          .some((run) =>
-            words(name).some((_word, at) => run.every((word, i) => words(name)[at + i] === word)),
-          );
+        entries.some(
+          (entry) =>
+            holds(folded(name), folded(entry)) ||
+            // A symbol as a separator, even one that folds to letters: split first, then fold.
+            holds(split(seen(name.normalize('NFC'))).flatMap(folded), folded(entry)),
+        );
+      const before = (text: string) =>
+        split(
+          text.normalize('NFC').replace(/[\p{Cf}\uFE00-\uFE0F\u034F\u{E0100}-\u{E01EF}]/gu, ''),
+        );
+
       // Few words and many separators, so entries often match, share a first word or run past the
       // end of the name.
-      const word = fc.constantFrom('a', 'b', 'B', 'ab', '\u00e9', 'e\u0301', 'a\u200bb', 'a\uFE0F');
-      const gap = fc.constantFrom(' ', '-', '  ', '!', '');
-      const text = fc
-        .array(fc.tuple(word, gap), { maxLength: 5 })
-        .map((parts) => parts.flat().join(''));
-      let hits = 0;
+      const plain = ['a', 'b', 'B', 'ab', '\u00e9', 'e\u0301', 'a\u200bb', 'a\uFE0F', 'a\u0600b'];
+      const folding = ['\uFF41', '\uFF42', 'a\u3164b', '\u24D0', 'a\u17B4', '\u00aa'];
+      const gaps = [' ', '-', '  ', '!', ''];
+      const textOf = (words: string[], between: string[]) =>
+        fc
+          .array(fc.tuple(fc.constantFrom(...words), fc.constantFrom(...between)), { maxLength: 5 })
+          .map((parts) => parts.flat().join(''));
+      const name = textOf([...plain, ...folding], [...gaps, '\u2122', '\u00B4', '\u2121']);
+      const list = (words: string[]) => fc.array(textOf(words, gaps), { maxLength: 4 });
+      const isBlocked = (text: string, blocklist: string[]) =>
+        errorsOf(withFirst(text), { blocklist }).some((error) =>
+          /^name 1 .* is not allowed$/u.test(error),
+        );
+
+      const hits = { now: 0, before: 0 };
       fc.assert(
-        fc.property(text, fc.array(text, { maxLength: 4 }), (name, blocklist) => {
-          const expected = name.trim() !== '' && blocked(name, blocklist);
-          const errors = errorsOf(withFirst(name), { blocklist });
-          expect(errors.some((error) => /^name 1 .* is not allowed$/u.test(error))).toBe(expected);
-          if (expected) hits += 1;
+        fc.property(name, list([...plain, ...folding]), (text, blocklist) => {
+          const expected = seen(text).trim() !== '' && blocked(text, blocklist);
+          expect(isBlocked(text, blocklist)).toBe(expected);
+          if (expected) hits.now += 1;
         }),
-        { numRuns: 500 },
+        { numRuns: 1000 },
       );
-      expect(hits).toBeGreaterThan(20);
+      // For entries the fold leaves alone, as every entry of the endpoint's list is.
+      fc.assert(
+        fc.property(name, list(plain), (text, blocklist) => {
+          if (!blocklist.some((entry) => holds(before(text), before(entry)))) return;
+          hits.before += 1;
+          expect(isBlocked(text, blocklist)).toBe(true);
+        }),
+        { numRuns: 1000 },
+      );
+      expect(hits.now).toBeGreaterThan(40);
+      expect(hits.before).toBeGreaterThan(40);
     });
 
     it('accepts everything with an empty blocklist', () => {

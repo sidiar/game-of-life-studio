@@ -16,6 +16,16 @@ it('holds only lower-case entries that each block their own name', () => {
   }
 });
 
+// The comparison folds with NFKC and drops what does not show: no entry may mean something else after.
+it('holds no entry the comparison would change', () => {
+  for (const entry of BLOCKED_ENTRIES) {
+    const folded = entry
+      .normalize('NFKC')
+      .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
+    expect(folded).toBe(entry.normalize('NFC'));
+  }
+});
+
 it.each(['Shit Storm', 'La MIERDA Roja', 'cabron', 'Hijo de Puta', 'Son of a Bitch'])(
   'blocks %s',
   (name) => {

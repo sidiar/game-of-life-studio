@@ -212,11 +212,11 @@ describe('one model call', () => {
     expect(methods()).toEqual([]);
   });
 
-  it('is not sent when the caller goes while the ledger answers', async () => {
+  it('is not sent, and released, when the caller goes while the ledger answers', async () => {
     const controller = new AbortController();
     const inner = createLedgerGate(createFakeLedger(), TEST_LIMITS, () => TEST_NOW);
     const ends: SettleEnd[] = [];
-    const { designer, provider } = setup([hanging], {
+    const { designer, provider, reports } = setup([], {
       gate: {
         reserve: (spec) => {
           controller.abort();
@@ -230,10 +230,10 @@ describe('one model call', () => {
     expect(await designer.suggestNames(INPUT, controller.signal)).toMatchObject({
       outcome: 'unavailable',
     });
-    // The SDK refuses an aborted signal before it calls `fetch`. The reservation is still kept as
-    // spent: an aborted call is `no_usage` whenever it was aborted (Story 8.4's FD4).
+    // Nothing was sent, so nothing can be billed, and no call is reported.
     expect(provider.requests).toEqual([]);
-    expect(ends).toEqual([{ kind: 'no_usage' }]);
+    expect(ends).toEqual([{ kind: 'rejected' }]);
+    expect(reports).toEqual([]);
   });
 
   it('is not sent, and released, when the deadline passed while the ledger answered', async () => {

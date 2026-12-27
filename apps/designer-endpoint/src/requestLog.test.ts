@@ -181,7 +181,7 @@ describe('one record per 200', () => {
     expect(ledger.calls).toEqual([]);
   });
 
-  it('and none, and no count, for a 500', async () => {
+  it('and none, and no count, for a 500 with no model call', async () => {
     const { deps, records, ledger } = createTestDeps();
     const lying = { outcome: 'ok', result: { names: ['one'] } };
     const designer = { ...deps.designer, suggestNames: async () => lying };
@@ -192,6 +192,58 @@ describe('one record per 200', () => {
     expect(response.status).toBe(500);
     expect(records).toEqual([]);
     expect(ledger.calls.map((c) => c.method)).toEqual(['recordVisit']);
+  });
+
+  // Our own bug after a paid call (owner decision on Story 8.4's review, 2026-12-27).
+  describe('and one for a 500 after a model call, counted', () => {
+    const breaks: [string, () => unknown][] = [
+      ['an answer that does not parse', () => ({ outcome: 'ok', result: { names: ['one'] } })],
+      [
+        'a throw after the settled call',
+        () => {
+          throw new Error('a bug');
+        },
+      ],
+    ];
+    /** The real designer makes and settles its call; then the request breaks. */
+    const broken = (then: () => unknown) => {
+      const test = createTestDeps();
+      const { designer } = test.deps;
+      if (designer === null) throw new Error('the test needs a designer');
+      const suggestNames: typeof designer.suggestNames = async (input, signal) => {
+        await designer.suggestNames(input, signal);
+        return then() as never;
+      };
+      return { ...test, deps: { ...test.deps, designer: { ...designer, suggestNames } } };
+    };
+    const expect500 = async (deps: EndpointDeps) => {
+      const response = await handleRequest(postDesign(names()), deps);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'internal_error' });
+    };
+
+    it.each(breaks)('%s', async (_label, then) => {
+      const { deps, records, ledger } = broken(then);
+      await expect500(deps);
+      expect(records).toMatchObject([
+        { type: 'names', ...VERSION, modelCalls: 1, inputTokens: 1000, outcome: 'unavailable' },
+      ]);
+      expect(Object.keys(records[0] ?? {})).toEqual(FIELDS);
+      expect(ledger.calls.filter((c) => c.method === 'recordRequest')).toHaveLength(1);
+      expect(ledger.storage('ledger:2026-12').get('counts')).toMatchObject({
+        requests: { 'names@1': { unavailable: 1 } },
+        modelCalls: 1,
+      });
+    });
+
+    it.each(breaks)('%s, when the count and the log fail too', async (_label, then) => {
+      const { deps } = broken(then);
+      const log = vi.fn(() => {
+        throw new Error('no log');
+      });
+      await expect500({ ...deps, counts: createRequestCounts(createFailingLedger()), log });
+      expect(log).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('refuses a query string before the throttle', async () => {

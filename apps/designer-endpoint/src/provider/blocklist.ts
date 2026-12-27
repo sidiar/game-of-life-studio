@@ -8,8 +8,8 @@ import { prepareBlocklist, type PreparedBlocklist } from '@gol/designer';
 // ⚠️ A word that is innocent in the other language, or in ordinary use, is left out on purpose,
 // because an entry rejects every name that holds it: `rape` (Spanish: monkfish), `negro` (Spanish:
 // black), `heroína` (Spanish: heroine), `cock`, `hoe`, `dyke`, `coon`, `capullo` (a bud), `mariquita` (a
-// ladybird), `coger`, `concha`, `paja`, `kill`, `blood`, `dead`, `weed`, `crack`, `ecstasy`. The prompt is what guards those. A combining mark on a Latin letter also gets past the list
-// (`wordKeys` in @gol/designer says why).
+// ladybird), `coger`, `concha`, `paja`, `kill`, `blood`, `dead`, `weed`, `crack`, `ecstasy`. The prompt is what guards those. A combining mark on a Latin letter and a lookalike letter from
+// another script also get past the list (`wordKeys` in @gol/designer says why).
 //
 // Accents are not folded by the comparison, so a Spanish word is listed with and without its own.
 

@@ -64,7 +64,8 @@ export const IP_THROTTLE_RETRY_SECONDS = 60;
 /**
  * The fixed error classes of a non-200 answer. A body never echoes input and never carries Zod
  * issues: 200 is for a request the endpoint understood, and anything else is not an outcome of the
- * designer, so it gets no log record and no count.
+ * designer, so it gets no log record and no count, but for a 500 after a model call (`failed` in
+ * `DesignAnswer`).
  */
 type ErrorClass =
   | 'origin_not_allowed'
@@ -122,6 +123,8 @@ interface RequestKind {
 /** What the pipeline decided: a fixed error, or an HTTP 200 body with its outcome. */
 type DesignAnswer =
   | { kind: 'error'; status: number; error: ErrorClass }
+  /** The designer threw, or its answer does not parse with its own schema: a bug of ours, a 500. */
+  | { kind: 'failed'; request: RequestKind }
   | {
       kind: 'outcome';
       request: RequestKind;
@@ -134,7 +137,9 @@ type DesignAnswer =
 /**
  * `POST /v1/design` after the routing: the answer, and then what is kept of it (RFC-009 Decision 9).
  * Every HTTP 200, wherever it was decided, writes one log record; a non-200 is not an outcome of
- * the designer and writes none. Only a request that reached the designer is also counted in the
+ * the designer and writes none, with one exception: a 500 after a model call is counted and logged
+ * as `unavailable`, what the client makes of it, so that the spend it left has its calls and tokens
+ * beside it (owner decision, 2026-12-27, Story 8.4's review). Only a request that reached the designer is also counted in the
  * ledger, so that one held by the throttle or the visitor window cannot spend Durable Object
  * writes through the counts.
  */
@@ -154,9 +159,31 @@ async function handleDesign(
   const answer = await answerDesign(request, deps);
   if (answer.kind === 'error') return errorResponse(answer.status, answer.error, cors);
 
+  if (answer.kind === 'failed') {
+    try {
+      if (deps.meter.snapshot().modelCalls > 0) {
+        await keep(deps, startedAt, answer.request, 'unavailable', true);
+      }
+    } catch {
+      // The 500 stands, whatever became of its record.
+    }
+    return errorResponse(500, 'internal_error', cors);
+  }
+
+  await keep(deps, startedAt, answer.request, answer.outcome, answer.dispatched);
+  return jsonResponse(answer.body, cors);
+}
+
+/** What is kept of a request: its count, when it is to be counted, and its log record. */
+async function keep(
+  deps: EndpointDeps,
+  startedAt: number,
+  request: RequestKind,
+  outcome: DesignerOutcome,
+  counted: boolean,
+): Promise<void> {
   const { promptVersion, model, modelCalls, tokens } = deps.meter.snapshot();
-  const { outcome } = answer;
-  if (answer.dispatched) {
+  if (counted) {
     try {
       await deps.counts?.record(startedAt, { promptVersion, outcome, modelCalls, tokens });
     } catch {
@@ -165,7 +192,7 @@ async function handleDesign(
   }
   deps.log({
     record: 'design',
-    ...answer.request,
+    ...request,
     promptVersion,
     model,
     modelCalls,
@@ -173,7 +200,6 @@ async function handleDesign(
     latencyMs: deps.now() - startedAt,
     outcome,
   });
-  return jsonResponse(answer.body, cors);
 }
 
 /**
@@ -231,12 +257,15 @@ async function answerDesign(request: Request, deps: EndpointDeps): Promise<Desig
   }
   if (!visit.allowed) return refused('rate_limited', visit.retryAfterSeconds);
 
-  const result = await dispatch(parsed, designer, request.signal);
-  // Every ANSWER is still parsed with its full result schema: that is where correctness lives.
-  const outgoing = RESPONSE_SCHEMAS[parsed.type].safeParse(result);
-  if (!outgoing.success) return error(500, 'internal_error');
-  const { data } = outgoing;
-  return { kind: 'outcome', request: kind, outcome: data.outcome, body: data, dispatched: true };
+  try {
+    const result = await dispatch(parsed, designer, request.signal);
+    // Every ANSWER is still parsed with its full result schema: that is where correctness lives.
+    const data = RESPONSE_SCHEMAS[parsed.type].parse(result);
+    return { kind: 'outcome', request: kind, outcome: data.outcome, body: data, dispatched: true };
+  } catch {
+    // It can come after a model call, which `handleDesign` then still counts and logs.
+    return { kind: 'failed', request: kind };
+  }
 }
 
 function kindOf(request: DesignerRequest): RequestKind {
