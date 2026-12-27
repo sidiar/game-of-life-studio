@@ -61,9 +61,13 @@ faster path than the Workers runtime allows.
 - **`VISITOR_SALT`, once per Worker** (Story 8.3): the HMAC key of the stored visitor keys. Set it
   from a random value that is never printed, from `apps/designer-endpoint`:
   `openssl rand -hex 32 | npx wrangler secret put VISITOR_SALT` (development; production adds
-  `--env production`, Sidiar's call, before its first deploy: production declares
-  `secrets.required: ["VISITOR_SALT"]`, so wrangler refuses a production deploy while it is unset;
-  development does not, so it can deploy without one). A deploy keeps it. Missing or shorter than
+  `--env production`, Sidiar's call, right after its first deploy: neither environment declares
+  `secrets.required`, because wrangler then refuses to deploy a Worker that does not exist yet, and
+  `secret put` on a missing Worker creates a placeholder outside this configuration). A deploy
+  keeps it. **After every production deploy, smoke it:**
+  `curl -s https://gol-designer-endpoint.sidiar.workers.dev/v1/status` must print
+  `{"status":"available"}`; `unavailable` means the salt is missing or too short, or a limit or
+  binding is unreadable (owner decision 2026-12-27, Story 8.3's second review). Missing or shorter than
   32 characters, every design request answers `unavailable`. **Changing it orphans
   every stored visitor key** (they no longer match any token), which the `visitors` alarm then
   deletes at its first run after their last UTC day ends (00:10 UTC); visitors start their windows
@@ -96,9 +100,7 @@ A production run prints no warning about this configuration either: `npx wrangle
 --env production --outdir <scratch dir>` (which deploys nothing) was checked with wrangler 4.177.0
 on 2026-12-24, after production declared `ALLOW_ANY_LOCALHOST_PORT: "false"`, and wrangler's "vars
 exist at the top level, but not on env.production.vars" advice is gone; re-checked on 2026-12-27
-(Story 8.3's second review), after production declared `secrets.required`: the key is accepted
-inside the environment, again with no warning about this configuration. A dry run stops before
-wrangler's check that a required secret is set, so it says nothing about that. (Wrangler's own banner
+(Story 8.3's second review), again with no warning about this configuration. (Wrangler's own banner
 about the `cf` CLI still prints as a `[WARNING]`; it is not about this Worker.) Nothing pins that
 output: if a later wrangler advises adding a variable to production, read the advice against the
 table below before acting on it.
@@ -115,17 +117,17 @@ deploys the Worker, and a `v*` site release does not touch it: the two release i
 
 ## Configuration
 
-| Variable                   | Development             | Production                                                            |
-| -------------------------- | ----------------------- | --------------------------------------------------------------------- |
-| `ALLOWED_ORIGINS`          | `http://localhost:3000` | `https://game-of-life-studio.com,https://www.game-of-life-studio.com` |
-| `ALLOW_ANY_LOCALHOST_PORT` | `"true"`                | `"false"`, never `"true"`; ignored there by the code in any case      |
-| `MONTHLY_CAP_USD`          | `"5"`                   | `"5"`                                                                 |
-| `DAILY_CAP_USD`            | `"0.50"`                | `"0.50"`                                                              |
-| `VISITOR_LIMIT_10_MIN`     | `"10"`                  | `"10"`                                                                |
-| `VISITOR_LIMIT_DAY`        | `"60"`                  | `"60"`                                                                |
-| `IP_THROTTLE` (binding)    | 30 per 60 s per IP      | 30 per 60 s per IP                                                    |
-| `LEDGER` (binding)         | `DesignerLedger`        | `DesignerLedger`                                                      |
-| `VISITOR_SALT` (secret)    | set per Worker          | set per Worker, before the first deploy (`secrets.required`)          |
+| Variable                   | Development             | Production                                                                          |
+| -------------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `ALLOWED_ORIGINS`          | `http://localhost:3000` | `https://game-of-life-studio.com,https://www.game-of-life-studio.com`               |
+| `ALLOW_ANY_LOCALHOST_PORT` | `"true"`                | `"false"`, never `"true"`; ignored there by the code in any case                    |
+| `MONTHLY_CAP_USD`          | `"5"`                   | `"5"`                                                                               |
+| `DAILY_CAP_USD`            | `"0.50"`                | `"0.50"`                                                                            |
+| `VISITOR_LIMIT_10_MIN`     | `"10"`                  | `"10"`                                                                              |
+| `VISITOR_LIMIT_DAY`        | `"60"`                  | `"60"`                                                                              |
+| `IP_THROTTLE` (binding)    | 30 per 60 s per IP      | 30 per 60 s per IP                                                                  |
+| `LEDGER` (binding)         | `DesignerLedger`        | `DesignerLedger`                                                                    |
+| `VISITOR_SALT` (secret)    | set per Worker          | set per Worker, right after the first deploy; smoke `/v1/status` after every deploy |
 
 `ALLOWED_ORIGINS` holds exact origins, comma-separated, matched by string equality. An entry that is
 not exactly an origin (a path, a trailing slash, `*`, `null`) is dropped; a missing, empty or wholly

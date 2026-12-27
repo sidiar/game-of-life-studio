@@ -3,9 +3,12 @@
 // development: production needs an explicit `--env production`, which is Sidiar's call.
 //
 // ⚠️ What this file must NOT declare: a secret value or a provider key (`VISITOR_SALT` is set with
-// `wrangler secret put`, never here; the provider key is Story 8.4's), `secrets.required` at the
-// TOP LEVEL (wrangler 4.177.0 refuses to deploy while a listed secret is unset, and the development
-// Worker must deploy without its salt to show it answers `unavailable`), `tail_consumers`, `logpush`,
+// `wrangler secret put`, never here; the provider key is Story 8.4's), `secrets.required` in
+// either environment (wrangler 4.177.0 refuses to deploy while a listed secret is unset: the
+// development Worker must deploy without its salt to show it answers `unavailable`, and a Worker
+// that does not exist yet cannot have its salt set before its first deploy; production is checked
+// after each deploy by a `GET /v1/status` smoke instead, owner decision 2026-12-27, Story 8.3's
+// second review), `tail_consumers`, `logpush`,
 // traces, a route or a custom domain. Story 8.3 adds the spend caps and the visitor limits (the
 // `DesignerLedger` Durable Object, the `IP_THROTTLE` binding and four variables), each in BOTH
 // environments because an environment inherits no binding and no `vars`. Any of them missing or
@@ -68,11 +71,6 @@
   "env": {
     "production": {
       "name": "gol-designer-endpoint",
-      // Production only: a production deploy with its salt UNSET is refused by wrangler, rather
-      // than going live answering `unavailable` to every visitor (owner decision 2026-12-27, Story
-      // 8.3). It checks that the secret is set, not its length: a salt shorter than 32 characters
-      // still deploys and answers `unavailable`.
-      "secrets": { "required": ["VISITOR_SALT"] },
       "workers_dev": true,
       "preview_urls": false,
       "observability": {
