@@ -218,9 +218,19 @@ describe('the deploy workflows', () => {
     it('waits before each try and accepts exactly the two bodies the endpoint sends', () => {
       // Two minutes before the first try (owner decision 2026-12-27, Story 8.3's fourth review),
       // one more before the second.
-      expect(lines).toContain('for wait in 120 60; do');
-      expect(lines.filter((line) => line === 'sleep "$wait"')).toHaveLength(1);
-      expect(lines.filter((line) => line.startsWith('sleep'))).toHaveLength(1);
+      // The one sleep anywhere in the step, inside the loop and before the request (fifth review:
+      // a sleep below the `case` would send the first try with no wait at all).
+      const loop = lines.indexOf('for wait in 120 60; do');
+      const sleep = lines.indexOf('sleep "$wait"');
+      const request = lines.findIndex((line) => line.includes('curl '));
+      expect(loop).toBeGreaterThanOrEqual(0);
+      expect(sleep).toBeGreaterThan(loop);
+      expect(request).toBeGreaterThan(sleep);
+      expect(lines.filter((line) => /\bsleep\b/.test(line) && !line.startsWith('#'))).toEqual([
+        'sleep "$wait"',
+      ]);
+      // The 15 s limit is half of what `deferred-work.md` counts against the job's timeout.
+      expect(lines[request]).toContain('curl -sS --max-time 15 "$url"');
       // The `case` compares bytes, so the patterns are tied to what `statusResponse` serialises.
       const available = JSON.stringify(DesignerStatusResponseSchema.parse({ status: 'available' }));
       const exhausted = JSON.stringify(

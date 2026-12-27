@@ -102,11 +102,11 @@ jobs:
       # is set on the Worker after it exists), so a failing step would need a bypass. Hence
       # `continue-on-error` over a script that already cannot fail. Waits two minutes first (measured
       # once: a request 5 s after a deploy was answered as before it, one 65 s after as the new
-      # version; why was not measured, README; 120 s doubles the margin, since an `available` from
-      # the replaced version would hide a salt-less new one; owner decision 2026-12-27, Story 8.3's
+      # version; why was not measured, README; 120 s is about twice the one measured figure, since
+      # an accepted answer from the replaced version would hide a redeploy whose new configuration
+      # is broken, an unreadable limit or a lost binding; owner decision 2026-12-27, Story 8.3's
       # fourth review), and asks once more a minute later only when the first answer is not
-      # accepted, since a throttled address or a ledger hiccup also reads
-      # `unavailable`.
+      # accepted, since a throttled address or a ledger hiccup also reads `unavailable`.
       - name: Smoke production status
         if: inputs.environment == 'production'
         continue-on-error: true

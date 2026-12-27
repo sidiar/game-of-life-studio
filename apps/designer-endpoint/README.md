@@ -266,7 +266,7 @@ wrangler.measure.jsonc --env=""`, `npx wrangler tail --format json` connected be
    for one body at 71 requests, and 67 of 121 at worst at 121.) **A body's run counts only if every 200 is `ok`**
    (`over`: every answer a 413), as the script's `outcomes` and `notOk` show.
 3. **Always, whatever the figures:** `npm run deploy:dev` (the committed configuration), a smoke at
-   the default limits with a fresh random visitor id, sent a minute or more after the deploy (in
+   the default limits with a fresh random visitor id, sent two minutes or more after the deploy (in
    Story 8.3's run a smoke sent 5 s after it got 11 of 11 `ok`, and one sent 65 s later was refused
    at the 11th; why was not measured), the `script-settings` re-read on that
    version (the rows below), `pgrep -fl "wrangler tail"` empty, the raw captures deleted. Only then
