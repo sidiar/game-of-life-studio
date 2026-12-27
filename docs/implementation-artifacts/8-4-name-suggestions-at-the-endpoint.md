@@ -468,3 +468,18 @@ Story 8.3's figures: cold 8 / 7 / 6 / 6 / 7 / 1, warm P99 5 / 4 / 4 / 4 / 3 / 1,
 
 Dev Model: opus   # architecture-shaping: the provider designer, the generic repair loop, the prompt-version scheme with its content hash, and the CAP-7 record are picked here, and 8.5, 8.12 and 8.15 build on them; it also carries the first paid calls and a live stop rule
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 8s | 8s | 4 | 691 | 3,936 | 114,214 | 118,845 |
+| Step 1 — create | fable-5-2 | 1 | 9m 02s | 9m 02s | 94 | 151,620 | 1,090,378 | 6,139,061 | 7,381,153 |
+| Step 2 — implement | opus-5-6 | 1 | 2h 09m | 3h 35m | 546 | 396,656 | 5,031,657 | 52,577,183 | 58,006,042 |
+| Step 3 — review + PR | fable-5-2 | 4 | 27m 24s | 27m 24s | 346 | 253,346 | 1,598,996 | 23,605,571 | 25,458,259 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 106 | 35,149 | 398,649 | 3,408,852 | 3,842,756 |
+| **Total (create → PR ready)** | | 6 | **2h 46m** | 4h 12m | 990 | 802,313 | 7,724,967 | 82,436,029 | **90,964,299** |
+
+Run started 2026-12-27 15:51 CET; wall clock runs to the point the run stopped for the owner's review. Active excludes 1 idle gap totalling 1h 26m (1h 26m from 17:14) — stretches with no transcript activity in the session or any subagent, such as a usage-limit reset or the machine asleep. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
