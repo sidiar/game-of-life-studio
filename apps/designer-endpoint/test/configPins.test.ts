@@ -130,11 +130,16 @@ describe('wrangler.jsonc', () => {
     expect(throttle?.name).toBe('IP_THROTTLE');
     expect(throttle?.namespace_id).toMatch(/^[1-9]\d*$/);
     expect(throttle?.simple).toEqual({ limit: 30, period: IP_THROTTLE_RETRY_SECONDS });
-    // The salt is set with `wrangler secret put`, never here. No `secrets.required` either: wrangler
-    // 4.177.0 refuses to deploy while a listed secret is unset (Story 8.3, measured), and a Worker
-    // without its salt must deploy and fail closed as `unavailable`.
-    expect(env).not.toHaveProperty('secrets');
+    // The salt is set with `wrangler secret put`, never here.
     expect(JSON.stringify(env.vars)).not.toContain('VISITOR_SALT');
+  });
+
+  // wrangler 4.177.0 refuses to deploy while a `secrets.required` entry is unset (Story 8.3,
+  // measured). Development must deploy without its salt and fail closed as `unavailable`; production
+  // must never go live without it (owner decision 2026-12-27, Story 8.3's review).
+  it('requires the salt at deploy in production only', () => {
+    expect(development).not.toHaveProperty('secrets');
+    expect(production.secrets).toEqual({ required: ['VISITOR_SALT'] });
   });
 
   it('gives each environment its own throttle namespace', () => {

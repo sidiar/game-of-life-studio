@@ -261,16 +261,22 @@ describe('GET /v1/status', () => {
 
   it('reports budget_exhausted once the smallest call no longer fits, with the wait', async () => {
     const { deps, ledger } = createTestDeps();
-    // The probe is the canned spec with no input: 20,480 micro-USD.
+    // The probe is the canned spec, the only call this Worker makes: 61,440 micro-USD. Below it,
+    // every design request would be refused, so status must not say `available`.
     ledger
       .storage('ledger:2026-12')
-      .put('day:2026-12-24', { spentMicroUsd: 500_000 - 20_480, open: {} });
+      .put('day:2026-12-24', { spentMicroUsd: 500_000 - 61_440, open: {} });
     expect(await statusOf(await send(status(), deps))).toEqual({ status: 'available' });
     ledger
       .storage('ledger:2026-12')
-      .put('day:2026-12-24', { spentMicroUsd: 500_000 - 20_479, open: {} });
+      .put('day:2026-12-24', { spentMicroUsd: 500_000 - 61_439, open: {} });
     expect(await statusOf(await send(status(), deps))).toEqual({
       status: 'budget_exhausted',
+      retryAfterSeconds: 12 * 3600,
+    });
+    // At the same room a design request is refused too: status and design agree at the boundary.
+    expect(await outcomeOf(await send(design(names()), deps))).toEqual({
+      outcome: 'budget_exhausted',
       retryAfterSeconds: 12 * 3600,
     });
   });

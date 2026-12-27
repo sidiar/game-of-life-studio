@@ -35,8 +35,9 @@ describe('the placeholder spec', () => {
     expect(9 * 61_440).toBeGreaterThan(500_000);
   });
 
-  it('probes status with the smallest call: the canned spec with no input', () => {
-    expect(worstCaseMicroUsd(STATUS_PROBE)).toBe(20_480);
+  it('probes status with the smallest call the Worker makes: the canned spec, whole', () => {
+    expect(STATUS_PROBE).toEqual(CANNED_CALL_SPEC);
+    expect(worstCaseMicroUsd(STATUS_PROBE)).toBe(61_440);
   });
 });
 

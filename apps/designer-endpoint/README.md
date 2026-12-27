@@ -61,8 +61,10 @@ faster path than the Workers runtime allows.
 - **`VISITOR_SALT`, once per Worker** (Story 8.3): the HMAC key of the stored visitor keys. Set it
   from a random value that is never printed, from `apps/designer-endpoint`:
   `openssl rand -hex 32 | npx wrangler secret put VISITOR_SALT` (development; production adds
-  `--env production`, Sidiar's call, before its first request). A deploy keeps it. Missing or
-  shorter than 32 characters, every design request answers `unavailable`. **Changing it orphans
+  `--env production`, Sidiar's call, before its first deploy: production declares
+  `secrets.required: ["VISITOR_SALT"]`, so wrangler refuses a production deploy while it is unset;
+  development does not, so it can deploy without one). A deploy keeps it. Missing or shorter than
+  32 characters, every design request answers `unavailable`. **Changing it orphans
   every stored visitor key** (they no longer match any token), which the `visitors` alarm then
   deletes at its first run after their last UTC day ends (00:10 UTC); visitors start their windows
   afresh.
@@ -120,7 +122,7 @@ deploys the Worker, and a `v*` site release does not touch it: the two release i
 | `VISITOR_LIMIT_DAY`        | `"60"`                  | `"60"`                                                                |
 | `IP_THROTTLE` (binding)    | 30 per 60 s per IP      | 30 per 60 s per IP                                                    |
 | `LEDGER` (binding)         | `DesignerLedger`        | `DesignerLedger`                                                      |
-| `VISITOR_SALT` (secret)    | set per Worker          | set per Worker, before the first request                              |
+| `VISITOR_SALT` (secret)    | set per Worker          | set per Worker, before the first deploy (`secrets.required`)          |
 
 `ALLOWED_ORIGINS` holds exact origins, comma-separated, matched by string equality. An entry that is
 not exactly an origin (a path, a trailing slash, `*`, `null`) is dropped; a missing, empty or wholly

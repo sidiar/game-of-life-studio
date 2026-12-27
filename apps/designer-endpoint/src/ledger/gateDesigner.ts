@@ -25,10 +25,13 @@ export const CANNED_CALL_SPEC: ModelCallSpec = {
 /**
  * What `GET /v1/status` probes the ledger with: the worst case of the SMALLEST call the Worker
  * could make. Not "is the cap reached": with $0.49 of $0.50 used every real call is refused, and
- * `available` would keep the app's triggers enabled for a click that can only fail. Story 8.4
- * replaces it with the smallest over its active prompt versions.
+ * `available` would keep the app's triggers enabled for a click that can only fail. In this story
+ * the only call is the canned one, reserved whole, so the probe is that spec: anything smaller
+ * would say `available` while every design request is `budget_exhausted` (owner decision
+ * 2026-12-27, Story 8.3's review). Story 8.4 replaces it with the smallest over its active prompt
+ * versions.
  */
-export const STATUS_PROBE: ModelCallSpec = { ...CANNED_CALL_SPEC, inputBytes: 0 };
+export const STATUS_PROBE: ModelCallSpec = CANNED_CALL_SPEC;
 
 /**
  * Story 8.3's stand-in for "every model call goes through the ledger" (Decision L.5): the canned
