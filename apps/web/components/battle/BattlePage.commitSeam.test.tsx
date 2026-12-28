@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Battle } from '@gol/domain';
-import { createFakeRepositories, createMockWorkspace, MOCK_BATTLE_IDS } from '@gol/test-utils';
+import {
+  createFakeDesigner,
+  createFakeRepositories,
+  createMockWorkspace,
+  MOCK_BATTLE_IDS,
+} from '@gol/test-utils';
 import type { BattleEditorViewProps } from './editor/BattleEditorView';
 import BattlePage from './BattlePage';
 
@@ -72,6 +77,7 @@ describe('BattlePage — the commit seam’s identity (Story 2.11 AC4, asserted 
     renderedProps.length = 0;
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles, organisms })}
         battleId={SKIRMISH.id}
       />,
@@ -99,6 +105,7 @@ describe('BattlePage — the commit seam’s identity (Story 2.11 AC4, asserted 
     renderedProps.length = 0;
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles, organisms })}
         battleId={SKIRMISH.id}
       />,

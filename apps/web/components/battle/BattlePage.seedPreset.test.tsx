@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { DEFAULT_SETTINGS } from '@gol/domain';
-import { createFakeRepositories, createMockWorkspace } from '@gol/test-utils';
+import { createFakeDesigner, createFakeRepositories, createMockWorkspace } from '@gol/test-utils';
 import BattlePage from './BattlePage';
 
 // ⚠️ MANDATORY once Story 2.16 lands, not merely convenient (trap 21). `useRouter()` throws
@@ -51,7 +51,9 @@ describe('BattlePage — the "new" route seeds at settings.defaultGridSize (AC1,
       settings: { ...DEFAULT_SETTINGS, defaultGridSize: { cols: 50, rows: 30 } },
     });
 
-    render(<BattlePage repositories={repositories} battleId="new" />);
+    render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     await waitFor(() => expect(createNewBattleDraft).toHaveBeenCalled());
@@ -64,7 +66,9 @@ describe('BattlePage — the "new" route seeds at settings.defaultGridSize (AC1,
     const { createNewBattleDraft } = await import('@/lib/battle/newBattleDraft');
     const repositories = createFakeRepositories({ organisms });
 
-    render(<BattlePage repositories={repositories} battleId="new" />);
+    render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     await waitFor(() => expect(createNewBattleDraft).toHaveBeenCalled());

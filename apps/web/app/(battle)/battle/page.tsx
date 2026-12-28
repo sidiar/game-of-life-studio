@@ -4,6 +4,7 @@ import { Suspense, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import BattlePage, { BattleLoading } from '@/components/battle/BattlePage';
 import { BATTLE_MODE_PARAM, initialModeFromParam } from '@/lib/battle/battleRoute';
+import { createDesigner } from '@/lib/designerFactory';
 import { createRepositories } from '@/lib/repositoryFactory';
 
 // Architecture Decision K: the battle route is a STATIC `/battle` page that reads the id from
@@ -26,6 +27,8 @@ function BattleQueryRoute() {
   // never at module scope, never inside <BattlePage>, never through a Context. Constructing
   // repositories touches no storage, so this is safe on a statically exported route.
   const repositories = useMemo(() => createRepositories(), []);
+  // The LLM designer port, on the same contract (Decision L.3); constructing it does no I/O.
+  const designer = useMemo(() => createDesigner(), []);
   // Both values come from the SAME `params` read, in the SAME render (deferred-work.md's two-phase
   // useSearchParams entry now covers `mode` too — no special handling, see battleRoute.ts).
   // A missing or empty ?id= yields '' — <BattlePage> renders that as not-found, not as a crash.
@@ -35,7 +38,14 @@ function BattleQueryRoute() {
   const battleId = params.get('id') ?? '';
   const initialMode = initialModeFromParam(params.get(BATTLE_MODE_PARAM));
 
-  return <BattlePage repositories={repositories} battleId={battleId} initialMode={initialMode} />;
+  return (
+    <BattlePage
+      repositories={repositories}
+      designer={designer}
+      battleId={battleId}
+      initialMode={initialMode}
+    />
+  );
 }
 
 export default function BattleRoute() {

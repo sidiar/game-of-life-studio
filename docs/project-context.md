@@ -114,7 +114,9 @@ build, not latest. Do not bump versions opportunistically.
   exports `DESIGNER_ENDPOINT: string | null`. `null` means "not configured" and must degrade
   the ✨ features only (Decision L.1, RFC-009 Decision 3). A second read elsewhere drifts: one
   spelling parses, another doesn't, and the build claims the feature is on while a component
-  sees it off.
+  sees it off. **Lint-enforced since Story 8.6** (`nextPublicReadBans` in `eslint.config.mjs`,
+  probed by `npm run boundary:check`). ⚠️ `no-restricted-syntax` lists do not merge across
+  flat-config blocks: a new list must spread those entries, or it switches the ban off for its files.
 - `next.config.mjs` and `lib/mode.ts` must default identically (`'standalone'`).
   Divergence produces a build that claims one mode and emits another.
 
@@ -418,7 +420,9 @@ Following instinct here produces code that compiles, passes tests, and violates 
 - ❌ **`clearAll()` never touches `gol:settings`.** It clears battles, organisms and the workspace
   description (`gol:workspace`, M16) only. Import
   reuses it, so import *cannot* affect settings by construction. No envelope carries settings; no
-  snapshot-and-restore patch (Decision F).
+  snapshot-and-restore patch (Decision F). **`gol:visitor`** (the designer's visitor token,
+  Decision L.4, Story 8.6) is device-local on the same terms: in `STORAGE_KEYS`, so the meter counts
+  it, and never in `DATA_KEYS`.
 - ❌ **Never batch rendering by organism.** Batch by `(colorToken, min(age, 7))` — bounded at ≤160
   groups regardless of roster size. Organism-keyed batching is unbounded (Decision B.2).
 

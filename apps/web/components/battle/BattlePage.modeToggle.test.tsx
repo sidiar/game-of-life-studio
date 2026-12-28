@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DEFAULT_SETTINGS, type Battle } from '@gol/domain';
-import { createFakeRepositories, createMockWorkspace, MOCK_BATTLE_IDS } from '@gol/test-utils';
+import {
+  createFakeDesigner,
+  createFakeRepositories,
+  createMockWorkspace,
+  MOCK_BATTLE_IDS,
+} from '@gol/test-utils';
 import type { BattleEditorViewProps } from './editor/BattleEditorView';
 import type { BattleSimulationViewProps } from './simulation/BattleSimulationView';
 import BattlePage from './BattlePage';
@@ -86,6 +91,7 @@ async function renderSkirmish() {
   const user = userEvent.setup();
   render(
     <BattlePage
+      designer={createFakeDesigner({})}
       repositories={createFakeRepositories({ battles, organisms, settings: SETTINGS })}
       battleId={SKIRMISH.id}
     />,
@@ -109,6 +115,7 @@ async function enterRun(user: ReturnType<typeof userEvent.setup>) {
 async function renderSkirmishInRun() {
   render(
     <BattlePage
+      designer={createFakeDesigner({})}
       repositories={createFakeRepositories({ battles, organisms, settings: SETTINGS })}
       battleId={SKIRMISH.id}
       initialMode="run"
@@ -248,6 +255,7 @@ describe('BattlePage — what the Run view receives (Story 3.11)', () => {
   it('a run-first render over a dangling roster never renders the Run view, not even once (AC6)', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles, organisms: [], settings: SETTINGS })}
         battleId={SKIRMISH.id}
         initialMode="run"

@@ -16,6 +16,7 @@ import {
   writeDataKey,
   writeMetaKey,
   writeSettingsKey,
+  writeVisitorKey,
 } from './localStorageAccess';
 
 // jsdom keeps ONE localStorage per test file. Without this, a key left behind by an earlier test
@@ -205,12 +206,13 @@ describe('hasSchemaStamp (Story 1.5 AC1)', () => {
 });
 
 describe('removeDataKeys (AC5)', () => {
-  it('removes every data key (workspace meta included, Story 7.2) and cannot reach settings or the schema stamp', () => {
+  it('removes every data key (workspace meta included, Story 7.2) and cannot reach settings, the visitor token or the schema stamp', () => {
     writeDataKey(STORAGE_KEYS.battles, { 'battle-1': {} });
     writeDataKey(STORAGE_KEYS.organisms, { 'organism-1': {} });
     writeMetaKey(STORAGE_KEYS.workspace, { description: 'Lab notes' });
     writeSettingsKey(STORAGE_KEYS.settings, { theme: 'biotech-terminal' });
     const settingsBefore = localStorage.getItem(STORAGE_KEYS.settings);
+    writeVisitorKey('a-token');
 
     removeDataKeys();
 
@@ -218,6 +220,7 @@ describe('removeDataKeys (AC5)', () => {
     expect(localStorage.getItem(STORAGE_KEYS.organisms)).toBeNull();
     expect(localStorage.getItem(STORAGE_KEYS.workspace)).toBeNull();
     expect(localStorage.getItem(STORAGE_KEYS.settings)).toBe(settingsBefore);
+    expect(localStorage.getItem(STORAGE_KEYS.visitor)).toBe('"a-token"');
     // The stamp describes the format of the store, which Clear All does not change.
     expect(localStorage.getItem(STORAGE_KEYS.schema)).not.toBeNull();
   });
@@ -249,11 +252,12 @@ describe('storage usage (AR-14, Story 5.2)', () => {
     expect(measureStorageUsage()).toEqual({ bytes: 0 });
   });
 
-  it('counts every STORAGE_KEY, including gol:settings, gol:workspace and gol:schema', () => {
+  it('counts every STORAGE_KEY, including gol:settings, gol:workspace, gol:visitor and gol:schema', () => {
     writeDataKey(STORAGE_KEYS.battles, { 'battle-1': {} });
     writeDataKey(STORAGE_KEYS.organisms, { 'organism-1': {} });
     writeSettingsKey(STORAGE_KEYS.settings, { theme: 'clinical-lab' });
     writeMetaKey(STORAGE_KEYS.workspace, { description: 'Lab notes' });
+    writeVisitorKey('a-token');
 
     const stored: Array<readonly [string, string]> = [
       STORAGE_KEYS.schema,
@@ -261,6 +265,7 @@ describe('storage usage (AR-14, Story 5.2)', () => {
       STORAGE_KEYS.organisms,
       STORAGE_KEYS.settings,
       STORAGE_KEYS.workspace,
+      STORAGE_KEYS.visitor,
     ].map((key) => [key, localStorage.getItem(key) as string]);
 
     expect(measureStorageUsage()).toEqual({ bytes: storageBytesOf(stored) });

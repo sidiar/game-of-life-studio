@@ -14,6 +14,10 @@ export const STORAGE_KEYS = Object.freeze({
   // it travels with export, is replaced by import and cleared by Clear All. Extends RFC-006
   // Decision 7's key list — M16 (owner ruling, 2026-09-28).
   workspace: 'gol:workspace',
+  // The LLM designer's visitor token (Decision L.4, Story 8.6): a random id the endpoint counts
+  // requests by. DEVICE-LOCAL, like `gol:settings` (Decision F): counted by the storage meter, and
+  // in no export, no import and no Clear All.
+  visitor: 'gol:visitor',
 } as const);
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
@@ -22,6 +26,8 @@ export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
 // this list BY CONSTRUCTION (AC5 / Decision F.2): a prefix scan over localStorage would sweep it
 // into the deletion path and leave the guarantee one typo away from false. `gol:workspace` is data
 // (Story 7.2): Clear All clearing it is Decision F.2 extended, not changed — still never settings.
+// `gol:visitor` is absent on the same terms (Decision L.4): a token that Clear All or an import
+// removed would hand the visitor a fresh request quota.
 const DATA_KEYS = Object.freeze([
   STORAGE_KEYS.battles,
   STORAGE_KEYS.organisms,
@@ -392,6 +398,15 @@ export function writeSettingsKey(key: StorageKey, value: unknown): void {
 }
 
 /**
+ * The write path for `gol:visitor`: neither a stamp nor a format check. A stamp would open the
+ * seeding hole above for a visitor whose token is minted before any workspace exists; a check would
+ * let a corrupt or newer-format workspace, which the token has nothing to do with, refuse it.
+ */
+export function writeVisitorKey(token: string): void {
+  writeKey(STORAGE_KEYS.visitor, token);
+}
+
+/**
  * The write path for workspace METADATA (`gol:workspace`, Story 7.2): the format check, then the
  * write — and deliberately NO stamp. The check is kept because this build must not write into a
  * newer-format store (AR-11). The stamp is skipped because a description is not the workspace's
@@ -403,7 +418,7 @@ export function writeMetaKey(key: StorageKey, value: unknown): void {
   writeKey(key, value);
 }
 
-/** Clears workspace data only. Settings and the format stamp are unreachable from here (AC5). */
+/** Clears workspace data only. Settings, the visitor token and the format stamp are unreachable from here (AC5). */
 export function removeDataKeys(): void {
   for (const key of DATA_KEYS) localStorage.removeItem(key);
 }

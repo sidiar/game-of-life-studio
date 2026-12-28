@@ -27,7 +27,10 @@
       "outputs": []
     },
     "build:standalone": {
-      "env": ["NEXT_PUBLIC_MODE"],
+      // Both are inlined into out/, so both must be in the hash. Turbo's Next.js
+      // inference adds NEXT_PUBLIC_* by itself today; listed anyway, because losing
+      // it would restore an export built for another endpoint and say nothing.
+      "env": ["NEXT_PUBLIC_MODE", "NEXT_PUBLIC_DESIGNER_ENDPOINT"],
       "outputs": ["out/**"]
     },
     "dev": {

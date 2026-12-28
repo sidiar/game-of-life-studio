@@ -49,6 +49,20 @@ a `dev` script here would start `wrangler dev` beside `next dev` every time. Loc
 above all) do not count for anything: the code runs on another machine there, and Zod may take a
 faster path than the Workers runtime allows.
 
+**Pointing the app at an endpoint** (Story 8.6). A local `next dev` has no designer until
+`apps/web/.env.local` (gitignored) names one; restart it after a change:
+
+```bash
+NEXT_PUBLIC_DESIGNER_ENDPOINT=https://gol-designer-endpoint-dev.sidiar.workers.dev  # the development Worker
+# or http://localhost:8787, for `npm run dev:endpoint`
+```
+
+The value is an origin: anything after it (a path, a query) reads as not configured, and so does
+plain `http:` for any host but `localhost`. The development Worker accepts any `http://localhost`
+port and not `http://127.0.0.1`, so open the app as `localhost`. `next build` reads `.env.local` too:
+remove the line before measuring or shipping a local build. The deployed site takes its endpoint
+from the repository variable `DESIGNER_ENDPOINT` (`ci.yml`).
+
 `npm run build -w @gol/designer-endpoint` (and `build:standalone`, the name the root gate runs) is
 `wrangler deploy --dry-run --outdir dist`: it bundles the Worker and deploys nothing.
 

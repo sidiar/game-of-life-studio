@@ -11,7 +11,12 @@ import {
   type BattleSummary,
   type Organism,
 } from '@gol/domain';
-import { CONWAYS_CLASSIC, createFakeRepositories, createMockOrganisms } from '@gol/test-utils';
+import {
+  CONWAYS_CLASSIC,
+  createFakeDesigner,
+  createFakeRepositories,
+  createMockOrganisms,
+} from '@gol/test-utils';
 import { CorruptDataError, QuotaExceededError, type OrganismRepository } from '@gol/persistence';
 import { defaultColorToken } from '@/lib/palette/defaultColorToken';
 import { displayColor, MAX_AGE_SHADE } from '@/lib/palette/displayColor';
@@ -92,6 +97,7 @@ function mountModal(
   const origin = overrides.origin ?? 'library';
   const result = render(
     <OrganismEditorModal
+      designer={createFakeDesigner({})}
       open
       origin={origin}
       organism={organism}
@@ -479,6 +485,7 @@ describe('OrganismEditorModal', () => {
   it('open={false} renders no dialog at all (MUI unmounts by default)', () => {
     render(
       <OrganismEditorModal
+        designer={createFakeDesigner({})}
         open={false}
         origin="library"
         organism={null}
@@ -1514,6 +1521,7 @@ describe('OrganismEditorModal', () => {
       const user = userEvent.setup();
       const { rerender } = render(
         <OrganismEditorModal
+          designer={createFakeDesigner({})}
           open
           origin="library"
           organism={null}
@@ -1537,6 +1545,7 @@ describe('OrganismEditorModal', () => {
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       rerender(
         <OrganismEditorModal
+          designer={createFakeDesigner({})}
           open={false}
           origin="library"
           organism={null}
@@ -1985,6 +1994,7 @@ describe('OrganismEditorModal', () => {
       const organisms = createFakeRepositories({ organisms: LIBRARY }).organisms;
       const { rerender } = render(
         <OrganismEditorModal
+          designer={createFakeDesigner({})}
           open
           origin="library"
           organism={null}
@@ -2006,6 +2016,7 @@ describe('OrganismEditorModal', () => {
 
       rerender(
         <OrganismEditorModal
+          designer={createFakeDesigner({})}
           open={false}
           origin="library"
           organism={null}
@@ -3352,11 +3363,13 @@ describe('OrganismEditorModal', () => {
         organisms,
         onSaved: vi.fn(),
       };
-      const { rerender } = render(<OrganismEditorModal open {...props} />);
+      const { rerender } = render(
+        <OrganismEditorModal designer={createFakeDesigner({})} open {...props} />,
+      );
       const dialog = screen.getByRole('dialog', { name: 'Organism Editor' });
       await dirtyTheDraft(user, dialog);
 
-      rerender(<OrganismEditorModal open={false} {...props} />);
+      rerender(<OrganismEditorModal designer={createFakeDesigner({})} open={false} {...props} />);
       // Still mounted through the exit fade; Back is still clickable there.
       fireEvent.click(within(dialog).getByRole('button', { name: 'Back to Library' }));
 
@@ -3380,13 +3393,21 @@ describe('OrganismEditorModal', () => {
         onSaved,
         onRequestDelete: vi.fn(),
       };
-      const { rerender } = render(<OrganismEditorModal {...props} deleteError={null} />);
+      const { rerender } = render(
+        <OrganismEditorModal designer={createFakeDesigner({})} {...props} deleteError={null} />,
+      );
       const dialog = screen.getByRole('dialog', { name: 'Organism Editor' });
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
       expect(document.querySelector('[data-save-outcome]')).not.toBeNull();
 
-      rerender(<OrganismEditorModal {...props} deleteError={ORGANISM_DELETE_FAILED} />);
+      rerender(
+        <OrganismEditorModal
+          designer={createFakeDesigner({})}
+          {...props}
+          deleteError={ORGANISM_DELETE_FAILED}
+        />,
+      );
 
       expect(document.querySelector('[data-save-outcome]')).toBeNull();
       expect(within(dialog).getByRole('alert')).toHaveTextContent(ORGANISM_DELETE_FAILED);

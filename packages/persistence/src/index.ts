@@ -31,6 +31,12 @@ export { NewerFormatVersionError } from './errors';
 export { QuotaExceededError, STORAGE_KEYS } from './localStorageAccess';
 export type { StorageKey } from './localStorageAccess';
 
+// The designer's visitor token (Decision L.4, Story 8.6). Its own export and not a member of
+// `AppRepositories`: it is device-local in every mode, and RFC-009 Decision 2 keeps the designer out
+// of that set. Composed in `apps/web/lib/designerFactory.ts` only.
+export { createLocalStorageVisitorTokenStore, isVisitorToken } from './visitorTokenStore';
+export type { VisitorTokenStore } from './visitorTokenStore';
+
 // The AR-14 usage meter (Story 5.2). `storageBytesOf` is the pure formula @gol/test-utils' fake
 // shares so it cannot drift from the real meter; `measureStorageUsage` is the localStorage reader
 // the page-boundary test derives its expected figure from. Production code reaches the meter only

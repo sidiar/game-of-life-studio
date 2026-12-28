@@ -9,6 +9,7 @@ import {
   organismDeleteVerdict,
   type Organism,
 } from '@gol/domain';
+import type { OrganismDesigner } from '@gol/designer';
 import type { AppRepositories, BattleRepository, OrganismRepository } from '@gol/persistence';
 import { toDisplayOrganism } from '@/lib/displayOrganisms';
 import { cloneOrganismRecord } from '@/lib/organisms/organismClone';
@@ -73,6 +74,8 @@ export interface OrganismLibraryProps {
    * there, and an unread prop is a lie about what a component reads).
    */
   battles: BattleRepository;
+  /** The LLM designer port (Decision L.3), injected like the repositories and handed to the Editor. */
+  designer: OrganismDesigner;
   seedStatus: WorkspaceSeedStatus;
   /** The seed's rejection (`useWorkspaceSeed`'s `error`), classified beside the load's own. */
   seedError?: unknown;
@@ -275,6 +278,7 @@ function organismCountLabel(shown: number, total: number, filtering: boolean): s
 export default function OrganismLibrary({
   organisms,
   battles,
+  designer,
   seedStatus,
   seedError,
   workspace,
@@ -747,6 +751,7 @@ export default function OrganismLibrary({
           library={sorted}
           battleSummaries={summaries}
           organisms={organisms}
+          designer={designer}
           onRequestDelete={onEditorRequestDelete}
           deleteError={editorDeleteError}
           onSaveSucceeded={clearEditorDeleteError}

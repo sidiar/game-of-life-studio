@@ -37,6 +37,40 @@ const COLOUR_SELECTOR_GROUP = [
   `Literal[value=/${FUNCTIONAL_COLOUR_PATTERN}/i]`,
   `TemplateElement[value.raw=/${HEX_PATTERN}|${FUNCTIONAL_COLOUR_PATTERN}/i]`,
 ].join(', ');
+const COLOUR_BAN = {
+  selector: COLOUR_SELECTOR_GROUP,
+  message:
+    'Raw hex/colour literals are banned in components (AR-46 / NFR-8.1). ' +
+    'Use a --gol-* token (themes.css) or a palette-registry token (RFC-007).',
+};
+
+// Every NEXT_PUBLIC_* variable has exactly one read-point file (RFC-009 Decision 3). Next inlines
+// only `process.env.NEXT_PUBLIC_X`, spelled so: the computed and destructured forms compile and are
+// `undefined` in the browser, and a second read elsewhere drifts from the first one's parsing.
+//
+// ⚠️ `no-restricted-syntax` does not merge across flat-config blocks: a later block's options
+// REPLACE an earlier one's for every file both match. So these entries are spread into EVERY
+// `no-restricted-syntax` list in this file, and a new list must spread them too. A stand-alone
+// block would switch the colour, engine and designer rules off, or be switched off by them;
+// scripts/check-engine-boundary.mjs probes each combination.
+//
+// `allowed` names the one variable a read-point file may read, and only in the direct form.
+// The selectors match the variable's name on any object, so an alias (`const env = process.env`)
+// is caught as well. `process.env[name]` with a variable cannot be seen statically.
+function nextPublicReadBans(allowed) {
+  const direct = allowed ? `/^NEXT_PUBLIC_(?!${allowed.slice(12)}$)/` : '/^NEXT_PUBLIC_/';
+  const message =
+    'A NEXT_PUBLIC_* variable is read in its one read-point file, by direct property access ' +
+    '(RFC-009 Decision 3): NEXT_PUBLIC_MODE in apps/web/lib/mode.ts (and next.config.mjs), ' +
+    'NEXT_PUBLIC_DESIGNER_ENDPOINT in apps/web/lib/designerEndpoint.ts. Import the constant instead.';
+  return [
+    `MemberExpression[computed=false][property.name=${direct}]`,
+    'MemberExpression[computed=true][property.value=/^NEXT_PUBLIC_/]',
+    'MemberExpression[computed=true][property.quasis.0.value.raw=/^NEXT_PUBLIC_/]',
+    'ObjectPattern > Property[key.name=/^NEXT_PUBLIC_/]',
+    'ObjectPattern > Property[key.value=/^NEXT_PUBLIC_/]',
+  ].map((selector) => ({ selector, message }));
+}
 
 // The endpoint's import bans (RFC-009, Decision L). `no-restricted-imports` does not merge across
 // flat-config blocks (a later block's options REPLACE an earlier one's for the files both match),
@@ -144,6 +178,14 @@ export default tseslint.config(
     settings: { next: { rootDir: 'apps/web' } },
   },
 
+  // The NEXT_PUBLIC_* read ban for the files no other `no-restricted-syntax` list covers (tests, e2e,
+  // the palette registry, most of packages/*). It comes BEFORE those lists, which replace it for
+  // their own files and carry the same entries (see `nextPublicReadBans`).
+  {
+    files: ['apps/web/**/*.{js,jsx,mjs,ts,tsx}', 'packages/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...nextPublicReadBans()] },
+  },
+
   // AR-46: no raw colour literals in component code. Organism-colour hexes live in the palette
   // registry (RFC-007) and nowhere else in apps/web outside the --gol-* token layer (themes.css,
   // a CSS file this .ts/.tsx rule never reaches) — `paletteRegistry.ts` is that registry (Story
@@ -162,16 +204,23 @@ export default tseslint.config(
       'apps/web/lib/palette/paletteRegistry.ts',
     ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: COLOUR_SELECTOR_GROUP,
-          message:
-            'Raw hex/colour literals are banned in components (AR-46 / NFR-8.1). ' +
-            'Use a --gol-* token (themes.css) or a palette-registry token (RFC-007).',
-        },
-      ],
+      'no-restricted-syntax': ['error', COLOUR_BAN, ...nextPublicReadBans()],
     },
+  },
+
+  // The read-points of the NEXT_PUBLIC_* ban, one variable each. After the AR-46 block, whose list
+  // they replace for these two .ts files, so they carry the colour ban as well. next.config.mjs reads
+  // the mode because it must default identically to lib/mode.ts; AR-46 never covered it.
+  ...[
+    ['apps/web/lib/mode.ts', 'NEXT_PUBLIC_MODE'],
+    ['apps/web/lib/designerEndpoint.ts', 'NEXT_PUBLIC_DESIGNER_ENDPOINT'],
+  ].map(([file, variable]) => ({
+    files: [file],
+    rules: { 'no-restricted-syntax': ['error', COLOUR_BAN, ...nextPublicReadBans(variable)] },
+  })),
+  {
+    files: ['apps/web/next.config.mjs'],
+    rules: { 'no-restricted-syntax': ['error', ...nextPublicReadBans('NEXT_PUBLIC_MODE')] },
   },
 
   // Import boundary: apps/web production code must never import @gol/test-utils
@@ -288,6 +337,7 @@ export default tseslint.config(
             'hole straight through the AR-40 boundary. The engine is a synchronous leaf layer; ' +
             'if you need deferred loading, it belongs in a CALLER under packages/simulation/src/gol/.',
         },
+        ...nextPublicReadBans(),
       ],
     },
   },
@@ -356,6 +406,7 @@ export default tseslint.config(
             'No import() type in @gol/designer — no-restricted-imports cannot see it, so it ' +
             'would bypass the dependency boundary above. Use an `import type` declaration.',
         },
+        ...nextPublicReadBans(),
       ],
       // A second line behind the package's `"types": []` (packages/designer/tsconfig.json), which
       // already makes these compile errors: the contract never talks to the network or the page.

@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import BattlePage from '@/components/battle/BattlePage';
+import { createDesigner } from '@/lib/designerFactory';
 import { createRepositories } from '@/lib/repositoryFactory';
 
 // Architecture Decision K's second page. `new` stays a real path segment because a STATIC segment
@@ -16,6 +17,8 @@ export default function NewBattleRoute() {
   // Once per component instance, at the page boundary (AR-2/AR-27) — same contract as
   // app/(gallery)/page.tsx and app/(battle)/battle/page.tsx.
   const repositories = useMemo(() => createRepositories(), []);
+  // The LLM designer port, on the same contract (Decision L.3); constructing it does no I/O.
+  const designer = useMemo(() => createDesigner(), []);
 
-  return <BattlePage repositories={repositories} battleId="new" />;
+  return <BattlePage repositories={repositories} designer={designer} battleId="new" />;
 }

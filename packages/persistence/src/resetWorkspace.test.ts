@@ -51,6 +51,17 @@ describe('resetWorkspace (AC3, AC4 — the AR-44 real-localStorage integration t
     expect(localStorage.getItem(STORAGE_KEYS.settings)).toBe(seededSettings);
   });
 
+  it('never touches gol:visitor — byte-identical before and after (Decision L.4)', async () => {
+    const repos = createLocalStorageRepositories();
+    const token = '"3f2b8c1e-9d4a-4b6f-8a7c-1e2d3c4b5a69"';
+    localStorage.setItem(STORAGE_KEYS.visitor, token);
+    await repos.organisms.save({ ...CONWAYS_CLASSIC, name: 'Edited' });
+
+    await resetWorkspace(repos, repos.organisms);
+
+    expect(localStorage.getItem(STORAGE_KEYS.visitor)).toBe(token);
+  });
+
   it('leaves gol:schema stamped — the store is not "fresh" afterwards', async () => {
     const repos = createLocalStorageRepositories();
     await repos.organisms.save({ ...CONWAYS_CLASSIC, name: 'Edited' });
