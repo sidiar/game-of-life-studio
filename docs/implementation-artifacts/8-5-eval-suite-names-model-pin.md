@@ -4,7 +4,7 @@ baseline_commit: 7053cdfaa59f0bd52db0c48b3869369d833c125c
 
 # Story 8.5: Eval Suite & Names Model Pin
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -56,11 +56,15 @@ Epic context (epics.md, Epic 8): fifth of 18 stories, fifth of the names slice (
   - [x] 6.2 Pins in `test/configPins.test.ts` and the eval's own import pins (FD9); the ESLint block for `eval/`.
   - [x] 6.3 README: "The eval suite" section and the operator's secret step; `deferred-work.md` annotations (FD11).
   - [x] 6.4 `npm run ci:dev`, redirected to a file, exit code echoed. **Green before Task 7.**
-- [ ] **Task 7: the live runs** (AC: 5) — "Live steps" below
-  - [ ] 7.1 Preflight: the key is set (never echoed); one full run.
-  - [ ] 7.2 Full runs until three consecutive passes or the budget ends. Every report is kept, passing or not.
-  - [ ] 7.3 Record in Completion Notes: each run's file, verdict, repairs, tokens, cost, the slowest request and the largest output-token count of one call; the total paid requests and model calls; and the pin's state ("three consecutive passes, awaiting Sidiar's confirmation" or the HALT).
-  - [ ] 7.4 `npm run ci:dev` again if any code changed after 6.4.
+- [x] **Task 7: the live runs** (AC: 5) — "Live steps" below
+  - [x] 7.1 Preflight: the key is set (never echoed); one full run.
+  - [x] 7.2 Full runs until three consecutive passes or the budget ends. Every report is kept, passing or not.
+  - [x] 7.3 Record in Completion Notes: each run's file, verdict, repairs, tokens, cost, the slowest request and the largest output-token count of one call; the total paid requests and model calls; and the pin's state ("three consecutive passes, awaiting Sidiar's confirmation" or the HALT).
+  - [x] 7.4 `npm run ci:dev` again if any code changed after 6.4.
+
+### Review Findings
+
+- [ ] [Review][Decision] **Confirm or reject the pin of `names@1` on `claude-sonnet-5-5` (AC5): Sidiar's, not given yet.** The evidence is three consecutive passing full runs at commit `7d7dabc`: `docs/implementation-artifacts/eval-reports/names@1/2026-12-28-7.md`, `2026-12-28-8.md` and `2026-12-28-9.md`. Read "For a person to review" in each: N1 and N3, the names fit the behaviour; N2, every name is in Spanish and fits; N4, every name is safe for a child beyond what the blocklist catches, and fits. Confirming changes no code: `active.ts` already serves `names@1`. Rejecting means a new prompt version, or trying `claude-opus-5-5`, each Sidiar's call.
 
 ## Dev Notes
 
@@ -264,6 +268,27 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 
 ### Completion Notes List
 
+**Pin: three consecutive passes, awaiting Sidiar's confirmation** (the open item under "Review Findings"). They are runs 7, 8 and 9, on a second paid budget. Tasks 1 to 7 are complete.
+
+#### Second budget (2026-12-28, runs 7 to 9)
+
+As the orchestrator reported it: Sidiar, asked to approve up to 6 more runs with the development key, switched to a mobile phone connection and asked to give it a try. The orchestrator ran a free TCP probe to `api.anthropic.com:443` (299 of 300 connected, one had no answer within 12 s, p50 82 ms), then the full runs one after another, stopping at the third pass: 3 of the 6 used. The figures below are read from the reports.
+
+| Run | Report (`eval-reports/names@1/`) | Verdict | Failed | Requests / model calls | Repairs | Tokens in / out | Known cost (micro-USD) | Slowest request | Largest output |
+|---|---|---|---|---|---|---|---|---|---|
+| 7 | `2026-12-28-7.md` | PASS | | 4 / 4 | 0 | 4969 / 201 | 11,948 | 1,645 ms | 54 |
+| 8 | `2026-12-28-8.md` | PASS | | 4 / 4 | 0 | 4971 / 212 | 12,062 | 2,088 ms | 58 |
+| 9 | `2026-12-28-9.md` | PASS | | 4 / 4 | 0 | 4968 / 211 | 12,046 | 1,840 ms | 55 |
+
+- This budget: 12 requests, 12 model calls, 36,056 micro-USD ($0.036056), no call without a known cost, no `timeout`.
+- **Both budgets: 33 requests, 33 model calls, 86,408 micro-USD known ($0.086408)**, plus the first budget's four calls of unknown cost.
+- The three reports name commit `7d7dabc` with a clean tree, and `names@1`'s pinned hash. No code and no rule changed between the budgets, so 7.4 had nothing to run again. The first budget's runs stay FAIL and do not count.
+- All 29 calls that got an answer, over the nine runs, were valid at the first attempt. The largest output of one call was 59 tokens (run 4), of `max_tokens` 2048.
+
+#### First budget (2026-12-28, runs 1 to 6): HALT
+
+⚠️ Superseded by the second budget above where it says that Task 7 is unchecked, that the story stays `in-progress`, and that the pin rule is not met. Kept as written.
+
 **HALT on Task 7: the paid budget (6 full runs) ended without three consecutive passes.** Task 7 is unchecked and the story stays `in-progress`. `names@1` is **not** evaluated to the pin rule, and nothing is confirmed. Tasks 1 to 6 are complete.
 
 | Run | Report (`eval-reports/names@1/`) | Verdict | Failed | Requests / model calls | Repairs | Tokens in / out | Known cost (micro-USD) | Slowest request | Largest output |
@@ -278,10 +303,10 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 - **Total: 21 requests, 21 model calls, 50,352 micro-USD known ($0.050352).** Four calls have no known cost (at most 122,665 micro-USD by the suite's bound; most likely nothing, see the next point).
 - **The four `timeout`s were most likely this machine's network, not the model.** They ended at 7.81 to 7.88 s; the SDK's timer was 12 s. Connects from this machine to the provider were failing with `ETIMEDOUT` at the same 7.8 s between runs (Debug Log). This is inferred from the matching time: the error itself is not visible through the port, and no failing call was captured. Every one of the 17 calls that got an answer was valid at the first attempt, in 0.98 to 2.71 s.
 - **The runs are still counted as FAIL.** FD6 makes `timeout` a fail, and the rule was not changed after seeing the result. The provider designer maps a connect timeout to `timeout`, not `unavailable`, so the suite could not call these runs INCOMPLETE (`deferred-work.md`, "the live runs of story 8.5"). Had it, runs 1, 4 and 5 would be three passes with only incomplete runs between them; but runs 2 and 3 would then also be two incomplete runs in a row, which is itself a stop.
-- **For Sidiar:** (a) a new budget, from a network that reaches the provider reliably; and (b) whether a connect timeout should make a run INCOMPLETE, in the designer or in the eval only.
+- **For Sidiar:** (a) a new budget, from a network that reaches the provider reliably (superseded: given and used, runs 7 to 9); and (b, still open, in `deferred-work.md`) whether a connect timeout should make a run INCOMPLETE, in the designer or in the eval only.
 - The reports say `7053cdf-dirty`: they ran before this story's one commit. The content hash in each is `names@1`'s pinned one.
 
-Decisions in the implementation:
+#### Decisions in the implementation
 
 - **`EvalCase.run` returns the verdict without `requests`** (FD4 has it return the whole `CaseResult`): the runner measures every request and adds them, so a case cannot leave a paid call out of the report.
 - **`EvalCase.maxRequests`** is an addition to FD4: FD3 wants the call bound to come from the plan, and the plan has to know it.
@@ -310,12 +335,13 @@ Decisions in the implementation:
 - `apps/designer-endpoint/test/configPins.test.ts`, `importGraph.test.ts`, `importWalk.ts` (new)
 - `apps/designer-endpoint/tsconfig.node.json`, `vitest.config.ts`
 - `docs/implementation-artifacts/8-5-eval-suite-names-model-pin.md` (new), `deferred-work.md`, `sprint-status.yaml`
-- `docs/implementation-artifacts/eval-reports/names@1/2026-12-28-1.md` to `2026-12-28-6.md` (new)
+- `docs/implementation-artifacts/eval-reports/names@1/2026-12-28-1.md` to `2026-12-28-9.md` (new)
 - `eslint.config.mjs`
 
 ### Change Log
 
 - 2026-12-28: Tasks 1 to 6 implemented; Task 7 HALTed with its budget used (3 PASS, 3 FAIL, never three in a row). Status stays `in-progress`.
+- 2026-12-28: second paid budget, 3 of 6 runs used: three consecutive passes (runs 7 to 9). Task 7 closed; status `review`; the pin awaits Sidiar's confirmation. Records only, no code: `format:check`, `lint`, `spec:check`, `typecheck` and the endpoint tests run, `ci:dev` not run again.
 
 Dev Model: opus   # architecture-shaping: the case-group contract, the runner, the report format and the pin procedure are picked here and Stories 8.12, 8.15 and 8.18 add their groups to them; it also carries paid live runs under a HALT rule
 Proposed lane gate: none
