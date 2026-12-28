@@ -379,6 +379,49 @@ describe('useDesignerAvailability: what it keeps when a surface closes', () => {
       expect(shown.every((value) => value === answer)).toBe(true);
     },
   );
+
+  it.each([{ status: 'unavailable' } as const, exhausted(120)])(
+    'never shows %o that landed after the closing render and before its check was aborted',
+    async (answer) => {
+      const designer = createFakeDesigner({ statusFallback: available });
+      // A thenable that answers when told to, in the same tick: a promise's callback could only run
+      // after the effect cleanup, which is the order every other test here has.
+      const land: ((status: DesignerStatus) => void)[] = [];
+      const status = vi.spyOn(designer, 'status').mockImplementation(
+        () =>
+          ({
+            then: (onAnswer: (status: DesignerStatus) => void) => void land.push(onAnswer),
+          }) as unknown as Promise<DesignerStatus>,
+      );
+      const shown: (DesignerStatus | null)[] = [];
+      let landed = false;
+      const { result, rerender } = renderHook(
+        (props: DesignerSurfaces) => {
+          const { status: current } = useDesignerAvailability(designer, props);
+          // A layout effect of the closing commit runs before the passive cleanup that aborts.
+          useLayoutEffect(() => {
+            if (props.library || props.editor) {
+              shown.push(current);
+            } else if (!landed) {
+              landed = true;
+              land[0](answer);
+            }
+          });
+          return current;
+        },
+        { initialProps: EDITOR },
+      );
+      await settle();
+      rerender(CLOSED);
+      // The answer was taken: the check was not aborted yet. Nothing is open to show it.
+      expect(result.current).toEqual(answer);
+      rerender(EDITOR);
+      await settle();
+      expect(status).toHaveBeenCalledTimes(2);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.every((value) => value === null)).toBe(true);
+    },
+  );
 });
 
 describe('useDesignerAvailability: when it stops', () => {
