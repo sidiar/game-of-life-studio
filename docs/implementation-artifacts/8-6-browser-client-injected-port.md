@@ -4,7 +4,7 @@ baseline_commit: 5a3d5cb1f2b9d1094e11bb0bfaa8443cf701a561
 
 # Story 8.6: Browser Client & Injected Port
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -84,6 +84,24 @@ Code review of 2026-12-28 (Fable, three layers: Blind Hunter, Edge Case Hunter, 
 
 Noted, no action: the baselines of `/`, `/settings` and `/about` moved (+858, +564, +68 bytes) although they get no designer; their chunks hold `gol:visitor`, so the growth is `@gol/persistence`'s token store and key, not the port.
 
+#### Second review
+
+Second code review of 2026-12-28 (Fable, the same three layers), of the first review's patches (`99140aa`) and of the owner decisions as implemented (`c2f4233`), in the whole branch diff. 1 `decision-needed`, 7 `patch`, 3 `defer`, 10 dismissed. The seven patches of the first review are in the code, and the three decisions are delivered as chosen; no high-severity finding.
+
+- [ ] [Review][Decision] A client chunk that failed to load is not loaded again in the shipped build, although FD9 and the code say the next call tries again — `createLazyDesigner` clears its own promise and calls `import('@/lib/designer/httpDesigner')` again (`apps/web/lib/designerFactory.ts`, `client()`), but the export is built by Turbopack, whose runtime keeps the chunk's rejected promise: in `out/_next/static/chunks/turbopack-*.js`, `loadChunkCached` returns the stored promise once `loadingStarted` is set, and nothing in that file ever removes an entry. So a visitor whose first ✨ call happens offline, or during a blip, gets `unavailable` from every later call on that page until a reload, also once back online; in development the warning then fires on every call, not once per failed load. `designerFactory.test.ts` passes because `vi.doMock` runs its factory again on each import, which the bundler does not (the dev's Completion Notes say as much: "tested with a mocked module, not against the real bundler's chunk loader"). **Read from the built runtime; not exercised in a browser**, since no UI calls the port yet. Options: **(a)** accept it for this story: a failed load lasts until a reload; correct the comments in `designerFactory.ts`, FD9 and the `deferred-work.md` line, and hand the recovery to Story 8.7 together with the bound on the load it already owns (its `status()` on open and its `online` listener are the first place a visitor can see the difference, and it can tell the visitor to reload); **(b)** make the retry real now, without the bundler's loader: for example fetch the client's code by another route than `import()`, or reload the page on the next call, both of which are new mechanisms in first load; **(c)** first prove it in a browser (a throwaway page that calls the port, the chunk blocked once), then choose. The reviewer's recommendation is (a).
+- [x] [Review][Patch] The "client was not loaded with the page" assertion had no control: it expects not to find a string, so a renamed cause or a different minifier left it green on any build. A test now asserts that a chunk of the export holds the marker; and the comment no longer claims the assertion covers a value import of the contract's schemas, which it cannot see [apps/web/e2e/designerPort.spec.ts]
+- [x] [Review][Patch] `endpoint:check` passed `https://localhost`, `https://127.0.0.1` and `https://[::1]`, which its own reason ("each visitor's text and token to their own machine") excludes; it now refuses `localhost` and its subdomains and the loopback addresses, with five more probes [scripts/check-designer-endpoint.mjs]
+- [x] [Review][Patch] `routeDesigner` still fell back to `page.url()` when a request had no `Origin`, which for `about:blank` is the string `null`; a request with no `Origin` now gets no `Access-Control-Allow-Origin` [apps/web/e2e/support/designerRoute.ts]
+- [x] [Review][Patch] An answer whose body is not read (any status but 200) was never cancelled, so its connection stayed open until garbage collection; the exchange now aborts its own controller on every exit [apps/web/lib/designer/httpDesigner.ts]
+- [x] [Review][Patch] `endpoint:check` runs `lib/designerEndpoint.ts` under plain Node, a constraint the file did not state: its header now says so [apps/web/lib/designerEndpoint.ts]
+- [x] [Review][Patch] FD5 still said "Then the token, then the parse" and FD3 "It never throws", both changed by the first review's patches; both now say what the code does [docs/implementation-artifacts/8-6-browser-client-injected-port.md]
+- [x] [Review][Patch] The release rule of owner decision 2(b) was in no spec and `endpoint:check` in no script table: RFC-009 Decision 3 now states it (and names the `quality` build step where it said "the tag job", FD13), and the README lists the script [docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md, README.md]
+- [x] [Review][Defer] The e2e job restores a Turborepo cache that nothing in it reads: the `webServer` runs `apps/web`'s own `next build` [.github/workflows/ci.yml] — deferred, pre-existing (the build never went through Turborepo; this story only corrected the comment)
+- [x] [Review][Defer] `project-context.md` still says "No PR flow exists" and that CI runs on every push to `main`, in the paragraph this story added `endpoint:check` to [docs/project-context.md] — deferred, pre-existing
+- [x] [Review][Defer] A key wrapped in a cast (`process.env['NEXT_PUBLIC_X' as string]`) and a `.cjs` file slip the `NEXT_PUBLIC_*` ban [eslint.config.mjs] — deferred, with the first review's item on the ban's scope
+
+Dismissed, for the record: a token kept in memory is per page instance and two tabs can each mint one (FD3's design; the token is a soft identity); the gate reads `DESIGNER_ENDPOINT` and the build `NEXT_PUBLIC_DESIGNER_ENDPOINT` (deliberate, the script says why); `status()` sets no cache mode (the Worker answers `no-store` on every response); the bundle baselines were not refreshed after the decisions' commit (`bundle:check` measures +0.0 KB on every route).
+
 ## Dev Notes
 
 ### Forced decisions (made here so the dev agent does not have to)
@@ -97,7 +115,7 @@ Noted, no action: the baselines of `/`, `/settings` and `/about` moved (+858, +5
   - Probes in `scripts/check-engine-boundary.mjs` (the script lints fixtures in memory by path; it takes one `file` per boundary today, so let a case name its own path). Must reject: each of the three shapes in `apps/web/components/x.tsx`, in `apps/web/lib/x.ts`, in `apps/web/lib/x.test.ts`, in `apps/web/e2e/x.spec.ts`, in `packages/persistence/src/x.ts`, in `packages/designer/src/x.ts` and `packages/simulation/src/engine/x.ts`; `NEXT_PUBLIC_DESIGNER_ENDPOINT` in `lib/mode.ts`; `NEXT_PUBLIC_MODE` in `lib/designerEndpoint.ts`; `NEXT_PUBLIC_DESIGNER_ENDPOINT` in `next.config.mjs`; a raw hex in `apps/web/components/x.tsx`, in `lib/mode.ts` and in `lib/designerEndpoint.ts` (the AR-46 regression probes). Must accept: each read-point's own variable; `process.env.NODE_ENV` anywhere; the existing engine and designer probes unchanged.
 - **FD3 — The visitor token store.** `createLocalStorageVisitorTokenStore({ mint }: { mint: () => string }): { getOrCreate(): Promise<string> }`.
   - Stored as a JSON string through the existing `readStoredValue` / `writeKey` path, with a write that **never stamps `gol:schema`** (a token minted before any workspace exists must not open the stamped-but-empty seeding hole `stampSchemaVersion` describes) and **never runs the at-rest format check** (a newer-format or corrupt workspace must not block a token).
-  - `getOrCreate()`: a stored value that passes `isVisitorToken` is returned. Absent, not JSON, or not a v4 UUID: mint, write, return. It **never throws**: if the read or the write throws (quota, storage disabled), the minted token is kept in memory for the store's lifetime and returned on every later call, so one page keeps one token.
+  - `getOrCreate()`: a stored value that passes `isVisitorToken` is returned. Absent, not JSON, or not a v4 UUID: mint, write, return. It **never throws over storage**: if the read or the write throws (quota, storage disabled), the minted token is kept in memory for the store's lifetime and returned on every later call, so one page keeps one token. It rejects only if `mint` itself throws (no `crypto.randomUUID` outside a secure context), which the HTTP client reads as a refused request (amended by the first review, 2026-12-28).
   - Nothing is minted at construction. A visitor who never uses a ✨ action never gets a token (AC7, "when first needed").
   - `isVisitorToken` is a regex for a v4 UUID in this package, because `@gol/persistence` depends on `@gol/domain` only and must not gain a `@gol/designer` edge (`architecture.md`, Cross-RFC Reconciliation 3: persistence stays a leaf). `apps/web/lib/designerFactory.test.ts` pins it against `VisitorTokenSchema` on a table (a v4, upper case, a v1, the nil UUID, a v7, garbage), so the two cannot disagree: a token the store keeps and the schema refuses would make every request a client-side refusal for ever.
   - `mint` is injected (`() => crypto.randomUUID()` from the factory) so tests are deterministic.
@@ -120,7 +138,7 @@ Noted, no action: the baselines of `/`, `/settings` and `/about` moved (+858, +5
   | `deadlineMs` passes before the body is parsed | `timeout` | `deadline` | cancelled |
   | 200 and a valid body | the parsed outcome | — | made |
 
-  The deadline check comes first, before the parse: a caller that computes "time left" can legitimately reach zero, and that is a `timeout`, not a refusal. Then the token, then the parse.
+  The deadline check comes first, before the parse: a caller that computes "time left" can legitimately reach zero, and that is a `timeout`, not a refusal. Then the parse, with a placeholder token, then the token: a refused request reads and mints none (amended by the first review, 2026-12-28; it read "Then the token, then the parse").
 - **FD6 — The internal cause (AC6).** `DesignerDiagnostic = { method, cause, issues? }`, where `issues` is each Zod issue's `path` and `code` only: **never a message, a value or any request text** (Decision L.4). `onDiagnostic` is called for every row of FD5's table except the last. The factory passes a `console.warn` writer when `process.env.NODE_ENV === 'development'` and nothing otherwise, so a production build logs nothing (e2e asserts zero console errors on production builds). A code comment at the `refused_request` branch says, in words, that this `unavailable` is a client-side refusal and not a connectivity error, that a retry cannot fix it, and names the owner decision (2026-12-24). No GoatCounter event: CAP-7's events are Story 8.8's and carry outcomes, not causes.
 - **FD7 — `MIN_SEND_DEADLINE_MS = 4_000`.** `deferred-work.md` (Story 8.4's third review) hands this story the rule: a request with less than the endpoint's floor left is a certain `timeout` that still costs the visitor one of 10 requests per 10 minutes, so the client does not send it. The endpoint's floor belongs to a prompt version (`minCallMs`, 4 s for `names@1`) and the client cannot read it; 4,000 is that value, held as a named constant with a comment naming the coupling (Question 2).
 - **FD8 — The two paths move to the contract.** `/v1/design` and `/v1/status` are today constants in `apps/designer-endpoint/src/handleRequest.ts`, which `apps/web` may not import (lint). A second copy in the client could drift with every test green. `@gol/designer` is the shared contract, so they live there; the Worker imports them and re-exports under its current names, so no Worker test or import changes. No Worker behaviour changes and nothing is redeployed. Check `apps/designer-endpoint/test/importGraph.test.ts` and `npm run test -w @gol/designer-endpoint` stay green.
@@ -268,6 +286,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - Nothing was deployed, no live Worker was called, and no repository variable was created.
 - **Owner decisions on the review (2026-12-28), all three implemented.** (1) A failed load of the client warns once per load in development (`client_not_loaded`, with the import's error), nothing in production; two tests, the first seen failing before the change. (2) `endpoint:check` imports `parseEndpoint` and probes itself on every run with 9 values it must refuse and 5 it must accept, since the variable is usually unset. Its exit code was checked by hand: 0 for unset, empty and an `https:` origin; 1 for a space, `http://localhost:8787`, an address with a path and a non-URL. It also joined `npm run ci` and `ci:dev`, which stay in lockstep with `ci.yml`. (3) Wording only: FD4 and RFC-009 Decision 2.
 - **Gate after the decisions:** `npm run ci:dev` exit 0 (web 2,982 unit tests, 348 e2e passed on Chromium, 58.4% frame headroom, every route +0.0 KB on its bundle baseline).
+- **Gate after the second review (reviewer's run):** `npm run ci:dev` exit 0 (349 e2e passed on Chromium, one more than before: the control test; every route +0.0 KB on its bundle baseline; 59.0% frame headroom).
 
 ### File List
 
@@ -329,12 +348,14 @@ Claude Opus 5.6 (claude-opus-5-6)
 - `scripts/check-designer-endpoint.mjs` (new)
 - `scripts/check-engine-boundary.mjs`
 - `turbo.json`
+- `README.md`
 
 ### Change Log
 
 - 2026-12-28: Story 8.6 implemented: the endpoint read-point and its lint rule, the visitor token store, the HTTP designer, the lazy factory, the port passed down to the Editor, e2e's designer route, the release variable's wiring.
 - 2026-12-28: Code review (Fable): 7 patches applied (a refused request reads no token, a throwing diagnostic writer, `redirect: 'error'`, the refusal comment, one more lint shape, the client-not-loaded e2e assertion, the route helper's CORS origin), 5 items deferred, 3 decisions left open for Sidiar under Review Findings. Status `in-progress` until they are answered.
 - 2026-12-28: Addressed code review findings, the 3 owner decisions resolved: the development warning for a failed client load, the `endpoint:check` gate on the release variable, FD4 and RFC-009 Decision 2 reworded. Status `review`.
+- 2026-12-28: Second code review (Fable): 7 patches applied (a control for the client-not-loaded assertion, loopback hosts refused by `endpoint:check`, no `page.url()` fallback in the route helper, an unread answer is cancelled, the plain-Node constraint on the read-point, FD3 / FD5 wording, RFC-009 Decision 3 and the README), 3 items deferred, 1 decision left open for Sidiar under Review Findings (a failed client load is not retried by the bundler's runtime). Status `in-progress` until it is answered.
 
 Dev Model: opus   # architecture-shaping: the first Epic 8 code in apps/web; the lazy injected port, the HTTP client's outcome mapping, the shared e2e route helper and the merged NEXT_PUBLIC lint rule are picked here, and Stories 8.7, 8.8, 8.13, 8.17 and 8.18 build on them
 Proposed lane gate: none

@@ -169,6 +169,9 @@ export function createHttpDesigner({
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', onAbort);
+      // Releases what is still open: the body of a non-200 answer is never read, and an unread body
+      // holds its connection. After a body that was read to the end this does nothing.
+      controller.abort();
     }
   }
 

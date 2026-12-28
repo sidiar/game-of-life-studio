@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { DESIGN_PATH, STATUS_PATH } from '@gol/designer';
 import { CONWAYS_CLASSIC, CURRENT_FORMAT_VERSION } from '@gol/domain';
@@ -46,6 +48,17 @@ function loadedScriptsHold(page: Page, text: string): Promise<boolean> {
 }
 
 test.describe('the designer port on load (Story 8.6)', () => {
+  // The control of the "was not loaded" assertions below. They look for a string and expect not to
+  // find it, so a renamed cause, or a minifier that stops emitting it verbatim, would leave them
+  // green on a build that loads the client with the page.
+  test('the export holds the HTTP client, in a chunk of its own', () => {
+    const chunks = path.join(__dirname, '..', 'out', '_next', 'static', 'chunks');
+    const holders = readdirSync(chunks, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.js'))
+      .filter((file) => readFileSync(path.join(chunks, file), 'utf8').includes(CLIENT_MARKER));
+    expect(holders, `no chunk of out/ holds "${CLIENT_MARKER}"`).not.toEqual([]);
+  });
+
   for (const { path, ready } of [
     {
       path: '/organisms',
@@ -79,8 +92,9 @@ test.describe('the designer port on load (Story 8.6)', () => {
         'the served build has no designer endpoint',
       ).toBe(true);
       await page.waitForLoadState('networkidle');
-      // The client and the contract's schemas stay out of the page until a method is called (AC8,
-      // AR-3): a value import of either from a first-load module would put this string here.
+      // The client stays out of the page until a method is called (AC8, AR-3): imported by a
+      // first-load module, it would put this string here. The contract's schemas alone would not;
+      // for those the bundle gate is the only check (`designerFactory.ts`'s `import type` note).
       expect(
         await loadedScriptsHold(page, CLIENT_MARKER),
         'the HTTP client was loaded with the page',

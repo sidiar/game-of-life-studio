@@ -103,6 +103,7 @@ npm run dev:standalone   # http://localhost:3000
 | `npm run bundle:baseline`         | Re-measures and rewrites `scripts/bundle-baselines.json` (commit it)          |
 | `npm run spec:check`              | Fails if a spec ID cited in code (`RFC-004 §3.5`, `AR-2`…) no longer resolves |
 | `npm run boundary:check`          | Proves the engine-boundary ESLint rule still fires on every escape shape      |
+| `npm run endpoint:check`          | Fails if the release's `DESIGNER_ENDPOINT` is set to a value it cannot use    |
 | `npm run ci` / `npm run ci:dev`   | **The full quality gate — see below** / same, e2e on Chromium only            |
 
 ## Quality gate & deployment

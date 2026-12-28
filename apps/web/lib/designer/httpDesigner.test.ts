@@ -294,6 +294,14 @@ describe('failures resolve, each with its own cause (AC3)', () => {
     expect(add).toHaveBeenCalledTimes(1);
     expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0][1]);
   });
+
+  it('cancels an answer whose body it does not read', async () => {
+    const { designer, fetchSpy, signal } = setup(async () => json({ error: 'bad_request' }, 500));
+    await designer.suggestNames(NAMES_INPUT, signal);
+    expect(fetchSpy.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    // The caller's own signal is not the one cancelled.
+    expect(signal.aborted).toBe(false);
+  });
 });
 
 describe('a request that is a certain timeout is not sent', () => {

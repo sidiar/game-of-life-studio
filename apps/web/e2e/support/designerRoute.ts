@@ -31,10 +31,15 @@ export async function routeDesigner(page: Page, script: FakeDesignerScript): Pro
   const fake = createFakeDesigner(script);
   await page.route(`${E2E_DESIGNER_ENDPOINT}/**`, async (route) => {
     const request = route.request();
-    // The request's own `Origin`, as the Worker echoes it: `page.url()` is still `about:blank`, or
-    // the previous page, for a request made while a navigation is under way.
-    const origin = (await request.headerValue('origin')) ?? new URL(page.url()).origin;
-    const cors = { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
+    // The request's own `Origin`, as the Worker echoes it, and never `page.url()`: that is still
+    // `about:blank` (whose origin is the string "null"), or the previous page, for a request made
+    // while a navigation is under way. A request with no `Origin` is not a cross-origin one, and
+    // the browser asks for no header on its answer.
+    const origin = await request.headerValue('origin');
+    const cors: Record<string, string> =
+      origin === null
+        ? { Vary: 'Origin' }
+        : { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
     // Whether a preflight reaches a route differs by browser engine, so it is answered if it does.
     if (request.method() === 'OPTIONS') {
       await route.fulfill({

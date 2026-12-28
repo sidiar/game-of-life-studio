@@ -8,6 +8,8 @@
  * features instead of sending requests to an address nobody chose.
  *
  * ⚠️ This module imports nothing: it is in the first load of every route that mounts the Editor.
+ * `scripts/check-designer-endpoint.mjs` also runs it under plain Node, which strips types and does
+ * nothing else: an `@/` import, an enum or a parameter property here breaks `npm run endpoint:check`.
  */
 export const DESIGNER_ENDPOINT: string | null = parseEndpoint(
   process.env.NEXT_PUBLIC_DESIGNER_ENDPOINT,

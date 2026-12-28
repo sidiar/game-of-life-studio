@@ -8,8 +8,9 @@
 // anything else must be an address the app accepts.
 //
 // Stricter than the app on one point. `parseEndpoint` accepts `http://localhost` for development;
-// in a release it would send each visitor's text and token to their own machine, so only `https:`
-// passes.
+// in a release a local address would send each visitor's text and token to their own machine, so
+// only `https:` passes, and not to this machine's own names either (`https://localhost`, a loopback
+// address).
 //
 // Reads DESIGNER_ENDPOINT, the repository variable's name, not the NEXT_PUBLIC_* one: a developer's
 // localhost endpoint in the shell is legitimate and must not turn `npm run ci:dev` red.
@@ -25,12 +26,34 @@ function refusal(raw) {
     return 'the app refuses it, so the release would ship with the ✨ features off';
   }
   if (!origin.startsWith('https://')) return 'a release needs https:, and this is a local address';
+  if (isLoopback(new URL(origin).hostname)) {
+    return "it names the visitor's own machine, not an endpoint";
+  }
   return null;
+}
+
+/** `localhost` and its subdomains, 127.0.0.0/8, the unspecified address and IPv6 loopback. */
+function isLoopback(hostname) {
+  return (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    /^127(\.\d+){3}$/.test(hostname) ||
+    hostname === '0.0.0.0' ||
+    hostname === '[::1]'
+  );
 }
 
 // Probed on every run: with the variable unset, which is the usual case, a check that stopped
 // refusing would stay green for ever.
-const MUST_PASS = [undefined, '', 'https://x.example', 'https://x.example/', ' https://x.example '];
+const MUST_PASS = [
+  undefined,
+  '',
+  'https://x.example',
+  'https://x.example/',
+  ' https://x.example ',
+  // Not this machine: only the host itself is compared, never a prefix of it.
+  'https://localhost.x.example',
+];
 const MUST_FAIL = [
   '   ',
   'nonsense',
@@ -41,6 +64,11 @@ const MUST_FAIL = [
   'https://u:p@x.example',
   'http://localhost:8787',
   'http://localhost.evil.example',
+  'https://localhost',
+  'https://localhost:8787',
+  'https://dev.localhost',
+  'https://127.0.0.1',
+  'https://[::1]:8787',
 ];
 const broken = [
   ...MUST_PASS.filter((raw) => refusal(raw) !== null).map((raw) => ['refused', raw]),
