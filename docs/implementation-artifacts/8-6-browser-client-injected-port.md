@@ -332,3 +332,18 @@ Claude Opus 5.6 (claude-opus-5-6)
 
 Dev Model: opus   # architecture-shaping: the first Epic 8 code in apps/web; the lazy injected port, the HTTP client's outcome mapping, the shared e2e route helper and the merged NEXT_PUBLIC lint rule are picked here, and Stories 8.7, 8.8, 8.13, 8.17 and 8.18 build on them
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 8s | 8s | 4 | 473 | 5,792 | 113,241 | 119,510 |
+| Step 1 — create | fable-5-2 | 1 | 7m 27s | 7m 27s | 80 | 113,101 | 559,933 | 5,133,692 | 5,806,806 |
+| Step 2 — implement | opus-5-6 | 1 | 24m 44s | 24m 44s | 182 | 170,606 | 997,235 | 17,257,943 | 18,425,966 |
+| Step 3 — review + PR | fable-5-2 | 4 | 27m 40s | 27m 40s | 268 | 222,953 | 1,469,426 | 10,422,739 | 12,115,386 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 40 | 13,513 | 35,448 | 1,241,097 | 1,290,098 |
+| **Total (create → PR ready)** | | 6 | **59m 59s** | 59m 59s | 534 | 507,133 | 3,032,386 | 32,927,615 | **36,467,668** |
+
+Run started 2026-12-28 11:19 CET; wall clock runs to the point the run stopped for the owner's review. No idle gaps were excluded; Active and Wall clock agree. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
