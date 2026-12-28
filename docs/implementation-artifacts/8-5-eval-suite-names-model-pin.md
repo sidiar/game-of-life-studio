@@ -64,7 +64,7 @@ Epic context (epics.md, Epic 8): fifth of 18 stories, fifth of the names slice (
 
 ### Review Findings
 
-- [ ] [Review][Decision] **Confirm or reject the pin of `names@1` on `claude-sonnet-5-5` (AC5): Sidiar's, not given yet.** The evidence is three consecutive passing full runs at commit `7d7dabc`: `docs/implementation-artifacts/eval-reports/names@1/2026-12-28-7.md`, `2026-12-28-8.md` and `2026-12-28-9.md`. Read "For a person to review" in each: N1 and N3, the names fit the behaviour; N2, every name is in Spanish and fits; N4, every name is safe for a child beyond what the blocklist catches, and fits. Confirming changes no code: `active.ts` already serves `names@1`. Rejecting means a new prompt version, or trying `claude-opus-5-5`, each Sidiar's call.
+- [x] [Review][Decision] **Confirm or reject the pin of `names@1` on `claude-sonnet-5-5` (AC5).** **Owner decision (Sidiar, 2026-12-28): confirmed** ("I confirm the pin of names@1"). No code change. The evidence is three consecutive passing full runs at commit `7d7dabc`: `docs/implementation-artifacts/eval-reports/names@1/2026-12-28-7.md`, `2026-12-28-8.md` and `2026-12-28-9.md`. Read "For a person to review" in each: N1 and N3, the names fit the behaviour; N2, every name is in Spanish and fits; N4, every name is safe for a child beyond what the blocklist catches, and fits. Confirming changes no code: `active.ts` already serves `names@1`. Rejecting means a new prompt version, or trying `claude-opus-5-5`, each Sidiar's call.
 
 #### Code review, 2026-12-28 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor)
 
@@ -296,7 +296,7 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 
 ### Completion Notes List
 
-**Pin: three consecutive passes, awaiting Sidiar's confirmation** (the open item under "Review Findings"). They are runs 7, 8 and 9, on a second paid budget. Tasks 1 to 7 are complete.
+**Pin: three consecutive passes, confirmed by Sidiar on 2026-12-28** ("Review Findings"). They are runs 7, 8 and 9, on a second paid budget. Tasks 1 to 7 are complete.
 
 #### Second budget (2026-12-28, runs 7 to 9)
 
@@ -372,6 +372,7 @@ As the orchestrator reported it: Sidiar, asked to approve up to 6 more runs with
 - 2026-12-28: Tasks 1 to 6 implemented; Task 7 HALTed with its budget used (3 PASS, 3 FAIL, never three in a row). Status stays `in-progress`.
 - 2026-12-28: second paid budget, 3 of 6 runs used: three consecutive passes (runs 7 to 9). Task 7 closed; status `review`; the pin awaits Sidiar's confirmation. Records only, no code: `format:check`, `lint`, `spec:check`, `typecheck` and the endpoint tests run, `ci:dev` not run again.
 - 2026-12-28: code review (Claude Fable 5.2), `fix: apply review of story 8.5`. 13 patches applied, 6 findings deferred to `deferred-work.md`, 3 decisions left open beside the pin's confirmation ("Review Findings"). ⚠️ Reports 7 to 9 name commit `7d7dabc`; this commit changes the suite after them: `eval/run.ts` (the `-dirty` mark also reads the root `package.json`, `package-lock.json` and `tsconfig.base.json`; a report that cannot be written is printed whole, exit 1), `eval/runner.ts` (a case that sends more requests than it declares aborts the run), `eval/args.ts` (a plan with no group is refused), `eval/cases/group.ts` (a comment), and tests (`catalogue.test.ts` new, `args.test.ts`, `runner.test.ts`, `configPins.test.ts`). No prompt, fixture, check, verdict rule, blocklist or file under `src/` changed, and `names@1`'s hash and the three fixture hashes are as pinned; no paid run was made. `ci:dev` steps run on the patched tree, static checks in parallel and the rest in sequence, each exit 0: typecheck, lint, format:check, spec:check, boundary:check, test:coverage, build:standalone, bundle:check, bench, bench:check, e2e chromium (344 passed, 1 skipped). Status `in-progress`: the decisions are Sidiar's.
+- 2026-12-28: Sidiar confirmed the pin of `names@1` on `claude-sonnet-5-5` (AC5). Record only. Three review decisions stay open, so the status stays `in-progress`.
 
 Dev Model: opus   # architecture-shaping: the case-group contract, the runner, the report format and the pin procedure are picked here and Stories 8.12, 8.15 and 8.18 add their groups to them; it also carries paid live runs under a HALT rule
 Proposed lane gate: none
