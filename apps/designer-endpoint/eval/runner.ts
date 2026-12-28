@@ -93,14 +93,13 @@ async function runCase(
   try {
     const { signal } = new AbortController();
     const verdict = await evalCase.run({ designer, signal, earlier });
-    // Only the eval gate answers so here: the run asked for more calls than its plan can need.
-    const overBound = requests.some(({ outcome }) => outcome === 'budget_exhausted');
-    return { result: { ...verdict, requests }, fault: faultOf(evalCase, requests, overBound) };
+    return { result: { ...verdict, requests }, fault: faultOf(evalCase, requests) };
   } catch (error) {
     // The port never rejects, so this is the case's own code. The report is still written: calls
-    // may have been paid for.
+    // may have been paid for. What it sent past its share is named too.
     const text = error instanceof Error ? error.message : String(error);
-    const fault = `${evalCase.id} threw: ${text}`;
+    const sent = faultOf(evalCase, requests);
+    const fault = `${evalCase.id} threw: ${text}${sent === null ? '' : `; ${sent}`}`;
     return {
       result: { outcome: 'not_run', passed: false, failures: [fault], output: null, requests },
       fault,
@@ -109,15 +108,18 @@ async function runCase(
 }
 
 /**
- * The run's bound is the sum of what the cases declare, so one that sends more than its own share
- * is stopped here: left alone, it would use up a later case's calls and that case would be named.
+ * The run's bound is the sum of what the cases declare, so one that sent more than its own share
+ * ends the run here, after the fact: left alone, it would use up a later case's calls and that case
+ * would be named. Only the gate's bound keeps a request from being sent.
  */
 function faultOf(
   { id, maxRequests }: EvalCase,
   requests: readonly RequestMetrics[],
-  overBound: boolean,
 ): string | null {
-  if (overBound) return `${id} went past the run's bound on model calls`;
+  // Only the eval gate answers so: the run asked for more calls than its plan can need.
+  if (requests.some(({ outcome }) => outcome === 'budget_exhausted')) {
+    return `${id} went past the run's bound on model calls`;
+  }
   if (requests.length > maxRequests) {
     return `${id} sent ${requests.length} requests and declares at most ${maxRequests}`;
   }
@@ -201,7 +203,11 @@ export const thresholdMet = (run: GroupRun): boolean => passesOf(run) >= run.gro
 /**
  * Did the case fail on the model's own answer? Not when it ended `unavailable` (an error status, or
  * no answer from the network), and not when it was `not_run`: the earlier case it depends on is then
- * the one to judge, and is judged here itself.
+ * the one to judge, and is judged here itself. (A case that is `not_run` because it threw has
+ * aborted the run, which is a FAIL before this is asked.)
+ *
+ * ⚠️ `timeout` counts as the model's, and a connection that could not be opened reads `timeout`
+ * too (README, "The eval suite"): beside an `unavailable` case it makes the run a FAIL.
  */
 const failedOnAnswer = ({ passed, outcome }: CaseResult): boolean =>
   !passed && outcome !== 'unavailable' && outcome !== 'not_run';

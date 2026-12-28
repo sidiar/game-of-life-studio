@@ -30,10 +30,11 @@ export function runOfVersion(run: EvalRun, { version }: EvalVersion): EvalRun {
 }
 
 /**
- * Why no run of this code can count toward a pin, `null` when it can: the checks that judged it are
- * then in no commit anyone can read (owner decision, Sidiar, 2026-12-28, Story 8.5's review).
+ * Why no run of this code can count toward a pin, `null` when it can: what ran and judged it is
+ * then not a commit's content (owner decision, Sidiar, 2026-12-28, Story 8.5's review). It asks
+ * for a clean tree at a known commit, and no more: not that the commit is pushed.
  */
-function commitFault(commit: string): string | null {
+export function commitFault(commit: string): string | null {
   if (commit === 'unknown') return 'the commit could not be read';
   return commit.endsWith('-dirty') ? 'uncommitted code ran' : null;
 }
@@ -135,13 +136,16 @@ function verdictLine(run: EvalRun, commit: string): string {
   const verdict = verdictOf(run);
   const meaning: Record<RunVerdict, string> = {
     PASS: 'every group that ran met its threshold.',
-    FAIL: 'a group missed its threshold, a case failed beside an `unavailable` one, or the suite aborted the run.',
+    FAIL: "a group missed its threshold, a case failed on the model's own answer beside an `unavailable` one, or the suite aborted the run.",
     INCOMPLETE:
       "a case ended `unavailable`, the provider or the network failing, and none failed on the model's own answer.",
   };
-  const fault = commitFault(commit);
-  const counts = countsTowardPin(run, commit) ? 'yes' : `no${fault === null ? '' : `, ${fault}`}`;
-  return `**${verdict}** (counts toward the pin: ${counts}): ${meaning[verdict]}`;
+  const counts = countsTowardPin(run, commit);
+  // The commit's reason at every verdict; for a pass on a clean commit, the one reason left.
+  const fault =
+    commitFault(commit) ??
+    (verdict === 'PASS' && !counts ? 'not every group of its request type ran' : null);
+  return `**${verdict}** (counts toward the pin: ${counts ? 'yes' : `no${fault === null ? '' : `, ${fault}`}`}): ${meaning[verdict]}`;
 }
 
 function thresholdResult({ implemented }: CatalogueEntry, run: GroupRun | undefined): string {

@@ -330,7 +330,7 @@ describe('the eval workflow', () => {
   it('is the only one that runs the suite: no other workflow, script or task does', () => {
     // Read from the directory: a workflow added later is held to it without an edit here.
     const others = readdirSync(new URL('../../../.github/workflows/', import.meta.url)).filter(
-      (file) => file !== 'eval-designer.yml',
+      (file) => /\.ya?ml$/.test(file) && file !== 'eval-designer.yml',
     );
     expect(others).toEqual(expect.arrayContaining(['ci.yml', 'deploy-designer-endpoint.yml']));
     for (const other of others) {

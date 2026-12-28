@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACTIVE_PROMPTS } from '../src/prompts/active';
 import { parseArgs, readApiKey } from './args';
-import { costOf, renderReport, reportPath, runOfVersion, usd } from './report';
+import { commitFault, costOf, renderReport, reportPath, runOfVersion, usd } from './report';
 import { maxModelCalls, runGroups, verdictOf, type CaseRun, type EvalPlan } from './runner';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -57,6 +57,11 @@ async function main(apiKey: string, plan: EvalPlan): Promise<number> {
   const startedAt = new Date().toISOString();
   const builtFrom = commit();
   console.log(`At most ${maxModelCalls(plan)} model calls.`);
+  // Before the first paid call, not only in the report: the run goes on, and its report is kept.
+  const fault = commitFault(builtFrom);
+  if (fault !== null) {
+    console.log(`⚠️ This run cannot count toward a pin: ${fault} (commit ${builtFrom}).`);
+  }
   const run = await runGroups({ apiKey, now: Date.now, onCase: printCase }, plan);
 
   const versions = [...new Set(plan.map(({ version }) => version))];
@@ -71,6 +76,7 @@ async function main(apiKey: string, plan: EvalPlan): Promise<number> {
       commit: builtFrom,
     });
     console.log(`\n${id}: ${verdictOf(part)}, ${costOf(part)} micro-USD (${usd(costOf(part))})`);
+    console.log(report.split('\n\n')[1]);
     if (run.aborted !== null) console.log(`Aborted: ${run.aborted}`);
     console.log(report.slice(report.indexOf('## For a person to review')));
     // Last, and caught: the answers are paid for, so a report that cannot be written (no directory,

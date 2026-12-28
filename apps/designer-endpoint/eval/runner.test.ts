@@ -185,13 +185,31 @@ describe('the verdict of a run with an unavailable case', () => {
     expect(verdictOf(result)).toBe('FAIL');
   });
 
+  it('is FAIL beside a timeout, whatever kept the answer from coming', async () => {
+    const slow = clock.after(11_500, bad);
+    const { run: result, outcomes } = await run([good, slow, others, down]);
+    expect(outcomes).toEqual(['ok', 'timeout', 'ok', 'unavailable']);
+    expect(verdictOf(result)).toBe('FAIL');
+  });
+
   it('is FAIL beside an ok answer that failed its check', async () => {
-    const { run: result } = await run([good, good, others, down]);
-    const [group] = result.groups;
-    const cases = (group?.cases ?? []).map((each) =>
+    const { run: result, cases: ran } = await run([good, good, others, down]);
+    const cases = ran.map((each) =>
       each.id === 'N2' ? { ...each, result: { ...each.result, passed: false } } : each,
     );
+    expect(cases.map(({ result: { outcome, passed } }) => [outcome, passed])).toEqual([
+      ['ok', true],
+      ['ok', false],
+      ['ok', true],
+      ['unavailable', false],
+    ]);
     expect(verdictOf({ ...result, groups: [{ group: NAMES_GROUP, version, cases }] })).toBe('FAIL');
+  });
+
+  it('is FAIL when the suite aborted the run, with no case failed on its answer', async () => {
+    const { run: result } = await run([good, good, others, down]);
+    expect(verdictOf(result)).toBe('INCOMPLETE');
+    expect(verdictOf({ ...result, aborted: 'a fault' })).toBe('FAIL');
   });
 });
 
@@ -228,7 +246,7 @@ describe('a fault of the suite', () => {
     expect(verdictOf(result)).toBe('FAIL');
   });
 
-  it('stops at a case that sends more requests than it declares, inside the bound', async () => {
+  it('ends the run after a case that sent more requests than it declares, inside the bound', async () => {
     const { run: result, requests, seen } = await run(good, [{ group: greedy(3), version }]);
     expect(requests).toHaveLength(3);
     expect(seen).toEqual(['loop']);
@@ -256,5 +274,25 @@ describe('a fault of the suite', () => {
     expect(verdictOf(result)).toBe('FAIL');
     expect(cases).toHaveLength(1);
     expect(cases[0]?.result.requests).toHaveLength(1);
+  });
+
+  it('names what a case sent past its share when it also throws', async () => {
+    const group: EvalGroup = {
+      ...NAMES_GROUP,
+      cases: [
+        {
+          id: 'T',
+          review: '',
+          maxRequests: 1,
+          run: async ({ designer, signal }) => {
+            await designer.suggestNames({ ...N1_INPUT, deadlineMs: 15_000 }, signal);
+            await designer.suggestNames({ ...N1_INPUT, deadlineMs: 15_000 }, signal);
+            throw new Error('a bug');
+          },
+        },
+      ],
+    };
+    const { run: result } = await run(good, [{ group, version }]);
+    expect(result.aborted).toBe('T threw: a bug; T sent 2 requests and declares at most 1');
   });
 });

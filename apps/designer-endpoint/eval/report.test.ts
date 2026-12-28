@@ -163,6 +163,23 @@ Confirm that ${review}
     expect(report).toContain(`- Commit: \`${commit}\``);
   });
 
+  it('gives the commit as a reason beside a verdict that is one already', () => {
+    const run = runOf(failed('timeout', request('timeout', 9, lost)));
+    expect(render(run, 'abc1234-dirty')).toContain(
+      "**FAIL** (counts toward the pin: no, uncommitted code ran): a group missed its threshold, a case failed on the model's own answer beside an `unavailable` one, or the suite aborted the run.",
+    );
+    expect(render(run)).toContain('**FAIL** (counts toward the pin: no): a group');
+  });
+
+  it('says so when a pass does not count for want of a group', () => {
+    const group = { ...NAMES_GROUP, requestType: 'describe' as const };
+    const [only] = runOf().groups;
+    const run: EvalRun = { groups: only ? [{ ...only, group }] : [], aborted: null };
+    expect(render(run)).toContain(
+      '**PASS** (counts toward the pin: no, not every group of its request type ran)',
+    );
+  });
+
   it('says why an aborted run stopped', () => {
     const report = render({ ...runOf(), aborted: 'N2 threw: a bug' });
     expect(report).toContain('**FAIL**');
