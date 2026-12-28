@@ -46,12 +46,12 @@ function runOf(...results: CaseResult[]): EvalRun {
   return { groups: [{ group: NAMES_GROUP, version, cases }], aborted: null };
 }
 
-const render = (run: EvalRun) =>
+const render = (run: EvalRun, commit = 'abc1234') =>
   renderReport(run, {
     version,
     active: true,
     startedAt: '2026-12-28T10:11:12.000Z',
-    commit: 'abc1234-dirty',
+    commit,
   });
 
 describe('renderReport', () => {
@@ -68,7 +68,7 @@ describe('renderReport', () => {
 - Model: \`claude-sonnet-5-5\`, effort \`low\`, \`max_tokens\` 2048
 - Groups: N
 - Started: 2026-12-28T10:11:12.000Z
-- Commit: \`abc1234-dirty\`
+- Commit: \`abc1234\`
 
 ## Thresholds
 
@@ -152,6 +152,17 @@ Confirm that ${review}
     expect(report).toContain('Calls without a known cost: 1, at most 30000 micro-USD');
   });
 
+  it.each([
+    ['abc1234-dirty', 'uncommitted code ran'],
+    ['unknown', 'the commit could not be read'],
+  ])('keeps the verdict of a run at %s, and says why it does not count', (commit, why) => {
+    const report = render(runOf(), commit);
+    expect(report).toContain(
+      `**PASS** (counts toward the pin: no, ${why}): every group that ran met its threshold.`,
+    );
+    expect(report).toContain(`- Commit: \`${commit}\``);
+  });
+
   it('says why an aborted run stopped', () => {
     const report = render({ ...runOf(), aborted: 'N2 threw: a bug' });
     expect(report).toContain('**FAIL**');
@@ -161,11 +172,19 @@ Confirm that ${review}
 
 describe('countsTowardPin', () => {
   it('needs every group of the type the version serves', () => {
-    expect(countsTowardPin(runOf())).toBe(true);
+    expect(countsTowardPin(runOf(), 'abc1234')).toBe(true);
     const twoGroups = CATALOGUE.map((entry) =>
       entry.letter === 'E' ? { ...entry, requestType: 'names' as const } : entry,
     );
-    expect(countsTowardPin(runOf(), twoGroups)).toBe(false);
+    expect(countsTowardPin(runOf(), 'abc1234', twoGroups)).toBe(false);
+  });
+
+  it('needs a pass, on a commit that is known and clean', () => {
+    const run = runOf(failed('timeout', request('timeout', 9, lost)));
+    expect(countsTowardPin(run, 'abc1234')).toBe(false);
+    for (const commit of ['abc1234-dirty', 'unknown']) {
+      expect(countsTowardPin(runOf(), commit), commit).toBe(false);
+    }
   });
 });
 

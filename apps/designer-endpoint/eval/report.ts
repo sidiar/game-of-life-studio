@@ -20,6 +20,7 @@ export interface ReportContext {
   active: boolean;
   /** UTC, ISO 8601. */
   startedAt: string;
+  /** The short hash, with `-dirty` when other code than the commit's ran, or `unknown`. */
   commit: string;
 }
 
@@ -29,14 +30,24 @@ export function runOfVersion(run: EvalRun, { version }: EvalVersion): EvalRun {
 }
 
 /**
- * Whether a run is one of the three a pin needs (RFC-009 Decision 4): it passed, and it ran every
- * group of the request type its version serves.
+ * Why no run of this code can count toward a pin, `null` when it can: the checks that judged it are
+ * then in no commit anyone can read (owner decision, Sidiar, 2026-12-28, Story 8.5's review).
+ */
+function commitFault(commit: string): string | null {
+  if (commit === 'unknown') return 'the commit could not be read';
+  return commit.endsWith('-dirty') ? 'uncommitted code ran' : null;
+}
+
+/**
+ * Whether a run is one of the three a pin needs (RFC-009 Decision 4): it passed, on committed code,
+ * and it ran every group of the request type its version serves.
  */
 export function countsTowardPin(
   run: EvalRun,
+  commit: string,
   catalogue: readonly CatalogueEntry[] = CATALOGUE,
 ): boolean {
-  if (verdictOf(run) !== 'PASS') return false;
+  if (verdictOf(run) !== 'PASS' || commitFault(commit) !== null) return false;
   const letters = run.groups.map(({ group }) => group.letter);
   const types = run.groups.map(({ group }) => group.requestType);
   return catalogue
@@ -69,7 +80,7 @@ export function renderReport(whole: EvalRun, context: ReportContext): string {
   const requests = cases.flatMap(({ result }) => result.requests);
   return [
     `# Eval report: \`${version.id}\``,
-    verdictLine(run),
+    verdictLine(run, context.commit),
     ...(run.aborted === null
       ? []
       : [`The run was aborted by a fault of the suite: ${text(run.aborted)}`]),
@@ -120,15 +131,17 @@ export function renderReport(whole: EvalRun, context: ReportContext): string {
     .concat('\n');
 }
 
-function verdictLine(run: EvalRun): string {
+function verdictLine(run: EvalRun, commit: string): string {
   const verdict = verdictOf(run);
   const meaning: Record<RunVerdict, string> = {
     PASS: 'every group that ran met its threshold.',
-    FAIL: 'a group missed its threshold, or the suite aborted the run.',
+    FAIL: 'a group missed its threshold, a case failed beside an `unavailable` one, or the suite aborted the run.',
     INCOMPLETE:
-      'a case ended `unavailable`: the provider or the network failed, which says nothing about the prompt.',
+      "a case ended `unavailable`, the provider or the network failing, and none failed on the model's own answer.",
   };
-  return `**${verdict}** (counts toward the pin: ${countsTowardPin(run) ? 'yes' : 'no'}): ${meaning[verdict]}`;
+  const fault = commitFault(commit);
+  const counts = countsTowardPin(run, commit) ? 'yes' : `no${fault === null ? '' : `, ${fault}`}`;
+  return `**${verdict}** (counts toward the pin: ${counts}): ${meaning[verdict]}`;
 }
 
 function thresholdResult({ implemented }: CatalogueEntry, run: GroupRun | undefined): string {

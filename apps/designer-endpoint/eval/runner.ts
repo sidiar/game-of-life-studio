@@ -199,13 +199,23 @@ export const passesOf = ({ cases }: Pick<GroupRun, 'cases'>): number =>
 export const thresholdMet = (run: GroupRun): boolean => passesOf(run) >= run.group.threshold.passes;
 
 /**
- * `INCOMPLETE` before `FAIL`: with a case `unavailable` (an error status, or no answer from the
- * network) the run says nothing complete about the prompt, whatever its other cases did. The
- * report still names each failed case.
+ * Did the case fail on the model's own answer? Not when it ended `unavailable` (an error status, or
+ * no answer from the network), and not when it was `not_run`: the earlier case it depends on is then
+ * the one to judge, and is judged here itself.
+ */
+const failedOnAnswer = ({ passed, outcome }: CaseResult): boolean =>
+  !passed && outcome !== 'unavailable' && outcome !== 'not_run';
+
+/**
+ * `INCOMPLETE` only when a case ended `unavailable` and none failed on the model's own answer: a
+ * failure of the version's is not hidden by the provider's (owner decision, Sidiar, 2026-12-28,
+ * Story 8.5's review).
  */
 export function verdictOf({ groups, aborted }: EvalRun): RunVerdict {
   if (aborted !== null) return 'FAIL';
-  const outcomes = groups.flatMap(({ cases }) => cases.map(({ result }) => result.outcome));
-  if (outcomes.includes('unavailable')) return 'INCOMPLETE';
+  const results = groups.flatMap(({ cases }) => cases.map(({ result }) => result));
+  if (results.some(({ outcome }) => outcome === 'unavailable')) {
+    return results.some(failedOnAnswer) ? 'FAIL' : 'INCOMPLETE';
+  }
   return groups.every(thresholdMet) ? 'PASS' : 'FAIL';
 }

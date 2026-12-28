@@ -155,6 +155,46 @@ describe('runGroups', () => {
   });
 });
 
+// Owner decision, Sidiar, 2026-12-28 (Story 8.5's review).
+describe('the verdict of a run with an unavailable case', () => {
+  const down = providerError(529, 'overloaded_error');
+  const bad = namesAnswer(['Alone']);
+  const others = namesAnswer(OTHER_NAMES);
+
+  it.each([
+    ['nothing else failed', [good, good, others, down], ['ok', 'ok', 'ok', 'unavailable']],
+    ['N3 had no N1 to start from', [down, good, good], ['unavailable', 'ok', 'not_run', 'ok']],
+    ['every case sent was', down, ['unavailable', 'unavailable', 'not_run', 'unavailable']],
+  ])('is INCOMPLETE when %s', async (_when, script, expected) => {
+    const { run: result, outcomes } = await run(script);
+    expect(outcomes).toEqual(expected);
+    expect(verdictOf(result)).toBe('INCOMPLETE');
+  });
+
+  it.each([
+    ['before it', [good, bad, bad, others, down], ['ok', 'invalid_output', 'ok', 'unavailable']],
+    ['after it', [down, good, bad, bad], ['unavailable', 'ok', 'not_run', 'invalid_output']],
+    [
+      'with N3 not run because of the failure',
+      [bad, bad, good, down],
+      ['invalid_output', 'ok', 'not_run', 'unavailable'],
+    ],
+  ])('is FAIL when another failed on its own answer, %s', async (_when, script, expected) => {
+    const { run: result, outcomes } = await run(script);
+    expect(outcomes).toEqual(expected);
+    expect(verdictOf(result)).toBe('FAIL');
+  });
+
+  it('is FAIL beside an ok answer that failed its check', async () => {
+    const { run: result } = await run([good, good, others, down]);
+    const [group] = result.groups;
+    const cases = (group?.cases ?? []).map((each) =>
+      each.id === 'N2' ? { ...each, result: { ...each.result, passed: false } } : each,
+    );
+    expect(verdictOf({ ...result, groups: [{ group: NAMES_GROUP, version, cases }] })).toBe('FAIL');
+  });
+});
+
 /** One case that asks more often than it says it will. */
 const greedy = (requests: number): EvalGroup => ({
   ...NAMES_GROUP,

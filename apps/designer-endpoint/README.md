@@ -280,7 +280,9 @@ at most eight model calls (it prints the bound first); N3 asks again with N1's n
 nothing if N1 gave none.
 
 **Verdict.** `PASS`: every group met its threshold. `INCOMPLETE`: a case ended `unavailable`, the provider
-or the network failing, which says nothing about the prompt. `FAIL`: anything else. The exit code is 0
+or the network failing, and no case failed on the model's own answer (a case not run because it depends
+on another is not such a failure). `FAIL`: anything else, so a run with both kinds of failure is `FAIL`
+(owner decision, Sidiar, 2026-12-28). The exit code is 0
 for `PASS`, 1 for the other two and for a report that could not be written (it is then printed whole),
 and 2 when the command line or the key is refused, before anything is sent.
 
@@ -300,7 +302,11 @@ left out of the total. Reports reach the repository through a pull request.
 
 **Pinning a version** (RFC-009 Decision 4): three consecutive passing runs of every group of its request
 type, then Sidiar's confirmation. A pull request that changes `active.ts` carries the three reports. An
-`INCOMPLETE` run neither counts nor breaks the three.
+`INCOMPLETE` run neither counts nor breaks the three. A run of uncommitted code (`-dirty`), or whose
+commit could not be read (`unknown`), does not count either, whatever its verdict, and the report's first
+line says why: commit first, then run (owner decision, Sidiar, 2026-12-28). Reports 1, 4 and 5 of
+2026-12-28 say "yes" beside a `-dirty` commit: they were made before that rule. `names@1` is pinned on
+reports 7 to 9, which are clean.
 
 **What a naming run proves.** The designer validates an answer before it says `ok`, and the case runs the
 same validator again, with production's blocklist, so for an `ok` answer the check confirms and does not
