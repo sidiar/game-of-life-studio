@@ -23,6 +23,7 @@ import {
   resolveOrganismGateUsage,
   type OpenBattleContext,
 } from '@/lib/organisms/organismGateUsage';
+import { useDesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import { sortLibrary } from '@/lib/organisms/sortLibrary';
 import { useOrganismEditorModal } from '@/lib/organisms/useOrganismEditorModal';
 import { saveFailureMessage } from '@/lib/saveFailureMessage';
@@ -225,7 +226,8 @@ export interface BattlePageProps {
   // The DI seam (AR-2/AR-27), typed to the interface. This component never imports a concrete
   // repository and never calls createRepositories() itself — the page boundary does that once.
   repositories: AppRepositories;
-  // The LLM designer port (Decision L.3), on the same seam; handed to the Editor, never read here.
+  // The LLM designer port (Decision L.3), on the same seam; asked for its availability while the
+  // Editor is open, and handed to the Editor.
   designer: OrganismDesigner;
   // 'new' is Story 2.2's create path. It is NOT an id: see the short-circuit below.
   battleId: string | 'new';
@@ -1152,6 +1154,12 @@ export default function BattlePage({
     gateMounted: organismGateMounted,
     gateProps: organismGateProps,
   } = useOrganismEditorModal('battle', { onSaved: handleEditorSaved });
+  // Nothing on this page needs the designer but the Editor, so a battle that never opens it never
+  // calls the endpoint and never loads its client (Decision L.1).
+  const availability = useDesignerAvailability(designer, {
+    library: false,
+    editor: organismEditorMounted,
+  });
 
   // Open-time snapshots for the editor's footer (FD2/FD4): the battle list fetched by the pencil
   // press, and the open battle it was resolved against. Safe as snapshots because the page is
@@ -1687,6 +1695,7 @@ export default function BattlePage({
           battleSummaries={editSummaries}
           organisms={repositories.organisms}
           designer={designer}
+          availability={availability}
           openBattle={editOpenBattle}
         />
       )}

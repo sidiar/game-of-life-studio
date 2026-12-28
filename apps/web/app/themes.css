@@ -170,4 +170,12 @@
   --gol-rule-born: #00ff41;
   --gol-rule-survive: var(--gol-accent);
   --gol-rule-die: var(--gol-danger);
+
+  /* The AI accent (Story 8.7). Mock: --ai / --ai-soft / --ai-border
+     (clinical-lab-theme/ai-features.html:27-29), its own hue so that a ✨ surface is not read as
+     the accent's "selected". Used on ✨ surfaces only. Gated as text on all three backgrounds in
+     themeTokens.test.ts; --gol-ai-soft is an AI turn's fill, --gol-ai-border its control edges. */
+  --gol-ai: #c792ff;
+  --gol-ai-soft: rgb(199 146 255 / 0.08);
+  --gol-ai-border: rgb(199 146 255 / 0.45);
 }

@@ -51,6 +51,14 @@ WCAG applies different thresholds to different roles, so pairs are classified, n
 | on-accent / accent | 11.18 | 4.5 |
 | on-accent / accent-hover | 12.87 | 4.5 |
 | on-accent / accent-active | 7.05 | 4.5 |
+| ai / bg-primary (Story 8.7) | 8.47 | 4.5 |
+| ai / bg-secondary | 7.45 | 4.5 |
+| ai / bg-hover | 6.81 | 4.5 |
+
+`--gol-ai-soft` (an AI turn's fill, Story 8.7) is translucent, so the test's hex sweep cannot read
+it. Composited over `bg-secondary` it is about `#28242c`, measured by hand: `ai` 6.52,
+`text-primary` 15.23, `text-secondary` 5.35, and **`text-tertiary` 4.41, which fails**. No tertiary
+text goes on an AI turn; its label uses `--gol-ai`.
 
 ## Control pairs (SC 1.4.11, ≥ 3:1) — all pass
 

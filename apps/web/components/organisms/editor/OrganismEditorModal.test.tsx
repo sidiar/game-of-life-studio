@@ -30,6 +30,7 @@ import { PREVIEW_GRID_SIZE } from '@/lib/organisms/previewGrid';
 import { ruleContentHash } from '@/lib/organisms/ruleContentHash';
 import { RecordingContext2D } from '@/test-support/recordingContext2d';
 import { installFrameDriver } from '@/test-support/frameDriver';
+import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import OrganismEditorModal, { backLabelFor, errorTargetSelector } from './OrganismEditorModal';
 
 /**
@@ -56,6 +57,8 @@ const LIBRARY = [CONWAYS_CLASSIC, ...createMockOrganisms()];
 type BattleSummaries = readonly Pick<BattleSummary, 'id' | 'name' | 'organismIds'>[];
 const NO_BATTLES: BattleSummaries = [];
 
+const AVAILABLE: DesignerAvailability = { status: { status: 'available' } };
+
 /**
  * Story 4.16 Task 6: a per-test rig. Builds `createFakeRepositories({ organisms: library })`
  * FRESH per call (a shared fake leaks saved records across tests) and passes `onSaved: vi.fn()` —
@@ -73,6 +76,8 @@ function mountModal(
     /** Story 4.17: a record makes this an edit session; the default `null` keeps every earlier
      * call a create, unchanged. */
     organism?: Organism | null;
+    /** Story 8.7: what the page last heard about the designer; the default is "available". */
+    availability?: DesignerAvailability;
     /** Story 4.20: the battle summaries behind the footer's "Used in N Battles". The default `[]`
      * is "no battle places anything", which is what every earlier case here assumed. */
     battleSummaries?: readonly BattleSummaries[number][];
@@ -98,6 +103,7 @@ function mountModal(
   const result = render(
     <OrganismEditorModal
       designer={createFakeDesigner({})}
+      availability={overrides.availability ?? AVAILABLE}
       open
       origin={origin}
       organism={organism}
@@ -185,7 +191,45 @@ describe('OrganismEditorModal', () => {
     expect(regions).toHaveLength(3);
     expect(regions[0]).toHaveAccessibleName('Basic Information');
     expect(regions[1]).toHaveAccessibleName('Survival Rules');
-    expect(regions[2]).toHaveAccessibleName('Preview & Test');
+    expect(regions[2]).toHaveAccessibleName('Preview and AI');
+  });
+
+  describe('the ✨ AI tab (Story 8.7)', () => {
+    const aiTab = () => screen.getByRole('tab', { name: '✨ AI' });
+
+    it('opens on Preview & Test, and loads the ✨ AI panel when its tab is selected', async () => {
+      const user = userEvent.setup();
+      mountModal();
+      expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('Preview & Test');
+
+      await user.click(aiTab());
+      const panel = screen.getByRole('tabpanel', { name: '✨ AI' });
+      expect(await within(panel).findByText(/AI can explain how this/)).toBeInTheDocument();
+      expect(within(panel).getByRole('status')).toBeEmptyDOMElement();
+      expect(screen.queryByRole('group', { name: 'Drawing tools' })).toBeNull();
+    });
+
+    it('says why ✨ AI is off, and the organism can still be named and saved', async () => {
+      const user = userEvent.setup();
+      const { onSaved } = mountModal({
+        availability: { status: { status: 'budget_exhausted', retryAfterSeconds: 60 } },
+      });
+      await user.click(aiTab());
+      expect(await screen.findByText('✨ AI is resting until tomorrow.')).toBeInTheDocument();
+      await user.type(screen.getByRole('textbox', { name: 'Organism Name' }), 'By hand');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    });
+
+    it('is not part of the draft: switching tabs leaves the Editor clean', async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      mountModal({ onClose });
+      await user.click(aiTab());
+      await user.click(screen.getByRole('tab', { name: 'Preview & Test' }));
+      await user.keyboard('{Escape}');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 
   // Story 4.5 / 4.6 / 4.7 / 4.8: the name field, the colour picker, the dominance control and the
@@ -486,6 +530,7 @@ describe('OrganismEditorModal', () => {
     render(
       <OrganismEditorModal
         designer={createFakeDesigner({})}
+        availability={AVAILABLE}
         open={false}
         origin="library"
         organism={null}
@@ -555,7 +600,7 @@ describe('OrganismEditorModal', () => {
     expect(within(rules).queryByRole('list')).not.toBeInTheDocument();
 
     const basic = within(dialog).getByRole('region', { name: 'Basic Information' });
-    const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+    const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
     expect(within(basic).queryByRole('button', { name: '+ Add Rule' })).toBeNull();
     expect(within(preview).queryByRole('button', { name: '+ Add Rule' })).toBeNull();
   });
@@ -1393,7 +1438,7 @@ describe('OrganismEditorModal', () => {
       mountModal({ organisms, onSaved });
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       await user.type(within(dialog).getByRole('textbox', { name: 'Organism Name' }), 'Glider');
 
       await user.click(within(preview).getByRole('button', { name: 'Play' }));
@@ -1522,6 +1567,7 @@ describe('OrganismEditorModal', () => {
       const { rerender } = render(
         <OrganismEditorModal
           designer={createFakeDesigner({})}
+          availability={AVAILABLE}
           open
           origin="library"
           organism={null}
@@ -1546,6 +1592,7 @@ describe('OrganismEditorModal', () => {
       rerender(
         <OrganismEditorModal
           designer={createFakeDesigner({})}
+          availability={AVAILABLE}
           open={false}
           origin="library"
           organism={null}
@@ -1819,11 +1866,11 @@ describe('OrganismEditorModal', () => {
       vi.restoreAllMocks();
     });
 
-    it('the Preview & Test region holds the drawing controls, Draw pressed, Clear disabled, and no canvas under jsdom’s bare root', () => {
+    it('the Preview & Test panel holds the drawing controls, Draw pressed, Clear disabled, and no canvas under jsdom’s bare root', () => {
       mountModal();
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       const group = within(preview).getByRole('group', { name: 'Drawing tools' });
       expect(within(group).getByRole('button', { name: 'Draw' })).toHaveAttribute(
         'aria-pressed',
@@ -1842,7 +1889,7 @@ describe('OrganismEditorModal', () => {
       mountModal();
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       expect(
         within(preview).getByRole('img', { name: 'Petri dish, 30 by 20 cells' }),
       ).toBeInTheDocument();
@@ -1853,7 +1900,7 @@ describe('OrganismEditorModal', () => {
       mountModal();
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       const group = within(preview).getByRole('group', { name: 'Drawing tools' });
       const before = group.outerHTML;
 
@@ -1876,7 +1923,7 @@ describe('OrganismEditorModal', () => {
       const { onSaved } = mountModal();
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       const canvas = preview.querySelector('canvas') as HTMLCanvasElement;
       vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
         left: 0,
@@ -1929,11 +1976,11 @@ describe('OrganismEditorModal', () => {
       vi.restoreAllMocks();
     });
 
-    it('the Preview & Test region holds the Simulation controls group, the Generations per second slider and a Cycle readout reading 0000', () => {
+    it('the Preview & Test panel holds the Simulation controls group, the Generations per second slider and a Cycle readout reading 0000', () => {
       mountModal();
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       expect(
         within(preview).getByRole('group', { name: 'Simulation controls' }),
       ).toBeInTheDocument();
@@ -1949,7 +1996,7 @@ describe('OrganismEditorModal', () => {
 
       const dialog = screen.getByRole('dialog');
       const rules = within(dialog).getByRole('region', { name: 'Survival Rules' });
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
 
       await user.click(headerAddButton(rules));
       expect(within(preview).getByRole('button', { name: 'Play' })).toBeDisabled();
@@ -1970,7 +2017,7 @@ describe('OrganismEditorModal', () => {
       mountModal();
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       // `colors === null` under jsdom's bare root (no `--gol-*` tokens): no canvas mounts, but the
       // hook still runs — the documented headless state (3.10).
       expect(within(preview).queryByRole('img')).toBeNull();
@@ -1995,6 +2042,7 @@ describe('OrganismEditorModal', () => {
       const { rerender } = render(
         <OrganismEditorModal
           designer={createFakeDesigner({})}
+          availability={AVAILABLE}
           open
           origin="library"
           organism={null}
@@ -2007,7 +2055,7 @@ describe('OrganismEditorModal', () => {
       );
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       await user.click(within(preview).getByRole('button', { name: 'Play' }));
       driver.frame(0);
 
@@ -2017,6 +2065,7 @@ describe('OrganismEditorModal', () => {
       rerender(
         <OrganismEditorModal
           designer={createFakeDesigner({})}
+          availability={AVAILABLE}
           open={false}
           origin="library"
           organism={null}
@@ -2039,7 +2088,7 @@ describe('OrganismEditorModal', () => {
       mountModal();
 
       const dialog = screen.getByRole('dialog');
-      const preview = within(dialog).getByRole('region', { name: 'Preview & Test' });
+      const preview = within(dialog).getByRole('tabpanel', { name: 'Preview & Test' });
       await user.click(within(preview).getByRole('button', { name: 'Play' }));
       driver.frame(0);
       driver.frame(100);
@@ -3364,12 +3413,24 @@ describe('OrganismEditorModal', () => {
         onSaved: vi.fn(),
       };
       const { rerender } = render(
-        <OrganismEditorModal designer={createFakeDesigner({})} open {...props} />,
+        <OrganismEditorModal
+          designer={createFakeDesigner({})}
+          availability={AVAILABLE}
+          open
+          {...props}
+        />,
       );
       const dialog = screen.getByRole('dialog', { name: 'Organism Editor' });
       await dirtyTheDraft(user, dialog);
 
-      rerender(<OrganismEditorModal designer={createFakeDesigner({})} open={false} {...props} />);
+      rerender(
+        <OrganismEditorModal
+          designer={createFakeDesigner({})}
+          availability={AVAILABLE}
+          open={false}
+          {...props}
+        />,
+      );
       // Still mounted through the exit fade; Back is still clickable there.
       fireEvent.click(within(dialog).getByRole('button', { name: 'Back to Library' }));
 
@@ -3394,7 +3455,12 @@ describe('OrganismEditorModal', () => {
         onRequestDelete: vi.fn(),
       };
       const { rerender } = render(
-        <OrganismEditorModal designer={createFakeDesigner({})} {...props} deleteError={null} />,
+        <OrganismEditorModal
+          designer={createFakeDesigner({})}
+          availability={AVAILABLE}
+          {...props}
+          deleteError={null}
+        />,
       );
       const dialog = screen.getByRole('dialog', { name: 'Organism Editor' });
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -3404,6 +3470,7 @@ describe('OrganismEditorModal', () => {
       rerender(
         <OrganismEditorModal
           designer={createFakeDesigner({})}
+          availability={AVAILABLE}
           {...props}
           deleteError={ORGANISM_DELETE_FAILED}
         />,

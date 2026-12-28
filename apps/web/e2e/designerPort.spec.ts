@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './support/test';
 import { DESIGN_PATH, STATUS_PATH } from '@gol/designer';
 import { CONWAYS_CLASSIC, CURRENT_FORMAT_VERSION } from '@gol/domain';
 import { STORAGE_KEYS } from '@gol/persistence';
@@ -9,10 +10,10 @@ import { E2E_DESIGNER_ENDPOINT } from './support/designerEndpoint';
 import { routeDesigner } from './support/designerRoute';
 
 /**
- * Story 8.6: the injected designer port, in a build that HAS an endpoint. No component calls the
- * port yet, so this proves two things only: a page that holds the port asks it nothing on load
- * (Decision L.1), and `routeDesigner`, which later stories' specs depend on, answers a cross-origin
- * request in every browser project.
+ * The injected designer port, in a build that HAS an endpoint (Story 8.6): what a page asks it on
+ * load, and that `routeDesigner`, which other specs depend on, answers a cross-origin request in
+ * every browser project. The Library checks availability when it opens (Story 8.7); a battle page
+ * asks nothing until its Editor opens (Decision L.1).
  *
  * ⚠️ If the first assertion of the load tests fails locally, a server is still running on port 4173
  * from a build without the endpoint: `reuseExistingServer` picks it up. Stop it and run again.
@@ -47,6 +48,19 @@ function loadedScriptsHold(page: Page, text: string): Promise<boolean> {
   }, text);
 }
 
+const STATUS_REQUEST = `GET ${E2E_DESIGNER_ENDPOINT}${STATUS_PATH}`;
+
+/** Every request this page sends to the endpoint, as `METHOD url`, in order. */
+function designerRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith(E2E_DESIGNER_ENDPOINT)) {
+      requests.push(`${request.method()} ${request.url()}`);
+    }
+  });
+  return requests;
+}
+
 test.describe('the designer port on load (Story 8.6)', () => {
   // The control of the "was not loaded" assertions below. They look for a string and expect not to
   // find it, so a renamed cause, or a minifier that stops emitting it verbatim, would leave them
@@ -59,32 +73,35 @@ test.describe('the designer port on load (Story 8.6)', () => {
     expect(holders, `no chunk of out/ holds "${CLIENT_MARKER}"`).not.toEqual([]);
   });
 
-  for (const { path, ready } of [
-    {
-      path: '/organisms',
-      ready: (page: Page) => page.getByText("Conway's Classic", { exact: true }),
-    },
-    {
-      path: '/battle/new',
-      ready: (page: Page) => page.getByRole('region', { name: 'Battle statistics' }),
-    },
-    {
-      path: `/battle?id=${MOCK_BATTLE_IDS.battleA}`,
-      ready: (page: Page) => page.getByRole('region', { name: 'Battle statistics' }),
-    },
-  ]) {
+  test('/organisms asks for the status once, and nothing else', async ({ page }) => {
+    const requests = designerRequests(page);
+    await seedWorkspace(page);
+    const fake = await routeDesigner(page, { statusFallback: { status: 'available' } });
+
+    await page.goto('/organisms');
+    await expect(page.getByText("Conway's Classic", { exact: true })).toBeVisible();
+    // Polled: the check starts after the first render and loads its client first.
+    await expect.poll(() => requests).toEqual([STATUS_REQUEST]);
+    await page.waitForLoadState('networkidle');
+
+    expect(requests).toEqual([STATUS_REQUEST]);
+    expect(fake.calls.map(({ method }) => method)).toEqual(['status']);
+    // `status()` mints no token (Decision L.4).
+    expect(
+      await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEYS.visitor),
+    ).toBeNull();
+  });
+
+  for (const path of ['/battle/new', `/battle?id=${MOCK_BATTLE_IDS.battleA}`]) {
     test(`${path.split('?')[0]} loads with no designer request and no visitor token`, async ({
       page,
     }) => {
-      const requests: string[] = [];
-      page.on('request', (request) => {
-        if (request.url().startsWith(E2E_DESIGNER_ENDPOINT)) requests.push(request.url());
-      });
+      const requests = designerRequests(page);
       await seedWorkspace(page);
       const fake = await routeDesigner(page, {});
 
       await page.goto(path);
-      await expect(ready(page)).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Battle statistics' })).toBeVisible();
 
       // Without this the two assertions below would pass on a build that has no port to call.
       expect(
@@ -120,10 +137,12 @@ test('routeDesigner answers a cross-origin request from its script (Story 8.6)',
   };
   await seedWorkspace(page);
   const fake = await routeDesigner(page, {
-    status: [{ status: 'available' }],
+    // The Library's own check on open is answered from here too.
+    statusFallback: { status: 'available' },
     suggestNames: [{ outcome: 'ok', result: names }, { outcome: 'off_topic' }],
   });
   await page.goto('/organisms');
+  await expect.poll(() => fake.calls.length).toBe(1);
 
   // The same call shapes as the HTTP client's: the JSON content type is what makes the browser send
   // a preflight for the POST.
@@ -157,7 +176,9 @@ test('routeDesigner answers a cross-origin request from its script (Story 8.6)',
     [200, { outcome: 'ok', result: names }],
     [200, { outcome: 'off_topic' }],
   ]);
+  // The first is the Library's own check.
   expect(fake.calls.map(({ method, request }) => ({ method, request }))).toEqual([
+    { method: 'status', request: undefined },
     { method: 'status', request: undefined },
     { method: 'suggestNames', request: input },
     { method: 'suggestNames', request: input },

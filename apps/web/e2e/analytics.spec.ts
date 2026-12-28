@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './support/test';
 
 const PROD = 'https://game-of-life-studio.com';
 const COUNT_JS = 'https://gc.zgo.at/count.js';

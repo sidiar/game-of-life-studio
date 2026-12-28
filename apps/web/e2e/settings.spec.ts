@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './support/test';
 import AxeBuilder from '@axe-core/playwright';
 import { CURRENT_FORMAT_VERSION, WorkspaceExportSchema } from '@gol/domain';
 import { STORAGE_KEYS } from '@gol/persistence';

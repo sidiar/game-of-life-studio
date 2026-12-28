@@ -1,4 +1,5 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './support/test';
 import AxeBuilder from '@axe-core/playwright';
 import { CONWAYS_CLASSIC, createMockWorkspace } from '@gol/test-utils';
 import {
@@ -522,7 +523,9 @@ test.describe('three-column layout (Story 4.4)', () => {
       dialog,
       basic: dialog.getByRole('region', { name: 'Basic Information' }),
       rules: dialog.getByRole('region', { name: 'Survival Rules' }),
-      preview: dialog.getByRole('region', { name: 'Preview & Test' }),
+      // The third column's box: the tab strip and, under it, the panel that scrolls (Story 8.7).
+      preview: dialog.getByRole('region', { name: 'Preview and AI' }),
+      previewPanel: dialog.getByRole('tabpanel', { name: 'Preview & Test' }),
     };
   }
 
@@ -587,7 +590,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(basicBox.width).toBeCloseTo(320, 0);
     expect(previewBox.width).toBeCloseTo(400, 0);
@@ -617,11 +620,11 @@ test.describe('three-column layout (Story 4.4)', () => {
   }) => {
     const viewport = { width: 1440, height: 900 };
     await page.setViewportSize(viewport);
-    const { dialog, basic, rules, preview } = await openLayout(page);
+    const { dialog, basic, rules, preview, previewPanel } = await openLayout(page);
 
     const basicBefore = await boxOf(basic, 'Basic Information');
     const rulesBefore = await boxOf(rules, 'Survival Rules');
-    const previewBefore = await boxOf(preview, 'Preview & Test');
+    const previewBefore = await boxOf(preview, 'Preview and AI');
 
     const rulesSize = await probeIn(rules);
     expect(rulesSize.clientHeight).toBeGreaterThan(0);
@@ -634,7 +637,7 @@ test.describe('three-column layout (Story 4.4)', () => {
     expect(scrollTop).toBeGreaterThan(0);
 
     expect(await boxOf(basic, 'Basic Information')).toEqual(basicBefore);
-    expect(await boxOf(preview, 'Preview & Test')).toEqual(previewBefore);
+    expect(await boxOf(preview, 'Preview and AI')).toEqual(previewBefore);
     const dialogBox = await boxOf(dialog, 'dialog');
     expect(Math.round(dialogBox.height)).toBe(viewport.height);
     await expectNoOverflow(dialog, basic);
@@ -648,9 +651,9 @@ test.describe('three-column layout (Story 4.4)', () => {
     expect(await boxOf(rules, 'Survival Rules')).toEqual(rulesBefore);
     await removeProbe(page);
 
-    const previewSize = await probeIn(preview);
+    const previewSize = await probeIn(previewPanel);
     expect(previewSize.scrollHeight).toBeGreaterThan(previewSize.clientHeight);
-    expect(await boxOf(preview, 'Preview & Test')).toEqual(previewBefore);
+    expect(await boxOf(preview, 'Preview and AI')).toEqual(previewBefore);
     expect(await boxOf(rules, 'Survival Rules')).toEqual(rulesBefore);
     await removeProbe(page);
   });
@@ -665,7 +668,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(rulesBox.width).toBeCloseTo(800, 0);
     // 1600 − 320 − 400 − 800 = 80px of free space, split by `margin: 0 auto` into two 40px gutters.
@@ -721,7 +724,7 @@ test.describe('three-column layout (Story 4.4)', () => {
     const { dialog, basic, rules, preview } = await openLayout(page);
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(basicBox.width).toBeCloseTo(280, 0);
     expect(previewBox.width).toBeCloseTo(350, 0);
@@ -752,7 +755,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(previewBox.width).toBeCloseTo(350, 0);
     expect(previewBox.x + previewBox.width).toBeCloseTo(viewport.width, 0);
@@ -777,7 +780,7 @@ test.describe('three-column layout (Story 4.4)', () => {
     const mainGroup = basic.locator('..');
 
     const basicBefore = await boxOf(basic, 'Basic Information');
-    const previewBefore = await boxOf(preview, 'Preview & Test');
+    const previewBefore = await boxOf(preview, 'Preview and AI');
 
     const basicSize = await probeIn(basic);
     // The column grew by the probe's height rather than scrolling inside itself...
@@ -795,7 +798,7 @@ test.describe('three-column layout (Story 4.4)', () => {
       return el.scrollTop;
     });
     expect(scrollTop).toBeGreaterThan(0);
-    expect(await boxOf(preview, 'Preview & Test')).toEqual(previewBefore);
+    expect(await boxOf(preview, 'Preview and AI')).toEqual(previewBefore);
     await removeProbe(page);
   });
 
@@ -821,17 +824,16 @@ test.describe('three-column layout (Story 4.4)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('heading order inside the dialog is one <h2> then three <h3>s', async ({ page }) => {
+  test('heading order inside the dialog is one <h2> then two <h3>s', async ({ page }) => {
     const { dialog } = await openLayout(page);
 
     await expect(dialog.getByRole('heading', { level: 2 })).toHaveCount(1);
-    await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(3);
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(2);
     // ORDER, not just counts: every heading in the dialog, in DOM order — the `<h2>` first.
     await expect(dialog.getByRole('heading')).toHaveText([
       'Organism Editor',
       'Basic Information',
       'Survival Rules',
-      'Preview & Test',
     ]);
   });
 });
@@ -2377,7 +2379,7 @@ test.describe('editor validation & feedback (Story 4.13)', () => {
 
 // Shared by the 4.14 (preview grid & drawing) and 4.15 (preview simulation) blocks — hoisted to
 // file scope by the 4.15 review so the two blocks read ONE set of locators and one cell geometry.
-const preview = (dialog: Locator) => dialog.getByRole('region', { name: 'Preview & Test' });
+const preview = (dialog: Locator) => dialog.getByRole('tabpanel', { name: 'Preview & Test' });
 const dish = (dialog: Locator) => preview(dialog).getByRole('img', { name: /petri dish/i });
 const tool = (dialog: Locator, name: string) =>
   preview(dialog).getByRole('button', { name, exact: true });
@@ -2728,7 +2730,7 @@ test.describe('preview simulation (Story 4.15)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('full tier (≥ 1400): the Preview & Test region still has no horizontal overflow', async ({
+  test('full tier (≥ 1400): the Preview & Test panel still has no horizontal overflow', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });

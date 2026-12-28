@@ -12,6 +12,9 @@ import {
 import { resetRefToFillGroupWarnings } from '@/lib/canvas/refToFillGroup';
 import BattlePage from './BattlePage';
 
+/** The Editor asks for the designer's status when it opens; nothing here is about the answer. */
+const idleDesigner = () => createFakeDesigner({ statusFallback: { status: 'available' } });
+
 // ⚠️ MANDATORY (Story 2.16, trap 21): `useRouter()` throws outside an App Router context under
 // RTL, and `<BattlePage>` calls it unconditionally for the Back navigation.
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -74,11 +77,7 @@ const pencil = (name: string) => screen.getByRole('button', { name: `Edit ${name
 
 async function openSkirmish(repositories: AppRepositories = seeded()) {
   const view = render(
-    <BattlePage
-      designer={createFakeDesigner({})}
-      repositories={repositories}
-      battleId={SKIRMISH.id}
-    />,
+    <BattlePage designer={idleDesigner()} repositories={repositories} battleId={SKIRMISH.id} />,
   );
   await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
   return view;
@@ -344,7 +343,7 @@ describe('BattlePage — create organism from battle (Story 4.25)', () => {
     };
     render(
       <BattlePage
-        designer={createFakeDesigner({})}
+        designer={idleDesigner()}
         repositories={createFakeRepositories({ battles: [nearlyFull], organisms: [] })}
         battleId={nearlyFull.id}
       />,
@@ -468,7 +467,7 @@ describe('BattlePage — create organism from battle (Story 4.25)', () => {
     const user = userEvent.setup();
     render(
       <BattlePage
-        designer={createFakeDesigner({})}
+        designer={idleDesigner()}
         repositories={createFakeRepositories({ battles: [], organisms: [] })}
         battleId="new"
       />,

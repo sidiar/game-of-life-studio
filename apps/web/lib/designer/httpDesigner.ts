@@ -24,6 +24,8 @@ import {
 } from '@gol/designer';
 import type { z } from 'zod';
 
+import { STATUS_TIMEOUT_MS } from '@/lib/designer/designerTimeouts';
+
 /**
  * A request with less time left than this is not sent. The endpoint refuses to start a model call
  * under its prompt version's `minCallMs`, so such a request is a certain `timeout` that still
@@ -34,8 +36,7 @@ import type { z } from 'zod';
  */
 export const MIN_SEND_DEADLINE_MS = 4_000;
 
-/** `status()` answers a yes-or-no question behind no spinner, so it gives up early. */
-export const STATUS_TIMEOUT_MS = 5_000;
+export { STATUS_TIMEOUT_MS };
 
 /**
  * Why a call did not end in an outcome of the endpoint's. The port's vocabulary folds most of these
