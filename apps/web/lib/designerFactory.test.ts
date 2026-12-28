@@ -278,6 +278,39 @@ describe('a client whose load does not settle in time (Story 8.7)', () => {
     expect(await designer.status(signal)).toEqual({ status: 'available' });
   });
 
+  // The client answers `timeout`, unsent, under its own minimum (4 s).
+  it.each([
+    ['6 s', 6_000.4, 8_999],
+    ['no time', 0, 15_000],
+  ])('takes a load of %s off the deadline it hands on, floored', async (_label, load, left) => {
+    fetchSpy.mockImplementation(async () =>
+      Response.json({ outcome: 'ok', result: { names: ['A', 'B', 'C', 'D', 'E'] } }),
+    );
+    const { designer, finishLoad } = await stalledFactory();
+    // The dynamic import needs real timers, so the clock is moved by hand.
+    vi.useRealTimers();
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const answer = designer.suggestNames(NAMES_INPUT, signal);
+    now += load;
+    finishLoad();
+    expect(await answer).toMatchObject({ outcome: 'ok' });
+    const sent = JSON.parse(fetchSpy.mock.calls[0]?.[1]?.body as string) as NamesInput;
+    expect(sent.deadlineMs).toBe(left);
+  });
+
+  it('a load that leaves too little ends in `timeout`, with no request sent', async () => {
+    const { designer, finishLoad } = await stalledFactory();
+    vi.useRealTimers();
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const answer = designer.suggestNames(NAMES_INPUT, signal);
+    now += 12_000;
+    finishLoad();
+    expect(await answer).toEqual({ outcome: 'timeout' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['development', [['[designer]', { cause: 'client_load_timeout' }]]],
     ['production', []],

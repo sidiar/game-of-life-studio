@@ -1,12 +1,19 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { AiTurn } from '@/lib/designer/aiSession';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import AiTabPanel, { type AiTabPanelProps } from './AiTabPanel';
 
-const AVAILABLE: DesignerAvailability = { status: { status: 'available' } };
-const UNAVAILABLE: DesignerAvailability = { status: { status: 'unavailable' } };
+const AVAILABLE: DesignerAvailability = {
+  status: { status: 'available' },
+  reportBudgetExhausted: vi.fn(),
+};
+const UNAVAILABLE: DesignerAvailability = {
+  status: { status: 'unavailable' },
+  reportBudgetExhausted: vi.fn(),
+};
 const EMPTY = 'AI can explain how this organism behaves or suggest names for it.';
 
 const TURNS: readonly AiTurn[] = [
@@ -25,10 +32,25 @@ const TURNS: readonly AiTurn[] = [
   },
 ];
 
+const namesTurn = (names: string[]): AiTurn => ({
+  id: 'n',
+  from: 'ai',
+  label: '✨ AI · names',
+  content: { kind: 'names', names },
+});
+
 /** Inside a tab panel, which is what scrolls. */
 const panel = (props: Partial<AiTabPanelProps> = {}) => (
-  <div role="tabpanel" aria-label="✨ AI">
-    <AiTabPanel availability={AVAILABLE} turns={[]} active {...props} />
+  <div role="tabpanel" aria-label="✨ AI" tabIndex={0}>
+    <AiTabPanel
+      availability={AVAILABLE}
+      turns={[]}
+      active
+      suggestNames={{ block: null, onRequest: vi.fn() }}
+      onPickName={vi.fn()}
+      currentName=""
+      {...props}
+    />
   </div>
 );
 
@@ -37,14 +59,15 @@ afterEach(() => {
 });
 
 describe('AiTabPanel', () => {
-  it.each([[AVAILABLE], [{ status: null }]])(
-    'with no turns says what the tab does, with no reason and no button (%o)',
+  it.each([[AVAILABLE], [{ ...AVAILABLE, status: null }]])(
+    'with no turns says what the tab does, with no reason and its one shortcut (%o)',
     (availability) => {
       render(panel({ availability }));
       expect(screen.getByText(EMPTY)).toBeInTheDocument();
       expect(screen.getByText(/This history is cleared when you close/)).toBeInTheDocument();
       expect(screen.getByRole('status')).toBeEmptyDOMElement();
-      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      expect(screen.getByRole('button')).toHaveAccessibleName('✨ Suggest names');
     },
   );
 
@@ -96,8 +119,95 @@ describe('AiTabPanel', () => {
     expect(scroller.scrollTop).toBe(500);
   });
 
+  it('scrolls to a turn that settles in place, unless the user scrolled back (Story 8.8)', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    const progress = (id: string): AiTurn => ({
+      id,
+      from: 'ai',
+      label: '✨ AI',
+      content: { kind: 'progress', text: 'Thinking of names…' },
+    });
+    const { rerender } = render(panel({ turns: [progress('n')] }));
+    const scroller = screen.getByRole('tabpanel');
+    const scrollTo = (top: number) => {
+      scroller.scrollTop = top;
+      fireEvent.scroll(scroller);
+    };
+
+    // Within 8px of the end (500 - 100).
+    scrollTo(392);
+    rerender(panel({ turns: [namesTurn(['Reef'])] }));
+    expect(scroller.scrollTop).toBe(500);
+
+    // Further back: a turn that settles does not move them, not even after a switch of tabs.
+    rerender(panel({ turns: [progress('n')] }));
+    scrollTo(391);
+    rerender(panel({ turns: [namesTurn(['Reef'])] }));
+    expect(scroller.scrollTop).toBe(391);
+    rerender(panel({ turns: [namesTurn(['Reef'])], active: false }));
+    expect(scroller.scrollTop).toBe(391);
+
+    // One that settles while the tab is hidden is the new result the tab is opened for.
+    const settled = [namesTurn(['Fan'])];
+    rerender(panel({ turns: settled, active: false }));
+    expect(scroller.scrollTop).toBe(391);
+    rerender(panel({ turns: settled }));
+    expect(scroller.scrollTop).toBe(500);
+  });
+
+  it('the shortcut asks, and the focus stays in the tab it leaves', async () => {
+    const onRequest = vi.fn();
+    render(panel({ suggestNames: { block: null, onRequest } }));
+    await userEvent.click(screen.getByRole('button', { name: '✨ Suggest names' }));
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('tabpanel')).toHaveFocus();
+  });
+
+  it('the shortcut is disabled with the reason it is given, and is gone once there are turns', () => {
+    const suggestNames = {
+      block: { kind: 'size', block: 'too_many_rules' },
+      onRequest: vi.fn(),
+    } as const;
+    const { rerender } = render(panel({ suggestNames }));
+    const shortcut = screen.getByRole('button', { name: '✨ Suggest names' });
+    expect(shortcut).toHaveAttribute('aria-disabled', 'true');
+    expect(shortcut).toHaveAccessibleDescription(
+      'This organism has too many rules for the designer',
+    );
+    rerender(panel({ suggestNames, turns: TURNS }));
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('lists names to pick, as text, and marks the one the Name field holds', async () => {
+    const onPickName = vi.fn();
+    const names = ['Reef', '<b>Fan</b>'];
+    const { rerender } = render(panel({ turns: [namesTurn(names)], onPickName }));
+    const picks = () => screen.getAllByRole('button');
+    expect(picks().map((pick) => pick.textContent)).toEqual(names);
+    expect(picks().map((pick) => pick.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    await userEvent.click(screen.getByRole('button', { name: '<b>Fan</b>' }));
+    expect(onPickName.mock.calls).toEqual([['n', '<b>Fan</b>']]);
+
+    rerender(panel({ turns: [namesTurn(names)], currentName: 'Reef' }));
+    expect(screen.getByRole('button', { pressed: true })).toHaveAccessibleName('Reef');
+    expect(screen.getByText('✓ in Name')).toBeInTheDocument();
+    // Typed over: the mark goes by itself.
+    rerender(panel({ turns: [namesTurn(names)], currentName: 'Reefs' }));
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+  });
+
+  it('says so when every returned name was already taken', () => {
+    render(panel({ turns: [namesTurn([])] }));
+    expect(
+      screen.getByText('Those names are already in your library. Ask again for new ones.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it.each([
     ['empty', {}],
+    ['with names', { turns: [namesTurn(['Reef', 'Fan'])], currentName: 'Reef' }],
     ['unavailable', { availability: UNAVAILABLE }],
     ['with turns', { turns: TURNS }],
   ])('has no axe violations: %s', async (_label, props) => {

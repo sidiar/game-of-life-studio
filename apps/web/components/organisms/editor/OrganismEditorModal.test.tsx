@@ -57,7 +57,10 @@ const LIBRARY = [CONWAYS_CLASSIC, ...createMockOrganisms()];
 type BattleSummaries = readonly Pick<BattleSummary, 'id' | 'name' | 'organismIds'>[];
 const NO_BATTLES: BattleSummaries = [];
 
-const AVAILABLE: DesignerAvailability = { status: { status: 'available' } };
+const AVAILABLE: DesignerAvailability = {
+  status: { status: 'available' },
+  reportBudgetExhausted: vi.fn(),
+};
 
 /**
  * Story 4.16 Task 6: a per-test rig. Builds `createFakeRepositories({ organisms: library })`
@@ -212,10 +215,17 @@ describe('OrganismEditorModal', () => {
     it('says why ✨ AI is off, and the organism can still be named and saved', async () => {
       const user = userEvent.setup();
       const { onSaved } = mountModal({
-        availability: { status: { status: 'budget_exhausted', retryAfterSeconds: 60 } },
+        availability: {
+          ...AVAILABLE,
+          status: { status: 'budget_exhausted', retryAfterSeconds: 60 },
+        },
       });
       await user.click(aiTab());
-      expect(await screen.findByText('✨ AI is resting until tomorrow.')).toBeInTheDocument();
+      // In the panel's box; the disabled ✨ triggers carry the same words (Story 8.8).
+      const panel = within(screen.getByRole('tabpanel', { name: '✨ AI' }));
+      await waitFor(() =>
+        expect(panel.getByRole('status')).toHaveTextContent('✨ AI is resting until tomorrow.'),
+      );
       await user.type(screen.getByRole('textbox', { name: 'Organism Name' }), 'By hand');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
@@ -514,6 +524,8 @@ describe('OrganismEditorModal', () => {
 
     const dialog = screen.getByRole('dialog');
     screen.getByRole('textbox', { name: 'Organism Name' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Suggest names' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('textbox', { name: 'Description' })).toHaveFocus();
     await user.tab();

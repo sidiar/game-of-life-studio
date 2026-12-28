@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ⚠️ `import type` only: this file is in the first load of three routes, and a value import would
 // bring the contract's schemas with it (AR-3).
 import type { DesignerStatus, OrganismDesigner } from '@gol/designer';
@@ -23,6 +23,12 @@ export interface DesignerAvailability {
    * stay enabled meanwhile (RFC-009 Decision 10). `not_configured` is final and is never cleared.
    */
   readonly status: DesignerStatus | null;
+  /**
+   * A request ended in `budget_exhausted`: the same as that answer from `status()`, at once and
+   * without another check (RFC-009 Decision 10). No other failure is reported here: one failed
+   * request disables nothing.
+   */
+  reportBudgetExhausted(retryAfterSeconds: number | undefined): void;
 }
 
 /** The two places that hold ✨ features, and whether each is open. */
@@ -34,6 +40,8 @@ export interface DesignerSurfaces {
 interface Checker {
   /** Checks when a surface that was closed is now open. */
   sync(surfaces: DesignerSurfaces): void;
+  /** Takes an answer that a request brought, in place of the one a check in flight would. */
+  take(answer: DesignerStatus): void;
   dispose(): void;
 }
 
@@ -63,25 +71,30 @@ function createChecker(
     void designer.status(controller.signal).then((answer) => {
       if (controller.signal.aborted) return;
       inFlight = null;
-      onAnswer(answer);
-      // Final: whether a build has an endpoint is decided when it is built.
-      if (answer.status === 'not_configured') {
-        dispose();
-        return;
-      }
-      if (checkAgain) {
-        checkAgain = false;
-        check();
-      } else if (answer.status === 'budget_exhausted') {
-        const delay = answer.retryAfterSeconds * 1000;
-        retryTimer = setTimeout(check, Math.min(MAX_RECHECK_MS, Math.max(MIN_RECHECK_MS, delay)));
-      } else if (answer.status === 'unavailable' && !recheckSpent) {
-        // The client's chunk can arrive after `status()` gave up on it (`lib/designerFactory.ts`),
-        // and no event says so.
-        recheckSpent = true;
-        retryTimer = setTimeout(check, MIN_RECHECK_MS);
-      }
+      settle(answer);
     });
+  }
+
+  /** Publishes an answer and arms the timer it calls for. */
+  function settle(answer: DesignerStatus) {
+    onAnswer(answer);
+    // Final: whether a build has an endpoint is decided when it is built.
+    if (answer.status === 'not_configured') {
+      dispose();
+      return;
+    }
+    if (checkAgain) {
+      checkAgain = false;
+      check();
+    } else if (answer.status === 'budget_exhausted') {
+      const delay = answer.retryAfterSeconds * 1000;
+      retryTimer = setTimeout(check, Math.min(MAX_RECHECK_MS, Math.max(MIN_RECHECK_MS, delay)));
+    } else if (answer.status === 'unavailable' && !recheckSpent) {
+      // The client's chunk can arrive after `status()` gave up on it (`lib/designerFactory.ts`),
+      // and no event says so.
+      recheckSpent = true;
+      retryTimer = setTimeout(check, MIN_RECHECK_MS);
+    }
   }
 
   /** A check that something other than a timer asked for: it allows one timed check again. */
@@ -111,6 +124,14 @@ function createChecker(
       const opened = (surfaces.library && !open.library) || (surfaces.editor && !open.editor);
       open = surfaces;
       if (opened && !disposed) trigger();
+    },
+    take(answer) {
+      if (disposed) return;
+      // Asked before the request ended, so its answer is older than this one.
+      inFlight?.abort();
+      inFlight = null;
+      clearTimeout(retryTimer);
+      settle(answer);
     },
     dispose,
   };
@@ -165,5 +186,14 @@ export function useDesignerAvailability(
     checkerRef.current?.sync({ library, editor });
   }, [designer, library, editor]);
 
-  return useMemo(() => ({ status }), [status]);
+  const reportBudgetExhausted = useCallback((retryAfterSeconds: number | undefined) => {
+    // The Worker always sends the time. Without it, 0 becomes the shortest wait, and that check
+    // brings the real one.
+    checkerRef.current?.take({
+      status: 'budget_exhausted',
+      retryAfterSeconds: retryAfterSeconds ?? 0,
+    });
+  }, []);
+
+  return useMemo(() => ({ status, reportBudgetExhausted }), [status, reportBudgetExhausted]);
 }

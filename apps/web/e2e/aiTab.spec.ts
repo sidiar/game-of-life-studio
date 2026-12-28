@@ -212,7 +212,8 @@ for (const [name, script, reason] of UNAVAILABLE_SCRIPTS) {
     await routeDesigner(page, script);
     const dialog = await openConway(page);
     await tab(dialog, '✨ AI').click();
-    await expect(panel(dialog, '✨ AI').getByText(reason)).toBeVisible();
+    // The box: the disabled shortcut below it carries the same words (Story 8.8).
+    await expect(panel(dialog, '✨ AI').getByRole('status')).toContainText(reason);
     await expectNoViolations(page);
 
     await dialog.getByRole('textbox', { name: 'Organism Name' }).fill('Made by hand');

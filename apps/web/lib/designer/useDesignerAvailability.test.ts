@@ -482,3 +482,61 @@ describe('useDesignerAvailability: when it stops', () => {
     expect(designer.calls).toHaveLength(1);
   });
 });
+
+describe('useDesignerAvailability: a request that ended in budget_exhausted (Story 8.8)', () => {
+  it('shows it at once without another check, and checks when its time has passed', async () => {
+    const designer = createFakeDesigner({ statusFallback: available });
+    const { result } = mount(designer, EDITOR);
+    await settle();
+    const { reportBudgetExhausted } = result.current;
+    act(() => reportBudgetExhausted(120));
+    expect(result.current.status).toEqual(exhausted(120));
+    expect(result.current.reportBudgetExhausted).toBe(reportBudgetExhausted);
+    await advance(119_999);
+    expect(designer.calls).toHaveLength(1);
+    await advance(1);
+    expect(designer.calls).toHaveLength(2);
+    expect(result.current.status).toEqual(available);
+  });
+
+  it('without a time, checks after the shortest wait', async () => {
+    const designer = createFakeDesigner({ status: [available, exhausted(7200)] });
+    const { result } = mount(designer, EDITOR);
+    await settle();
+    act(() => result.current.reportBudgetExhausted(undefined));
+    expect(result.current.status).toEqual(exhausted(0));
+    await advance(MIN_RECHECK_MS);
+    expect(result.current.status).toEqual(exhausted(7200));
+  });
+
+  it('aborts a check in flight, whose older answer must not undo it', async () => {
+    const { designer, answers, signals } = heldDesigner();
+    const { result } = mount(designer, EDITOR);
+    act(() => result.current.reportBudgetExhausted(120));
+    expect(signals[0].aborted).toBe(true);
+    answers[0](available);
+    await settle();
+    expect(result.current.status).toEqual(exhausted(120));
+  });
+
+  it('replaces the timer of an `unavailable`, and does not allow that one again', async () => {
+    const unavailable: DesignerStatus = { status: 'unavailable' };
+    const designer = createFakeDesigner({ statusFallback: unavailable });
+    const { result } = mount(designer, EDITOR);
+    await settle();
+    act(() => result.current.reportBudgetExhausted(120));
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(MIN_RECHECK_MS);
+    expect(designer.calls).toHaveLength(1);
+    await advance(90_000);
+    expect(designer.calls).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does nothing with no surface open', async () => {
+    const { result } = mount(createFakeDesigner({}), CLOSED);
+    act(() => result.current.reportBudgetExhausted(120));
+    expect(result.current.status).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

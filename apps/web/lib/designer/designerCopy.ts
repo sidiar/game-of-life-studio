@@ -1,4 +1,6 @@
 import type { DesignerFailureOutcome, DesignerStatus } from '@gol/designer';
+import type { DesignerSizeBlock } from './designerSize';
+import type { AiTriggerBlock } from './useNameSuggestions';
 
 // Every sentence the ✨ features say about why they cannot do something (`failure-modes.md`,
 // RFC-009 Decision 3). Suitable for children, and never a raw error or an outcome id.
@@ -45,6 +47,26 @@ export function availabilityMessage(status: DesignerStatus | null): Availability
         // reload, and offline, the commonest cause, a reload loses the draft and the page.
         body: 'You can still build one by hand. If it stays this way, save your organism, then reload the page.',
       };
+  }
+}
+
+const TOO_LARGE: Record<DesignerSizeBlock, string> = {
+  too_many_rules: 'This organism has too many rules for the designer',
+  too_large: 'This organism is too large for the designer',
+};
+
+/** Why a ✨ trigger is disabled: its tooltip, and its description for a screen reader. */
+export function triggerBlockReason(block: AiTriggerBlock): string {
+  switch (block.kind) {
+    case 'busy':
+      return '✨ AI is working…';
+    case 'panel_failed':
+      return '✨ AI could not be loaded. Save your organism, then reload the page.';
+    case 'availability':
+      // An available designer blocks nothing, so there is always a message.
+      return availabilityMessage(block.status)?.title ?? '';
+    case 'size':
+      return TOO_LARGE[block.block];
   }
 }
 

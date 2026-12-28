@@ -318,6 +318,12 @@ export default function OrganismEditorLayout({
         </RulesColumn>
       </MainGroup>
       <SideColumn aria-label="Preview and AI">
+        {/* A result that lands behind Preview & Test: the log it is in is inside the hidden panel,
+            and the dot only changes a tab's name, so neither is announced. Always mounted, because a
+            region inserted together with its message is not announced either. */}
+        <VisuallyHidden role="status">
+          {aiHasNew ? 'New result in the ✨ AI tab.' : ''}
+        </VisuallyHidden>
         <SideTabs
           variant="fullWidth"
           data-side-tab={sideTab}

@@ -1,0 +1,15 @@
+import { isProductionHost } from './GoatCounter';
+
+/** The ✨ feature events (RFC-009 Decision 9): one per use, and one per result that was kept. */
+export type AiEvent = 'ai/use/names' | 'ai/kept/names';
+
+/**
+ * Counts an event on the production host. Before count.js has loaded this does nothing: no queue.
+ *
+ * ⚠️ `title` is required. Without one count.js sends `document.title`, which on a battle page is the
+ * battle's name (`lib/useDocumentTitle.ts`): text the user wrote.
+ */
+export function countAiEvent(path: AiEvent): void {
+  if (!isProductionHost(window.location.hostname)) return;
+  window.goatcounter?.count?.({ path, title: path, event: true });
+}

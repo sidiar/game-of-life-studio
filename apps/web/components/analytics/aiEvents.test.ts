@@ -1,0 +1,37 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { countAiEvent } from './aiEvents';
+
+const onHost = (hostname: string) => vi.stubGlobal('location', { hostname });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete window.goatcounter;
+  document.title = '';
+});
+
+describe('countAiEvent', () => {
+  // The whole argument: without its own title count.js would send the page's, a battle's name.
+  it('counts the path and nothing the user wrote', () => {
+    onHost('game-of-life-studio.com');
+    document.title = 'My secret battle';
+    const count = vi.fn();
+    window.goatcounter = { count };
+    countAiEvent('ai/use/names');
+    expect(count.mock.calls).toEqual([
+      [{ path: 'ai/use/names', title: 'ai/use/names', event: true }],
+    ]);
+  });
+
+  it('counts nothing off the production host', () => {
+    onHost('localhost');
+    const count = vi.fn();
+    window.goatcounter = { count };
+    countAiEvent('ai/kept/names');
+    expect(count).not.toHaveBeenCalled();
+  });
+
+  it('does nothing before count.js has loaded', () => {
+    onHost('game-of-life-studio.com');
+    expect(() => countAiEvent('ai/use/names')).not.toThrow();
+  });
+});

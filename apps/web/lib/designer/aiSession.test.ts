@@ -13,6 +13,7 @@ import {
 
 const text: AiTurnContent = { kind: 'text', text: 'Five names' };
 const progress: AiTurnContent = { kind: 'progress', text: 'Thinking of names' };
+const names: AiTurnContent = { kind: 'names', names: ['Reef'] };
 const failure: AiTurnContent = { kind: 'failure', outcome: 'timeout' };
 
 const turn = (id: string, from: AiTurn['from'], content: AiTurnContent): AiTurn => ({
@@ -45,6 +46,15 @@ describe('aiSessionReducer: turns', () => {
     expect(turns).toEqual([turn('a', 'ai', failure), turn('b', 'user', text)]);
   });
 
+  it('replaces the label too when it is given one', () => {
+    const { turns } = run(
+      createAiSession('ai'),
+      { type: 'addTurn', turn: turn('a', 'ai', progress) },
+      { type: 'settleTurn', id: 'a', content: names, label: '✨ AI · names' },
+    );
+    expect(turns).toEqual([{ ...turn('a', 'ai', names), label: '✨ AI · names' }]);
+  });
+
   it('ignores an unknown id: the same state, and no dot', () => {
     const state = createAiSession('preview');
     expect(run(state, { type: 'settleTurn', id: 'gone', content: text })).toBe(state);
@@ -55,6 +65,7 @@ describe('aiSessionReducer: the dot (AC4)', () => {
   const cases: [string, EditorSideTab, AiTurn['from'], AiTurnContent, boolean][] = [
     ['a result', 'preview', 'ai', text, true],
     ['a failure', 'preview', 'ai', failure, true],
+    ['names', 'preview', 'ai', names, true],
     ['progress', 'preview', 'ai', progress, false],
     ['a user turn', 'preview', 'user', text, false],
     ['a result', 'ai', 'ai', text, false],

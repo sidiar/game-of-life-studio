@@ -13,10 +13,21 @@ async function lazyPanel({ fails = false } = {}) {
     return importOriginal();
   });
   const { default: LazyAiTabPanel } = await import('./LazyAiTabPanel');
+  const onLoadFailed = vi.fn();
+  // A new callback on every render, as an inline one is.
   const element = (wanted: boolean) => (
-    <LazyAiTabPanel wanted={wanted} active={wanted} availability={{ status: null }} turns={[]} />
+    <LazyAiTabPanel
+      wanted={wanted}
+      onLoadFailed={() => onLoadFailed()}
+      active={wanted}
+      availability={{ status: null, reportBudgetExhausted: vi.fn() }}
+      turns={[]}
+      suggestNames={{ block: null, onRequest: vi.fn() }}
+      onPickName={vi.fn()}
+      currentName=""
+    />
   );
-  return { element, loads };
+  return { element, loads, onLoadFailed };
 }
 
 afterEach(() => {
@@ -26,7 +37,7 @@ afterEach(() => {
 
 describe('LazyAiTabPanel', () => {
   it('asks for nothing until the tab has been opened, then says it is loading', async () => {
-    const { element, loads } = await lazyPanel();
+    const { element, loads, onLoadFailed } = await lazyPanel();
     const { container, rerender } = render(element(false));
     expect(container).toBeEmptyDOMElement();
     expect(loads).not.toHaveBeenCalled();
@@ -35,15 +46,19 @@ describe('LazyAiTabPanel', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading ✨ AI…');
     expect(await screen.findByText(EMPTY)).toBeInTheDocument();
     expect(loads).toHaveBeenCalledTimes(1);
+    expect(onLoadFailed).not.toHaveBeenCalled();
   });
 
-  it('turns a failed load into a message', async () => {
-    const { element } = await lazyPanel({ fails: true });
-    render(element(true));
+  it('turns a failed load into a message, and reports it once', async () => {
+    const { element, loads, onLoadFailed } = await lazyPanel({ fails: true });
+    const { rerender } = render(element(true));
     expect(
       await screen.findByText(
         '✨ AI could not be loaded. Your organism is safe; save it, then reload the page.',
       ),
     ).toBeInTheDocument();
+    rerender(element(true));
+    expect(loads).toHaveBeenCalledTimes(1);
+    expect(onLoadFailed).toHaveBeenCalledTimes(1);
   });
 });

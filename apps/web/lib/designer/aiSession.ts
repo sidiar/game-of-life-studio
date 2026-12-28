@@ -7,6 +7,8 @@ export type EditorSideTab = 'preview' | 'ai';
 export type AiTurnContent =
   | { kind: 'text'; text: string }
   | { kind: 'progress'; text: string }
+  /** Suggestions to pick from. Empty when every returned name was already taken. */
+  | { kind: 'names'; names: readonly string[] }
   | { kind: 'failure'; outcome: DesignerFailureOutcome; retryAfterSeconds?: number };
 
 export interface AiTurn {
@@ -31,7 +33,7 @@ export interface AiSessionState {
 export type AiSessionAction =
   | { type: 'selectTab'; tab: EditorSideTab }
   | { type: 'addTurn'; turn: AiTurn }
-  | { type: 'settleTurn'; id: string; content: AiTurnContent };
+  | { type: 'settleTurn'; id: string; content: AiTurnContent; label?: string };
 
 export function createAiSession(tab: EditorSideTab): AiSessionState {
   return { tab, turns: [], hasNew: false, aiOpened: tab === 'ai' };
@@ -57,7 +59,11 @@ export function aiSessionReducer(state: AiSessionState, action: AiSessionAction)
     case 'settleTurn': {
       const current = state.turns.find((turn) => turn.id === action.id);
       if (current === undefined) return state;
-      const settled = { ...current, content: action.content };
+      const settled = {
+        ...current,
+        content: action.content,
+        label: action.label ?? current.label,
+      };
       return withArrival(
         state.turns.map((turn) => (turn === current ? settled : turn)),
         settled,
@@ -69,8 +75,8 @@ export function aiSessionReducer(state: AiSessionState, action: AiSessionAction)
 export interface AiSession extends AiSessionState {
   selectTab(tab: EditorSideTab): void;
   addTurn(turn: AiTurn): void;
-  /** Replaces a turn's content in place: a progress turn becomes its result. */
-  settleTurn(id: string, content: AiTurnContent): void;
+  /** Replaces a turn's content in place, and its label if given: a progress turn becomes its result. */
+  settleTurn(id: string, content: AiTurnContent, label?: string): void;
 }
 
 /**
@@ -83,7 +89,8 @@ export function useAiSession(initialTab: EditorSideTab = 'preview'): AiSession {
   const selectTab = useCallback((tab: EditorSideTab) => dispatch({ type: 'selectTab', tab }), []);
   const addTurn = useCallback((turn: AiTurn) => dispatch({ type: 'addTurn', turn }), []);
   const settleTurn = useCallback(
-    (id: string, content: AiTurnContent) => dispatch({ type: 'settleTurn', id, content }),
+    (id: string, content: AiTurnContent, label?: string) =>
+      dispatch({ type: 'settleTurn', id, content, label }),
     [],
   );
   return useMemo(

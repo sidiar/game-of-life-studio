@@ -1,6 +1,7 @@
 import { WIRE_FAILURE_OUTCOMES, type DesignerStatus } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
-import { availabilityMessage, failureMessage } from './designerCopy';
+import { availabilityMessage, failureMessage, triggerBlockReason } from './designerCopy';
+import type { AiTriggerBlock } from './useNameSuggestions';
 
 const exhausted = (retryAfterSeconds: number): DesignerStatus => ({
   status: 'budget_exhausted',
@@ -26,6 +27,28 @@ describe('availabilityMessage', () => {
     const message = availabilityMessage(status);
     expect(message?.title).toBe(title);
     expect(message?.body).toMatch(body);
+  });
+});
+
+describe('triggerBlockReason', () => {
+  it.each<[AiTriggerBlock, string]>([
+    [{ kind: 'busy' }, '✨ AI is working…'],
+    [
+      { kind: 'panel_failed' },
+      '✨ AI could not be loaded. Save your organism, then reload the page.',
+    ],
+    [
+      { kind: 'availability', status: { status: 'not_configured' } },
+      "✨ AI isn't set up in this build.",
+    ],
+    [{ kind: 'availability', status: exhausted(60) }, '✨ AI is resting until tomorrow.'],
+    [
+      { kind: 'size', block: 'too_many_rules' },
+      'This organism has too many rules for the designer',
+    ],
+    [{ kind: 'size', block: 'too_large' }, 'This organism is too large for the designer'],
+  ])('%o', (block, reason) => {
+    expect(triggerBlockReason(block)).toBe(reason);
   });
 });
 

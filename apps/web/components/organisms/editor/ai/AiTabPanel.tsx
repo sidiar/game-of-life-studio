@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { styled } from '@mui/material/styles';
-import type { AiTurn, AiTurnContent } from '@/lib/designer/aiSession';
+import type { AiTurn } from '@/lib/designer/aiSession';
 import { availabilityMessage, failureMessage } from '@/lib/designer/designerCopy';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
+import type { AiTriggerBlock } from '@/lib/designer/useNameSuggestions';
+import AiTriggerButton from './AiTriggerButton';
 
 /**
  * The content of the Editor's ✨ AI tab (Story 8.7, RFC-009 Decision 10). Mock:
  * `clinical-lab-theme/ai-features.html:169-203, 327-331`.
  *
- * It holds no action: each action's shortcut button in the empty state comes with the story that
- * delivers it (8.8, 8.13).
+ * It runs no action: the empty state's shortcuts repeat the Column 1 triggers, and what they do is
+ * the modal's (Story 8.8's Suggest names; Explain comes with Story 8.13).
  */
 export interface AiTabPanelProps {
   availability: DesignerAvailability;
@@ -19,7 +21,15 @@ export interface AiTabPanelProps {
   turns: readonly AiTurn[];
   /** Whether the tab is showing: a panel that is `hidden` cannot be scrolled. */
   active: boolean;
+  /** The Suggest names shortcut: the same block as the Name ✨, so the two cannot disagree. */
+  suggestNames: { block: AiTriggerBlock | null; onRequest(): void };
+  onPickName(turnId: string, name: string): void;
+  /** The unsaved name, which marks the suggestion it equals. */
+  currentName: string;
 }
+
+/** How far from the end, in px, still counts as being at the end. */
+const AT_END_PX = 8;
 
 const Root = styled('div')({
   minHeight: '100%',
@@ -65,6 +75,14 @@ const EmptyGlyph = styled('div')({
   color: 'var(--gol-ai)',
 });
 
+// `.opts`.
+const Shortcuts = styled('div')({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+  marginTop: '16px',
+});
+
 // `.turns`, `.turn-user`, `.turn-ai`, `.who`.
 const TurnList = styled('ol')({
   listStyle: 'none',
@@ -108,8 +126,49 @@ const Progress = styled('span')({
   color: 'var(--gol-ai)',
 });
 
+// `.name-picks`, `.name-pick`. `--gol-border-control`, not the mock's decorative border: it is the
+// button's only boundary (SC 1.4.11).
+const NamePicks = styled('ul')({
+  listStyle: 'none',
+  margin: '8px 0 0',
+  padding: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '6px',
+});
+const NamePick = styled('button')({
+  width: '100%',
+  textAlign: 'left',
+  background: 'var(--gol-bg-hover)',
+  border: '1px solid var(--gol-border-control)',
+  color: 'var(--gol-text-primary)',
+  padding: '8px 10px',
+  fontSize: '13px',
+  fontFamily: 'inherit',
+  overflowWrap: 'anywhere',
+  cursor: 'pointer',
+  '&:hover': {
+    borderColor: 'var(--gol-ai)',
+  },
+  '&[aria-pressed="true"]': {
+    borderColor: 'var(--gol-ai)',
+    color: 'var(--gol-ai)',
+  },
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '2px',
+  },
+});
+const InName = styled('span')({
+  marginLeft: '8px',
+  fontSize: '10px',
+});
+
+type TurnBodyProps = { turn: AiTurn } & Pick<AiTabPanelProps, 'onPickName' | 'currentName'>;
+
 // No `default`: a content kind added to the union is a compile error here.
-function turnBody(content: AiTurnContent): React.JSX.Element {
+function TurnBody({ turn, onPickName, currentName }: TurnBodyProps): React.JSX.Element {
+  const { id, content } = turn;
   switch (content.kind) {
     case 'text':
       return <>{content.text}</>;
@@ -117,23 +176,85 @@ function turnBody(content: AiTurnContent): React.JSX.Element {
       return <Progress>{content.text}</Progress>;
     case 'failure':
       return <>{failureMessage(content.outcome, content.retryAfterSeconds)}</>;
+    case 'names':
+      if (content.names.length === 0) {
+        return <>Those names are already in your library. Ask again for new ones.</>;
+      }
+      return (
+        <>
+          Pick one to use it. It fills the Name field and isn&apos;t saved until you click Save.
+          <NamePicks>
+            {content.names.map((name) => (
+              <li key={name}>
+                <NamePick
+                  type="button"
+                  aria-pressed={name === currentName}
+                  onClick={() => onPickName(id, name)}
+                >
+                  {name}
+                  {/* Hidden: `aria-pressed` says it already, and the button keeps its name. */}
+                  {name === currentName && <InName aria-hidden="true">✓ in Name</InName>}
+                </NamePick>
+              </li>
+            ))}
+          </NamePicks>
+        </>
+      );
   }
 }
 
-export default function AiTabPanel({ availability, turns, active }: AiTabPanelProps) {
+export default function AiTabPanel({
+  availability,
+  turns,
+  active,
+  suggestNames,
+  onPickName,
+  currentName,
+}: AiTabPanelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const seenTurnsRef = useRef(0);
   const message = availabilityMessage(availability.status);
+  const count = turns.length;
+  const lastContent = turns.at(-1)?.content;
 
-  // To the end when a turn is added. One that was added while the tab was hidden waits for the tab
-  // to show: a `display: none` box has no scroll position to set, and it is the new result the user
-  // opens the tab for. The panel around this component is the scroll container.
+  /** The panel around this component: the scroll container, and what holds the focus for it. */
+  const scroller = () => rootRef.current?.closest<HTMLElement>('[role="tabpanel"]') ?? null;
+
+  // Whether the user was at the end when they last scrolled. Content that grows fires no scroll
+  // event, so this still says where they were before it did.
+  const atEndRef = useRef(true);
   useEffect(() => {
-    if (!active || turns.length === seenTurnsRef.current) return;
-    seenTurnsRef.current = turns.length;
-    const panel = rootRef.current?.closest('[role="tabpanel"]');
-    if (panel) panel.scrollTop = panel.scrollHeight;
-  }, [active, turns.length]);
+    const panel = scroller();
+    if (panel === null) return;
+    const onScroll = () => {
+      // Hidden: it has no size, and its position says nothing.
+      if (panel.clientHeight === 0) return;
+      atEndRef.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight <= AT_END_PX;
+    };
+    panel.addEventListener('scroll', onScroll);
+    return () => panel.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // To the end when a turn is added, and when the last one settles under a user who was at the end:
+  // one who scrolled back is not moved. An arrival while the tab was hidden waits for the tab to
+  // show: a `display: none` box has no scroll position to set, and it is the new result the user
+  // opens the tab for.
+  //
+  // ⚠️ A LAYOUT effect: the browser reports an earlier scroll a frame late, and one that lands between
+  // the commit that grew the content and a passive effect would read as the user having scrolled back.
+  const seenRef = useRef<{ count: number; content?: AiTurn['content'] }>({ count: 0 });
+  const arrivedRef = useRef(false);
+  useLayoutEffect(() => {
+    const seen = seenRef.current;
+    seenRef.current = { count, content: lastContent };
+    const settled = lastContent !== seen.content && (!active || atEndRef.current);
+    if (count !== seen.count || settled) arrivedRef.current = true;
+    if (!active || !arrivedRef.current) return;
+    arrivedRef.current = false;
+    const panel = scroller();
+    if (panel === null) return;
+    panel.scrollTop = panel.scrollHeight;
+    atEndRef.current = true;
+  }, [active, count, lastContent]);
 
   return (
     <Root ref={rootRef}>
@@ -154,6 +275,18 @@ export default function AiTabPanel({ availability, turns, active }: AiTabPanelPr
         <EmptyState>
           <EmptyGlyph aria-hidden="true">✨</EmptyGlyph>
           AI can explain how this organism behaves or suggest names for it.
+          <Shortcuts>
+            <AiTriggerButton
+              label="Suggest names"
+              variant="labelled"
+              block={suggestNames.block}
+              onTrigger={() => {
+                // The first turn removes this button: without this the focus falls out of the tab.
+                scroller()?.focus();
+                suggestNames.onRequest();
+              }}
+            />
+          </Shortcuts>
         </EmptyState>
       )}
       <div role="log" aria-label="AI results">
@@ -162,7 +295,7 @@ export default function AiTabPanel({ availability, turns, active }: AiTabPanelPr
             {turns.map((turn) => (
               <Turn key={turn.id} data-turn={turn.from}>
                 <TurnLabel>{turn.label}</TurnLabel>
-                {turnBody(turn.content)}
+                <TurnBody turn={turn} onPickName={onPickName} currentName={currentName} />
               </Turn>
             ))}
           </TurnList>
