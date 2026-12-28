@@ -107,7 +107,9 @@ describe('createDesigner with an endpoint', () => {
     expect(sent).toEqual([stored, stored]);
   });
 
-  it('is unavailable when the client’s chunk cannot be loaded, and tries again on the next call', async () => {
+  // The factory's half only. `vi.doMock` runs its factory again on each import; the shipped bundler
+  // keeps a failed chunk, so this does not prove that a page recovers without a reload (Story 8.7).
+  it('is unavailable when the client’s chunk cannot be loaded, and asks for it again on the next call', async () => {
     fetchSpy.mockImplementation(async () => Response.json({ status: 'available' }));
     const { createDesigner, loads } = await factoryWith(ENDPOINT, 2);
     const designer = createDesigner();
@@ -134,7 +136,7 @@ describe('createDesigner with an endpoint', () => {
 });
 
 describe('a client that cannot be loaded', () => {
-  it('warns once per failed load in development, whoever was waiting for it', async () => {
+  it('warns once per failed attempt in development, whoever was waiting for it', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { createDesigner } = await factoryWith(ENDPOINT, 2);

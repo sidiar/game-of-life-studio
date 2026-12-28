@@ -50,6 +50,10 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
    *
    * ⚠️ The load is outside the caller's abort and deadline: one that never settles leaves the call
    * pending. Bounding it is Story 8.7's (owner decision 2026-12-28).
+   *
+   * ⚠️ In the shipped build, expect a failed load to last until the page is reloaded: this calls
+   * `import()` again, but Turbopack's runtime keeps a chunk's rejected promise. Recovery is Story
+   * 8.7's too (owner decision 2026-12-28).
    */
   async function client(): Promise<OrganismDesigner | null> {
     loading ??= load();
@@ -57,8 +61,9 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
     try {
       return await attempt;
     } catch (error) {
-      // A failure is not kept, so the next call tries again. Compared first: a later call may
-      // already have started another attempt. The same test makes it one warning per failed load.
+      // A failure is not kept here, so the next call asks the bundler again (which may answer with
+      // the same failure, see above). Compared first: a later call may already have started another
+      // attempt. The same test makes it one warning per attempt, however many calls shared it.
       if (loading === attempt) {
         loading = undefined;
         // The client's own diagnostics cannot report this one: there is no client.
