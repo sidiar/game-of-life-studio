@@ -133,6 +133,33 @@ describe('createDesigner with an endpoint', () => {
   });
 });
 
+describe('a client that cannot be loaded', () => {
+  it('warns once per failed load in development, whoever was waiting for it', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { createDesigner } = await factoryWith(ENDPOINT, 2);
+    const designer = createDesigner();
+
+    await Promise.all([designer.status(signal), designer.suggestNames(NAMES_INPUT, signal)]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('[designer]', {
+      cause: 'client_not_loaded',
+      error: expect.any(Error),
+    });
+
+    await designer.status(signal);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes nothing in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { createDesigner } = await factoryWith(ENDPOINT, 1);
+    expect(await createDesigner().status(signal)).toEqual({ status: 'unavailable' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 // @gol/persistence restates the token's shape, because it may not depend on @gol/designer. A token
 // one accepts and the other refuses would make every request a client-side refusal, for ever.
 describe('isVisitorToken agrees with VisitorTokenSchema', () => {

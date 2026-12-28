@@ -30,30 +30,40 @@ export function createDesigner(): OrganismDesigner {
 function createLazyDesigner(endpoint: string): OrganismDesigner {
   const visitors = createLocalStorageVisitorTokenStore({ mint: () => crypto.randomUUID() });
   let loading: Promise<OrganismDesigner> | undefined;
+  // Development only: a production build logs nothing about a designer call (Decision L.4).
+  const warn =
+    process.env.NODE_ENV === 'development'
+      ? (diagnostic: object) => console.warn('[designer]', diagnostic)
+      : undefined;
 
   async function load(): Promise<OrganismDesigner> {
     const { createHttpDesigner } = await import('@/lib/designer/httpDesigner');
     return createHttpDesigner({
       endpoint,
       visitorToken: visitors.getOrCreate,
-      // Development only: a production build logs nothing about a designer call (Decision L.4).
-      onDiagnostic:
-        process.env.NODE_ENV === 'development'
-          ? (diagnostic) => console.warn('[designer]', diagnostic)
-          : undefined,
+      onDiagnostic: warn,
     });
   }
 
-  /** `null` when the chunk could not be fetched, which offline is the first thing to fail. */
+  /**
+   * `null` when the chunk could not be fetched, which offline is the first thing to fail.
+   *
+   * ⚠️ The load is outside the caller's abort and deadline: one that never settles leaves the call
+   * pending. Bounding it is Story 8.7's (owner decision 2026-12-28).
+   */
   async function client(): Promise<OrganismDesigner | null> {
     loading ??= load();
     const attempt = loading;
     try {
       return await attempt;
-    } catch {
+    } catch (error) {
       // A failure is not kept, so the next call tries again. Compared first: a later call may
-      // already have started another attempt.
-      if (loading === attempt) loading = undefined;
+      // already have started another attempt. The same test makes it one warning per failed load.
+      if (loading === attempt) {
+        loading = undefined;
+        // The client's own diagnostics cannot report this one: there is no client.
+        warn?.({ cause: 'client_not_loaded', error });
+      }
       return null;
     }
   }

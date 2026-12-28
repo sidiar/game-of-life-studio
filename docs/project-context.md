@@ -340,7 +340,7 @@ are active on `apps/web`. ESLint is pinned to **v9** — v10 breaks `eslint-conf
 `main` branch, commits pushed straight to it. **No PR flow exists**, so branch naming is still
 deliberately unspecified; don't invent one. GitHub Actions **runs on every push** to `main`
 (`.github/workflows/ci.yml`, Story 1.2): a `quality` job (typecheck → lint → format:check →
-spec:check → boundary:check → coverage → build → bundle → bench → bench:check) and an `e2e` job
+spec:check → boundary:check → endpoint:check → coverage → build → bundle → bench → bench:check) and an `e2e` job
 gated on it. **`npm run ci` is the local mirror of
 that gate — keep the two in lockstep.** The pre-commit hook (lint-staged + typecheck) is the
 fast subset only.
@@ -397,7 +397,7 @@ projects under `NewJob/`), so it never shows up in this repo's `git status`.
 - "Tested" means the story's own verification checklist actually ran — not that typecheck passed.
   Report failures with their output; never state a step ran when it didn't.
 - `npm run ci:dev` is the dev step's local gate (typecheck → lint → format:check → spec:check →
-  boundary:check → coverage → build → bundle → bench → bench:check → e2e on Chromium only).
+  boundary:check → endpoint:check → coverage → build → bundle → bench → bench:check → e2e on Chromium only).
   Report its actual result. `npm run ci` is the same chain with the full four-browser e2e
   matrix — that is CI's job on the pushed branch, not the dev step's.
 

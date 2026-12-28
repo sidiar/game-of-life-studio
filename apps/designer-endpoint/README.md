@@ -61,7 +61,8 @@ The value is an origin: anything after it (a path, a query) reads as not configu
 plain `http:` for any host but `localhost`. The development Worker accepts any `http://localhost`
 port and not `http://127.0.0.1`, so open the app as `localhost`. `next build` reads `.env.local` too:
 remove the line before measuring or shipping a local build. The deployed site takes its endpoint
-from the repository variable `DESIGNER_ENDPOINT` (`ci.yml`).
+from the repository variable `DESIGNER_ENDPOINT` (`ci.yml`). `npm run endpoint:check` fails CI when
+that variable is set to anything but an `https:` origin; unset or empty passes.
 
 `npm run build -w @gol/designer-endpoint` (and `build:standalone`, the name the root gate runs) is
 `wrangler deploy --dry-run --outdir dist`: it bundles the Worker and deploys nothing.

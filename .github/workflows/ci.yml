@@ -7,8 +7,8 @@
 # only gate before that.
 #
 # Stage order (both here and in `npm run ci`):
-#   typecheck -> lint -> format:check -> spec:check -> boundary:check -> test:coverage
-#     -> build:standalone -> bundle:check -> bench -> bench:check -> e2e (+axe)
+#   typecheck -> lint -> format:check -> spec:check -> boundary:check -> endpoint:check
+#     -> test:coverage -> build:standalone -> bundle:check -> bench -> bench:check -> e2e (+axe)
 #
 # Deployment: the `deploy` job publishes `apps/web/out` to GitHub Pages
 # (https://game-of-life-studio.com) on `v*` tag pushes only, and only after BOTH
@@ -84,6 +84,13 @@ jobs:
 
       - name: Engine boundary (AR-16/AR-40)
         run: npm run boundary:check
+
+      # Unset or empty passes. Set, it must be a value the build below will use: the app reads a
+      # malformed one as "not configured", so a typo would otherwise release with the feature off.
+      - name: Designer endpoint of a release (RFC-009 Decision 3)
+        run: npm run endpoint:check
+        env:
+          DESIGNER_ENDPOINT: ${{ vars.DESIGNER_ENDPOINT }}
 
       - name: Unit/component tests + coverage
         run: npm run test:coverage

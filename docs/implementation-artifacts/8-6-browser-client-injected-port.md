@@ -4,7 +4,7 @@ baseline_commit: 5a3d5cb1f2b9d1094e11bb0bfaa8443cf701a561
 
 # Story 8.6: Browser Client & Injected Port
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -66,9 +66,9 @@ Epic context (epics.md, Epic 8): sixth of 18 stories, sixth of the names slice (
 
 Code review of 2026-12-28 (Fable, three layers: Blind Hunter, Edge Case Hunter, Acceptance Auditor). 3 `decision-needed`, 7 `patch`, 5 `defer`, 21 dismissed. All eight ACs have an implementation and a test that can fail; no high-severity finding.
 
-- [ ] [Review][Decision] A stalled or slow chunk load is outside the caller's abort and deadline, and reports no cause — `createLazyDesigner` awaits `import('@/lib/designer/httpDesigner')` before the client's timer and abort listener exist (`apps/web/lib/designerFactory.ts`, `client()`). An import that rejects is handled; one that never settles leaves the method pending for ever, against "every method resolves" and `STATUS_TIMEOUT_MS`, and a failed load calls no `onDiagnostic`. The dev recorded the slow case in `deferred-work.md` for Stories 8.7 / 8.8; the never-settles case is not there. Options: **(a)** bound it now in the factory: race the load against the caller's signal and `deadlineMs` (5 s for `status()`), which puts a timer and the two constants in first load (a few hundred bytes on three routes); **(b)** leave it to Story 8.7, whose `status()` on open is the first real caller and loads the chunk before any request (the dev's default, unchanged by this review); **(c)** as (b), and add the missing development diagnostic for a failed load now.
-- [ ] [Review][Decision] A release variable that is set but refused ships the features off, silently; and `http://localhost` is accepted in a release build — AC1 makes "malformed" mean "not configured" at run time, and `ci.yml` passes `vars.DESIGNER_ENDPOINT` straight to the build. A value with a path, a typo or plain `http:` gives a green `v*` tag with no ✨, and nothing tells "unset" from "set and refused". `parseEndpoint` also accepts `http://localhost:8787` in every build (FD1), so a release built with that value would send each visitor's text and token to their own machine. Options: **(a)** leave as is (the spec's letter); **(b)** a step in the `quality` job that fails when the variable is non-empty and `parseEndpoint` refuses it, or it is not `https:`; **(c)** the same check as a warning annotation only. Belongs with Question 1 (when the variable is created).
-- [ ] [Review][Decision] The body sent is the parsed request, not FD4's `JSON.stringify({ type, visitor, ...input })` — disclosed by the dev (Completion Notes). `httpDesigner.ts` sends `JSON.stringify(parsed.data)`, so a key the contract does not name is dropped; for a valid input the two are equal (the request schemas have no transform or default). Options: **(a)** keep the parsed body and amend FD4 / RFC-009 Decision 2's wording to say so; **(b)** send the raw spread as FD4 says (an unknown key then reaches the Worker, which ignores it).
+- [x] [Review][Decision] A stalled or slow chunk load is outside the caller's abort and deadline, and reports no cause — `createLazyDesigner` awaits `import('@/lib/designer/httpDesigner')` before the client's timer and abort listener exist (`apps/web/lib/designerFactory.ts`, `client()`). An import that rejects is handled; one that never settles leaves the method pending for ever, against "every method resolves" and `STATUS_TIMEOUT_MS`, and a failed load calls no `onDiagnostic`. The dev recorded the slow case in `deferred-work.md` for Stories 8.7 / 8.8; the never-settles case is not there. Options: **(a)** bound it now in the factory: race the load against the caller's signal and `deadlineMs` (5 s for `status()`), which puts a timer and the two constants in first load (a few hundred bytes on three routes); **(b)** leave it to Story 8.7, whose `status()` on open is the first real caller and loads the chunk before any request (the dev's default, unchanged by this review); **(c)** as (b), and add the missing development diagnostic for a failed load now. **Owner decision (Sidiar, 2026-12-28): (c).** Bounding the load stays with Story 8.7. Done: a failed load writes one development warning, `client_not_loaded` (`apps/web/lib/designerFactory.ts`), and the never-settles case is in `deferred-work.md`. No timer or race was added to the factory.
+- [x] [Review][Decision] A release variable that is set but refused ships the features off, silently; and `http://localhost` is accepted in a release build — AC1 makes "malformed" mean "not configured" at run time, and `ci.yml` passes `vars.DESIGNER_ENDPOINT` straight to the build. A value with a path, a typo or plain `http:` gives a green `v*` tag with no ✨, and nothing tells "unset" from "set and refused". `parseEndpoint` also accepts `http://localhost:8787` in every build (FD1), so a release built with that value would send each visitor's text and token to their own machine. Options: **(a)** leave as is (the spec's letter); **(b)** a step in the `quality` job that fails when the variable is non-empty and `parseEndpoint` refuses it, or it is not `https:`; **(c)** the same check as a warning annotation only. Belongs with Question 1 (when the variable is created). **Owner decision (Sidiar, 2026-12-28): (b).** Done: `npm run endpoint:check` (`scripts/check-designer-endpoint.mjs`, a step of the `quality` job) fails when `DESIGNER_ENDPOINT` is non-empty and `parseEndpoint` refuses it or it is not `https:`. Unset or empty passes; `http://localhost` stays accepted by the app for local development. Question 1 is not answered by this.
+- [x] [Review][Decision] The body sent is the parsed request, not FD4's `JSON.stringify({ type, visitor, ...input })` — disclosed by the dev (Completion Notes). `httpDesigner.ts` sends `JSON.stringify(parsed.data)`, so a key the contract does not name is dropped; for a valid input the two are equal (the request schemas have no transform or default). Options: **(a)** keep the parsed body and amend FD4 / RFC-009 Decision 2's wording to say so; **(b)** send the raw spread as FD4 says (an unknown key then reaches the Worker, which ignores it). **Owner decision (Sidiar, 2026-12-28): (a).** Done: the parsed body stays; FD4 and RFC-009 Decision 2 now say so.
 - [x] [Review][Patch] A refused request read, and so minted and stored, a visitor token although nothing is sent — the token was read before the parse; Testing standards ask that "a refused request made zero `fetch` calls and read no token", and AC7 says "when first needed". The input is now parsed first with a placeholder token, the real one read only for a request that will be sent [apps/web/lib/designer/httpDesigner.ts]
 - [x] [Review][Patch] A throwing `onDiagnostic` made a method reject, against "every method resolves" [apps/web/lib/designer/httpDesigner.ts]
 - [x] [Review][Patch] A redirect was followed with the body: `redirect: 'error'`, so the token and the text go to the endpoint only (Decision L.4) [apps/web/lib/designer/httpDesigner.ts]
@@ -103,7 +103,7 @@ Noted, no action: the baselines of `/`, `/settings` and `/about` moved (+858, +5
   - `mint` is injected (`() => crypto.randomUUID()` from the factory) so tests are deterministic.
   - **Not on `AppRepositories`.** The store is its own export, composed in `designerFactory.ts` (a factory is where a concrete import belongs, like `repositoryFactory.ts`). RFC-009 Decision 2 rejects widening `AppRepositories` for the designer, the token is device-local in every mode, and the fake repositories need no change.
 - **FD4 — `createHttpDesigner` and what it sends.** `{ endpoint: string; visitorToken: () => Promise<string>; fetch?: typeof fetch; onDiagnostic?: (d: DesignerDiagnostic) => void }` → `OrganismDesigner`.
-  - `POST ${endpoint}${DESIGN_PATH}` with exactly one header, `Content-Type: application/json`, `credentials: 'omit'`, no query string, the body `JSON.stringify({ type, visitor, ...input })`. The Worker's CORS allows `Content-Type` only (`cors.ts`, `ALLOWED_HEADERS`), so any other request header fails the preflight; a query string is a 400 (Story 8.4).
+  - `POST ${endpoint}${DESIGN_PATH}` with exactly one header, `Content-Type: application/json`, `credentials: 'omit'`, no query string. The body is the **parsed** request: `{ ...input, type, visitor }` as `DesignerRequestSchema` returns it, serialised with `JSON.stringify`, so a key the contract does not name is dropped and never sent (amended by the owner decision of 2026-12-28 on the review; it read `JSON.stringify({ type, visitor, ...input })`, which is equal for a valid input). The Worker's CORS allows `Content-Type` only (`cors.ts`, `ALLOWED_HEADERS`), so any other request header fails the preflight; a query string is a 400 (Story 8.4).
   - `type` per method: `describe` → `'describe'`, `refine` → `'refine'`, `suggestNames` → `'names'`, `explain` → `'explain'`.
   - `status()`: `GET ${endpoint}${STATUS_PATH}`, no headers, no body, no visitor token. 200 parsed with `DesignerStatusResponseSchema`; anything else `{ status: 'unavailable' }`. Its own timeout, `STATUS_TIMEOUT_MS = 5_000`, also `unavailable`. It never mints a token.
   - A 200 is parsed with `designerResponseSchema(X)` for the method (`DescribeResultSchema`, `NamesOutputSchema`, `ExplainOutputSchema`; `packages/test-utils/src/fakeDesigner.ts`'s `SCHEMAS` is the same mapping). The parsed value is returned as is (`promptVersion` and `retryAfterSeconds` included). This story adds no other check on a result: `validateNamesOutput` against the library is Story 8.8's.
@@ -259,13 +259,15 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Completion Notes List
 
 - All eight tasks are done, with the default of each of the four Questions applied. **The Questions stay open for Sidiar**; nobody answered them.
-- **Differs from FD4: the body sent is the PARSED request, not the raw spread.** For a valid input they are equal, except that a field the contract does not name is dropped, so a caller that passes a wider object does not send the rest of it (Decision L.4).
+- **The body sent is the PARSED request, not the raw spread** (FD4 as first written; amended 2026-12-28 by owner decision). For a valid input they are equal, except that a field the contract does not name is dropped, so a caller that passes a wider object does not send the rest of it (Decision L.4).
 - **Causes FD5 does not list.** A visitor token that cannot be read, or is not a v4, is `refused_request` (nothing is sent). `status()` reports `deadline` when its own 5 s pass.
 - **The lint rule covers more than FD2's three shapes:** a template-literal key, an alias (`const env = process.env`) and string-key destructuring. A read-point may use the direct form only.
 - **`routeDesigner` throws, and so fails the test,** on an invalid request, an unknown path, a non-JSON content type or an exhausted script (checked with a throwaway spec for the invalid request and the exhausted script). `designerPort.spec.ts` first asserts that the served build has the endpoint, so its "no request" checks cannot pass on a build with no port. It passed locally on Chromium, Firefox and WebKit.
 - **Not covered:** the time to load the client's chunk is outside the request's deadline (`deferred-work.md`, for Stories 8.7 / 8.8). The retry after a failed chunk load is tested with a mocked module, not against the real bundler's chunk loader.
 - **CI has not run on this branch:** `ci.yml` runs on pull requests, `main` and tags only, so the check of the four-browser run that Task 8.3 asks for (its box is ticked for the local gate) waits for the PR.
 - Nothing was deployed, no live Worker was called, and no repository variable was created.
+- **Owner decisions on the review (2026-12-28), all three implemented.** (1) A failed load of the client warns once per load in development (`client_not_loaded`, with the import's error), nothing in production; two tests, the first seen failing before the change. (2) `endpoint:check` imports `parseEndpoint` and probes itself on every run with 9 values it must refuse and 5 it must accept, since the variable is usually unset. Its exit code was checked by hand: 0 for unset, empty and an `https:` origin; 1 for a space, `http://localhost:8787`, an address with a path and a non-URL. It also joined `npm run ci` and `ci:dev`, which stay in lockstep with `ci.yml`. (3) Wording only: FD4 and RFC-009 Decision 2.
+- **Gate after the decisions:** `npm run ci:dev` exit 0 (web 2,982 unit tests, 348 e2e passed on Chromium, 58.4% frame headroom, every route +0.0 KB on its bundle baseline).
 
 ### File List
 
@@ -305,9 +307,11 @@ Claude Opus 5.6 (claude-opus-5-6)
 - `docs/implementation-artifacts/8-6-browser-client-injected-port.md` (new)
 - `docs/implementation-artifacts/deferred-work.md`
 - `docs/implementation-artifacts/sprint-status.yaml`
+- `docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md`
 - `docs/project-context.md`
 - `eslint.config.mjs`
 - `package-lock.json`
+- `package.json`
 - `packages/designer/src/index.ts`
 - `packages/designer/src/routes.test.ts` (new)
 - `packages/designer/src/routes.ts` (new)
@@ -322,6 +326,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - `packages/persistence/src/workspaceImport.test.ts`
 - `packages/persistence/src/workspaceSerializer.test.ts`
 - `scripts/bundle-baselines.json`
+- `scripts/check-designer-endpoint.mjs` (new)
 - `scripts/check-engine-boundary.mjs`
 - `turbo.json`
 
@@ -329,6 +334,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 
 - 2026-12-28: Story 8.6 implemented: the endpoint read-point and its lint rule, the visitor token store, the HTTP designer, the lazy factory, the port passed down to the Editor, e2e's designer route, the release variable's wiring.
 - 2026-12-28: Code review (Fable): 7 patches applied (a refused request reads no token, a throwing diagnostic writer, `redirect: 'error'`, the refusal comment, one more lint shape, the client-not-loaded e2e assertion, the route helper's CORS origin), 5 items deferred, 3 decisions left open for Sidiar under Review Findings. Status `in-progress` until they are answered.
+- 2026-12-28: Addressed code review findings, the 3 owner decisions resolved: the development warning for a failed client load, the `endpoint:check` gate on the release variable, FD4 and RFC-009 Decision 2 reworded. Status `review`.
 
 Dev Model: opus   # architecture-shaping: the first Epic 8 code in apps/web; the lazy injected port, the HTTP client's outcome mapping, the shared e2e route helper and the merged NEXT_PUBLIC lint rule are picked here, and Stories 8.7, 8.8, 8.13, 8.17 and 8.18 build on them
 Proposed lane gate: none

@@ -142,7 +142,7 @@ export interface OrganismDesigner {
 
 | Implementation | Lives in | Used by | What it does |
 |---|---|---|---|
-| `createHttpDesigner({ endpoint, visitorToken })` | `apps/web/lib/designer/` | the app | parses each request with `DesignerRequestSchema` before sending (one that fails is never sent and resolves `unavailable`, a client-side refusal, Decision 4), `fetch` to the Worker, parses the response with the shared schemas, maps network failure, non-200 and an unparseable body to `unavailable`, and the client deadline to `timeout` |
+| `createHttpDesigner({ endpoint, visitorToken })` | `apps/web/lib/designer/` | the app | parses each request with `DesignerRequestSchema` before sending (one that fails is never sent and resolves `unavailable`, a client-side refusal, Decision 4), sends the **parsed** request as the body, so a field the contract does not name is dropped and never reaches the Worker (owner decision on Story 8.6's review, 2026-12-28), `fetch` to the Worker, parses the response with the shared schemas, maps network failure, non-200 and an unparseable body to `unavailable`, and the client deadline to `timeout` |
 | `createProviderDesigner({ apiKey, prompts })` | `apps/designer-endpoint/src/provider/` | the Worker and the eval suite | builds the prompt for the active (or pinned) version, calls the provider through its official TypeScript SDK, runs the shared validators and the one schema repair |
 | `createFakeDesigner(script)` | `@gol/test-utils` | unit tests (and, through `page.route`, e2e) | returns scripted outcomes per call, so each `failure-modes.md` row and each repair path is reachable |
 
