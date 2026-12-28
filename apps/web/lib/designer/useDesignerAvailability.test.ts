@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { DesignerStatus } from '@gol/designer';
 import { createFakeDesigner, type FakeDesigner } from '@gol/test-utils';
@@ -305,6 +305,80 @@ describe('useDesignerAvailability: one more check after `unavailable`', () => {
     expect(designer.calls).toHaveLength(3);
     expect(vi.getTimerCount()).toBe(0);
   });
+});
+
+describe('useDesignerAvailability: what it keeps when a surface closes', () => {
+  /** What each commit with a surface open showed: `result.current` hides a frame an effect corrects. */
+  function mountRecording(designer: FakeDesigner, surfaces: DesignerSurfaces) {
+    const shown: (DesignerStatus | null)[] = [];
+    const view = renderHook(
+      (props: DesignerSurfaces) => {
+        const { status } = useDesignerAvailability(designer, props);
+        useLayoutEffect(() => {
+          if (props.library || props.editor) shown.push(status);
+        });
+        return status;
+      },
+      { initialProps: surfaces },
+    );
+    return { ...view, shown };
+  }
+
+  it.each([{ status: 'unavailable' } as const, exhausted(120)])(
+    'clears %o when the last surface closes, and never shows it on reopening',
+    async (answer) => {
+      const { designer, answers, status } = heldDesigner();
+      const { result, rerender, shown } = mountRecording(designer, EDITOR);
+      answers[0](answer);
+      await settle();
+      expect(result.current).toEqual(answer);
+      rerender(CLOSED);
+      expect(result.current).toBeNull();
+      shown.length = 0;
+      rerender(EDITOR);
+      await settle();
+      expect(status).toHaveBeenCalledTimes(2);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.every((value) => value === null)).toBe(true);
+      answers[1](available);
+      await settle();
+      expect(result.current).toEqual(available);
+    },
+  );
+
+  it('keeps `not_configured`, on every frame and with no new request', async () => {
+    const notConfigured: DesignerStatus = { status: 'not_configured' };
+    const designer = createFakeDesigner({ statusFallback: notConfigured });
+    const { result, rerender, shown } = mountRecording(designer, EDITOR);
+    await settle();
+    rerender(CLOSED);
+    expect(result.current).toEqual(notConfigured);
+    shown.length = 0;
+    rerender(EDITOR);
+    await settle();
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((value) => value?.status === 'not_configured')).toBe(true);
+    expect(designer.calls).toHaveLength(1);
+  });
+
+  it.each([{ status: 'unavailable' } as const, exhausted(120)])(
+    'keeps %o while the Library stays open under an Editor that closes and reopens',
+    async (answer) => {
+      const { designer, answers, status } = heldDesigner();
+      const { result, rerender, shown } = mountRecording(designer, BOTH);
+      answers[0](answer);
+      await settle();
+      shown.length = 0;
+      rerender(LIBRARY);
+      expect(result.current).toEqual(answer);
+      rerender(BOTH);
+      await settle();
+      // The new check is still in flight.
+      expect(status).toHaveBeenCalledTimes(2);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.every((value) => value === answer)).toBe(true);
+    },
+  );
 });
 
 describe('useDesignerAvailability: when it stops', () => {

@@ -18,7 +18,10 @@ export const MIN_RECHECK_MS = 30_000;
 export const MAX_RECHECK_MS = 3_600_000;
 
 export interface DesignerAvailability {
-  /** `null` until the first answer: the ✨ features stay enabled meanwhile (RFC-009 Decision 10). */
+  /**
+   * `null` until the first answer since a surface opened with none open before it: the ✨ features
+   * stay enabled meanwhile (RFC-009 Decision 10). `not_configured` is final and is never cleared.
+   */
   readonly status: DesignerStatus | null;
 }
 
@@ -116,7 +119,9 @@ function createChecker(
 /**
  * Whether the ✨ features can be used now, asked in the background (RFC-009 Decision 10): when a
  * surface opens, when the connection or the browser tab returns, once a spend cap's retry time has
- * passed, and one time 30 s after an `unavailable`. Nothing waits on it, and nothing listens while no surface is open.
+ * passed, and one time 30 s after an `unavailable`. Nothing waits on it, and nothing listens while
+ * no surface is open. The last answer is kept during a new check, and dropped when the last surface
+ * closes.
  *
  * Called once per page, by the component that renders the Editor, so that every ✨ feature on the
  * page reads one answer.
@@ -130,6 +135,16 @@ export function useDesignerAvailability(
   // The port that answered `not_configured`: opening the Editor again must not ask it again.
   const notConfiguredRef = useRef<OrganismDesigner | null>(null);
   const anyOpen = library || editor;
+
+  // With no surface open nothing keeps the answer current, so a surface that opens later must not
+  // show it. Cleared during render: an effect would leave a frame with the old reason. On opening as
+  // well as on closing, because an answer can land between the closing render and the effect cleanup
+  // that aborts its check.
+  const [wasAnyOpen, setWasAnyOpen] = useState(anyOpen);
+  if (anyOpen !== wasAnyOpen) {
+    setWasAnyOpen(anyOpen);
+    if (status?.status !== 'not_configured') setStatus(null);
+  }
 
   useEffect(() => {
     if (!anyOpen || notConfiguredRef.current === designer) return;
