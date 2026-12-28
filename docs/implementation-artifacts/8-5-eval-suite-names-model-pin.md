@@ -375,3 +375,18 @@ As the orchestrator reported it: Sidiar, asked to approve up to 6 more runs with
 
 Dev Model: opus   # architecture-shaping: the case-group contract, the runner, the report format and the pin procedure are picked here and Stories 8.12, 8.15 and 8.18 add their groups to them; it also carries paid live runs under a HALT rule
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 7s | 7s | 4 | 474 | 3,658 | 114,291 | 118,427 |
+| Step 1 — create | fable-5-2 | 1 | 7m 35s | 7m 35s | 106 | 86,147 | 496,158 | 6,152,650 | 6,735,061 |
+| Step 2 — implement | opus-5-6 | 1 | 37m 58s | 37m 58s | 234 | 193,384 | 2,151,167 | 15,496,327 | 17,841,112 |
+| Step 3 — review + PR | fable-5-2 | 4 | 30m 11s | 30m 11s | 290 | 229,387 | 1,570,002 | 14,359,918 | 16,159,597 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 96 | 33,749 | 111,595 | 3,353,419 | 3,498,859 |
+| **Total (create → PR ready)** | | 6 | **1h 15m** | 1h 15m | 634 | 509,392 | 4,220,985 | 36,123,186 | **40,854,197** |
+
+Run started 2026-12-28 09:03 CET; wall clock runs to the point the run stopped for the owner's review. No idle gaps were excluded; Active and Wall clock agree. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
