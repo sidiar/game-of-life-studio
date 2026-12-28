@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import OrganismLibrary from '@/components/organisms/OrganismLibrary';
+import { createDesigner } from '@/lib/designerFactory';
 import { createRepositories } from '@/lib/repositoryFactory';
 import { useWorkspaceSeed } from '@/lib/gallery/useWorkspaceSeed';
 
@@ -17,6 +18,8 @@ import { useWorkspaceSeed } from '@/lib/gallery/useWorkspaceSeed';
 // Decision K unmounts routes hard, so at most one boundary is mounted at a time.
 export default function OrganismsPage() {
   const repositories = useMemo(() => createRepositories(), []);
+  // The LLM designer port, on the same contract (Decision L.3); constructing it does no I/O.
+  const designer = useMemo(() => createDesigner(), []);
   const { status, error } = useWorkspaceSeed(repositories);
 
   // No <main> here — AppShell owns the single <main> landmark for the (gallery) branch; this page
@@ -28,6 +31,7 @@ export default function OrganismsPage() {
     <OrganismLibrary
       organisms={repositories.organisms}
       battles={repositories.battles}
+      designer={designer}
       seedStatus={status}
       seedError={error}
       workspace={repositories}

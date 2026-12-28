@@ -3,7 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { CONWAYS_CLASSIC, type Battle, type BattleSummary } from '@gol/domain';
 import type { AppRepositories } from '@gol/persistence';
-import { createFakeRepositories, createMockWorkspace, MOCK_BATTLE_IDS } from '@gol/test-utils';
+import {
+  createFakeDesigner,
+  createFakeRepositories,
+  createMockWorkspace,
+  MOCK_BATTLE_IDS,
+} from '@gol/test-utils';
 import { resetRefToFillGroupWarnings } from '@/lib/canvas/refToFillGroup';
 import BattlePage from './BattlePage';
 
@@ -68,7 +73,13 @@ const createButton = () => screen.getByRole('button', { name: /create new organi
 const pencil = (name: string) => screen.getByRole('button', { name: `Edit ${name}` });
 
 async function openSkirmish(repositories: AppRepositories = seeded()) {
-  const view = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+  const view = render(
+    <BattlePage
+      designer={createFakeDesigner({})}
+      repositories={repositories}
+      battleId={SKIRMISH.id}
+    />,
+  );
   await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
   return view;
 }
@@ -333,6 +344,7 @@ describe('BattlePage — create organism from battle (Story 4.25)', () => {
     };
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [nearlyFull], organisms: [] })}
         battleId={nearlyFull.id}
       />,
@@ -456,6 +468,7 @@ describe('BattlePage — create organism from battle (Story 4.25)', () => {
     const user = userEvent.setup();
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms: [] })}
         battleId="new"
       />,

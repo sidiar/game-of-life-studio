@@ -19,6 +19,7 @@ import {
 } from '@/lib/storage/storageFailureMessages';
 import {
   CONWAYS_CLASSIC,
+  createFakeDesigner,
   createFakeRepositories,
   createMockOrganisms,
   createMockWorkspace,
@@ -68,6 +69,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="seeding"
@@ -92,6 +94,7 @@ describe('OrganismLibrary', () => {
 
     const { rerender } = render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="seeding"
@@ -104,6 +107,7 @@ describe('OrganismLibrary', () => {
     for (const organism of mocks) await organisms.save(organism);
     rerender(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -126,6 +130,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -174,6 +179,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="error"
@@ -194,6 +200,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -236,6 +243,7 @@ describe('OrganismLibrary', () => {
         const clearAll = vi.spyOn(store, 'clearAll');
         render(
           <OrganismLibrary
+            designer={createFakeDesigner({})}
             organisms={organisms}
             battles={battles}
             seedStatus="ready"
@@ -260,6 +268,7 @@ describe('OrganismLibrary', () => {
       );
       render(
         <OrganismLibrary
+          designer={createFakeDesigner({})}
           organisms={organisms}
           battles={battles}
           seedStatus="ready"
@@ -276,6 +285,7 @@ describe('OrganismLibrary', () => {
       const { organisms, battles, ...store } = createFakeRepositories();
       render(
         <OrganismLibrary
+          designer={createFakeDesigner({})}
           organisms={organisms}
           battles={battles}
           seedStatus="error"
@@ -294,6 +304,7 @@ describe('OrganismLibrary', () => {
 
     const { container } = render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -316,6 +327,7 @@ describe('OrganismLibrary', () => {
 
     const { container } = render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -339,6 +351,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -366,6 +379,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -401,6 +415,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -437,6 +452,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -470,6 +486,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -501,6 +518,7 @@ describe('OrganismLibrary', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -543,6 +561,7 @@ describe('OrganismLibrary', () => {
 
     const { container } = render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -567,6 +586,7 @@ describe('OrganismLibrary', () => {
 
     const { container } = render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -593,6 +613,7 @@ describe('OrganismLibrary', () => {
 
     const { rerender } = render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="seeding"
@@ -603,6 +624,7 @@ describe('OrganismLibrary', () => {
 
     rerender(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -637,6 +659,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     const { rerender } = render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="seeding"
@@ -648,6 +671,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     rerender(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="error"
@@ -659,6 +683,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     rerender(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -677,6 +702,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -703,6 +729,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -728,6 +755,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -753,6 +781,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -781,6 +810,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -846,6 +876,7 @@ describe('OrganismLibrary — editor modal shell (Story 4.3)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -912,6 +943,7 @@ describe('OrganismLibrary — save flow (Story 4.16)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -954,6 +986,7 @@ describe('OrganismLibrary — save flow (Story 4.16)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -996,6 +1029,7 @@ describe('OrganismLibrary — save flow (Story 4.16)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1027,6 +1061,7 @@ describe('OrganismLibrary — save flow (Story 4.16)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1071,6 +1106,7 @@ describe('OrganismLibrary — save flow (Story 4.16)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1100,6 +1136,7 @@ describe('OrganismLibrary — save flow (Story 4.16)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1127,6 +1164,7 @@ describe('OrganismLibrary — save flow (Story 4.16)', () => {
 
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1179,6 +1217,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1206,6 +1245,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const battleSave = vi.spyOn(battles, 'save');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1239,6 +1279,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const battleSave = vi.spyOn(battles, 'save');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1264,6 +1305,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1288,6 +1330,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const used = workspace.organisms[0];
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1323,6 +1366,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const save = vi.spyOn(organisms, 'save');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1367,6 +1411,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     vi.spyOn(battles, 'list').mockRejectedValue(new CorruptDataError('gol:battles', 'x'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1386,6 +1431,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1407,6 +1453,7 @@ describe('OrganismLibrary — edit organism from library (Story 4.17)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1464,6 +1511,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     const battleSave = vi.spyOn(battles, 'save');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1506,6 +1554,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1536,6 +1585,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     const save = vi.spyOn(organisms, 'save');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1571,6 +1621,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     );
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1617,6 +1668,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
       .mockRejectedValueOnce(new QuotaExceededError('gol:organisms'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1648,6 +1700,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     vi.spyOn(organisms, 'save').mockRejectedValueOnce(new CorruptDataError('gol:organisms', 'x'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1668,6 +1721,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     vi.spyOn(organisms, 'save').mockRejectedValueOnce(new Error('boom'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1687,6 +1741,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1719,6 +1774,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     const save = vi.spyOn(organisms, 'save');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1751,6 +1807,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     vi.spyOn(organisms, 'save').mockRejectedValueOnce(new Error('boom'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1775,6 +1832,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     vi.spyOn(organisms, 'save').mockRejectedValueOnce(new Error('boom'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1808,6 +1866,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     );
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1836,6 +1895,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1866,6 +1926,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     const save = vi.spyOn(organisms, 'save');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1902,6 +1963,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     vi.spyOn(organisms, 'save').mockRejectedValueOnce(new Error('boom'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1925,6 +1987,7 @@ describe('OrganismLibrary — clone organism (Story 4.18)', () => {
     vi.spyOn(organisms, 'save').mockRejectedValueOnce(new Error('boom'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -1971,6 +2034,7 @@ describe('OrganismLibrary — usage footer wiring (Story 4.20)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2004,6 +2068,7 @@ describe('OrganismLibrary — usage footer wiring (Story 4.20)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2035,6 +2100,7 @@ describe('OrganismLibrary — usage footer wiring (Story 4.20)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2120,6 +2186,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2141,6 +2208,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2161,6 +2229,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2185,6 +2254,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2206,6 +2276,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2228,6 +2299,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2254,6 +2326,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2275,6 +2348,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2298,6 +2372,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2337,6 +2412,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2364,6 +2440,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2400,6 +2477,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const cloneError = () => document.querySelector('[data-clone-error]');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2433,6 +2511,7 @@ describe('OrganismLibrary — delete integrity blocks (Story 4.21)', () => {
     const { organisms, battles, ...store } = rig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2502,6 +2581,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2531,6 +2611,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2554,6 +2635,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2586,6 +2668,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2618,6 +2701,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     vi.spyOn(organisms, 'delete').mockRejectedValue(new Error('boom'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2645,6 +2729,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2664,6 +2749,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2705,6 +2791,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2732,6 +2819,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2771,6 +2859,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const del = vi.spyOn(organisms, 'delete');
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2810,6 +2899,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     vi.spyOn(organisms, 'delete').mockRejectedValue(new Error('boom'));
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2839,6 +2929,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2897,6 +2988,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2932,6 +3024,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2962,6 +3055,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -2981,6 +3075,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -3003,6 +3098,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"
@@ -3024,6 +3120,7 @@ describe('OrganismLibrary — safe delete & protected default (Story 4.22)', () 
     const { organisms, battles, ...store } = deleteRig();
     render(
       <OrganismLibrary
+        designer={createFakeDesigner({})}
         organisms={organisms}
         battles={battles}
         seedStatus="ready"

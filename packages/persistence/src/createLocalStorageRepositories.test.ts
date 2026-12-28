@@ -178,7 +178,7 @@ describe('snapshotWorkspace / restoreWorkspace (Story 5.8 owner ruling)', () => 
   ] as const;
   const raw = () => DATA_KEYS.map((key) => localStorage.getItem(key));
 
-  it('puts every data key back byte for byte — absent stays absent — and never touches settings', async () => {
+  it('puts every data key back byte for byte — absent stays absent — and never touches settings or the visitor token', async () => {
     const repos = createLocalStorageRepositories();
     await repos.organisms.save(organism());
     localStorage.setItem(STORAGE_KEYS.organisms, '{"x": {"not": "an organism"}}');
@@ -189,10 +189,12 @@ describe('snapshotWorkspace / restoreWorkspace (Story 5.8 owner ruling)', () => 
     await repos.battles.save(battle());
     await repos.settings.save({ ...DEFAULT_SETTINGS, theme: 'biotech-terminal' });
     const settings = localStorage.getItem(STORAGE_KEYS.settings);
+    localStorage.setItem(STORAGE_KEYS.visitor, '"minted-after-the-snapshot"');
     await repos.restoreWorkspace(snapshot);
 
     expect(raw()).toEqual(before);
     expect(localStorage.getItem(STORAGE_KEYS.settings)).toBe(settings);
+    expect(localStorage.getItem(STORAGE_KEYS.visitor)).toBe('"minted-after-the-snapshot"');
   });
 
   it('restores a fresh store as fresh: the stamp a later write laid down is removed', async () => {

@@ -23,7 +23,12 @@ import {
   NEWER_VERSION_MESSAGE,
   UNAVAILABLE_MESSAGE,
 } from '@/lib/storage/storageFailureMessages';
-import { createFakeRepositories, createMockWorkspace, MOCK_BATTLE_IDS } from '@gol/test-utils';
+import {
+  createFakeDesigner,
+  createFakeRepositories,
+  createMockWorkspace,
+  MOCK_BATTLE_IDS,
+} from '@gol/test-utils';
 import { RecordingContext2D } from '@/test-support/recordingContext2d';
 import { installFrameDriver } from '@/test-support/frameDriver';
 import { computeGridLayout } from '@/lib/canvas/gridLayout';
@@ -222,7 +227,13 @@ function withFailingSettingsLoad(): AppRepositories {
 
 describe('BattlePage', () => {
   it('loads the battle through the injected repositories and shows its title', async () => {
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading battle…');
 
@@ -236,7 +247,13 @@ describe('BattlePage', () => {
     const repositories = seeded();
     const listSpy = vi.spyOn(repositories.organisms, 'list');
 
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     expect(listSpy).toHaveBeenCalled();
@@ -245,7 +262,13 @@ describe('BattlePage', () => {
   it('falls back to "Untitled Battle" for a battle with a blank name', async () => {
     const untitled: Battle = { ...SKIRMISH, name: '   ' };
 
-    render(<BattlePage repositories={seeded([untitled])} battleId={untitled.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded([untitled])}
+        battleId={untitled.id}
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' }),
@@ -255,7 +278,13 @@ describe('BattlePage', () => {
   // AC4's failure half: distinct from both the loading state and the not-found state, and it
   // offers the way back that AC4 requires.
   it('renders the error body with a link back to the Gallery when the load rejects', async () => {
-    render(<BattlePage repositories={withFailingBattleLoad()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingBattleLoad()}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Something Went Wrong' }),
@@ -277,7 +306,13 @@ describe('BattlePage', () => {
       ['gol:battles', new CorruptDataError(STORAGE_KEYS.battles, 'x')],
       ['gol:schema', new CorruptDataError(STORAGE_KEYS.schema, 'x')],
     ])('a corrupt %s points back to the Gallery, where the reset lives', async (_ns, error) => {
-      render(<BattlePage repositories={withBattleLoadRejecting(error)} battleId={SKIRMISH.id} />);
+      render(
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={withBattleLoadRejecting(error)}
+          battleId={SKIRMISH.id}
+        />,
+      );
 
       expect(
         await screen.findByRole('heading', { level: 1, name: 'Something Went Wrong' }),
@@ -290,6 +325,7 @@ describe('BattlePage', () => {
     it('a newer-format store shows the newer body with Reload, and no reset', async () => {
       render(
         <BattlePage
+          designer={createFakeDesigner({})}
           repositories={withBattleLoadRejecting(
             new NewerFormatVersionError(STORAGE_KEYS.schema, 2, 1, 'x'),
           )}
@@ -306,7 +342,13 @@ describe('BattlePage', () => {
     });
 
     it('an unclassifiable failure never calls the data damaged', async () => {
-      render(<BattlePage repositories={withFailingBattleLoad()} battleId={SKIRMISH.id} />);
+      render(
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={withFailingBattleLoad()}
+          battleId={SKIRMISH.id}
+        />,
+      );
 
       await screen.findByRole('heading', { level: 1, name: 'Something Went Wrong' });
       expect(screen.getByText(UNAVAILABLE_MESSAGE)).toBeInTheDocument();
@@ -317,7 +359,13 @@ describe('BattlePage', () => {
   // The third terminal state. A `ready` resource holding `null` is NOT "still loading" — the
   // intuitive `if (!data) return <Loading/>` spins here forever, silently, on every stale link.
   it('renders a not-found body — never the spinner — for an id no battle matches', async () => {
-    render(<BattlePage repositories={seeded()} battleId="ffffffff-0000-4000-8000-000000000000" />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId="ffffffff-0000-4000-8000-000000000000"
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Battle Not Found' }),
@@ -329,7 +377,7 @@ describe('BattlePage', () => {
   // A missing or empty ?id= arrives here as the empty string. It is the not-found branch, not a
   // crash and not an infinite spinner.
   it('treats an empty id as not-found rather than crashing', async () => {
-    render(<BattlePage repositories={seeded()} battleId="" />);
+    render(<BattlePage designer={createFakeDesigner({})} repositories={seeded()} battleId="" />);
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Battle Not Found' }),
@@ -338,12 +386,18 @@ describe('BattlePage', () => {
 
   // Not-found and error must not share copy: "gone" and "broken" are different facts.
   it('gives not-found and failure distinct headings', async () => {
-    const notFound = render(<BattlePage repositories={seeded()} battleId="missing" />);
+    const notFound = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={seeded()} battleId="missing" />,
+    );
     const notFoundHeading = (await notFound.findByRole('heading', { level: 1 })).textContent;
     notFound.unmount();
 
     const failed = render(
-      <BattlePage repositories={withFailingBattleLoad()} battleId={SKIRMISH.id} />,
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingBattleLoad()}
+        battleId={SKIRMISH.id}
+      />,
     );
     const failedHeading = (await failed.findByRole('heading', { level: 1 })).textContent;
 
@@ -358,7 +412,9 @@ describe('BattlePage', () => {
     const repositories = seeded();
     const loadSpy = vi.spyOn(repositories.battles, 'load');
 
-    render(<BattlePage repositories={repositories} battleId="new" />);
+    render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' }),
@@ -373,7 +429,9 @@ describe('BattlePage', () => {
     const repositories = seeded();
     const settingsLoadSpy = vi.spyOn(repositories.settings, 'load');
 
-    render(<BattlePage repositories={repositories} battleId="new" />);
+    render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     expect(settingsLoadSpy).toHaveBeenCalled();
@@ -387,7 +445,13 @@ describe('BattlePage', () => {
   // independently falls back with `resource.data?.settings ?? DEFAULT_SETTINGS`, so it stays green
   // with the .catch() deleted. The LOADED-route test below is the one that actually holds it.
   it('still renders the seeded battle when settings.load() rejects', async () => {
-    render(<BattlePage repositories={withFailingSettingsLoad()} battleId="new" />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingSettingsLoad()}
+        battleId="new"
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' }),
@@ -399,7 +463,13 @@ describe('BattlePage', () => {
   // "its stored data may be damaged" about a battle that loaded perfectly. Delete the .catch() in
   // BattlePage.tsx and this test goes red — which is what makes the degrade falsifiable.
   it('still renders a loaded battle when settings.load() rejects', async () => {
-    render(<BattlePage repositories={withFailingSettingsLoad()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingSettingsLoad()}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' }),
@@ -416,7 +486,13 @@ describe('BattlePage', () => {
   // avoid. Asserting the heading is not enough on its own: assert the failure copy is absent too,
   // so re-swapping the branches fails here rather than silently passing on a substring.
   it('renders the seeded "new" battle even when the organism library fails to load', async () => {
-    render(<BattlePage repositories={withFailingOrganismList()} battleId="new" />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingOrganismList()}
+        battleId="new"
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' }),
@@ -435,6 +511,7 @@ describe('BattlePage', () => {
   it('renders exactly the roster row, the eraser, UNDO, SAVE, CLEAR, BACK, and one heading on the "new" route', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms: ORGANISMS_WITH_CONWAY })}
         battleId="new"
       />,
@@ -484,6 +561,7 @@ describe('BattlePage', () => {
   it('seeds NO roster row when the library loads successfully but is empty', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms: [] })}
         battleId="new"
       />,
@@ -502,6 +580,7 @@ describe('BattlePage', () => {
   it('falls back to the eraser, still exactly one selection, when the library is empty', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms: [] })}
         battleId="new"
       />,
@@ -524,6 +603,7 @@ describe('BattlePage', () => {
   it('still seeds the default tool’s organism when the library DOES contain it', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms: ORGANISMS_WITH_CONWAY })}
         battleId="new"
       />,
@@ -543,7 +623,13 @@ describe('BattlePage', () => {
   // that loaded perfectly renders, and the roster section is where the library's failure is
   // reported (AC7).
   it('renders the battle when the organism library is corrupt but the battle loaded (AC6)', async () => {
-    render(<BattlePage repositories={withFailingOrganismList()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingOrganismList()}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' }),
@@ -556,7 +642,13 @@ describe('BattlePage', () => {
   // correct if the roster's failure is STATED — an empty list on a page reporting no problem is
   // the state that entry was filed about.
   it('states the roster failure instead of silently rendering an empty roster (AC7)', async () => {
-    render(<BattlePage repositories={withFailingOrganismList()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingOrganismList()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     expect(screen.getByText(/organism library could not be read/i)).toBeInTheDocument();
@@ -569,7 +661,13 @@ describe('BattlePage', () => {
   // AC6's reverse, which still holds: the BATTLE failing is a different fact and keeps its own
   // failure body. A fix that made both resources non-blanking would silently take this with it.
   it('still renders the failure body when the BATTLE load rejects (AC6)', async () => {
-    render(<BattlePage repositories={withFailingBattleLoad()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingBattleLoad()}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Something Went Wrong' }),
@@ -582,7 +680,13 @@ describe('BattlePage', () => {
   it('renders the battle’s failure body even though the organism library loaded fine', async () => {
     const repositories = withFailingBattleLoad();
     const listSpy = vi.spyOn(repositories.organisms, 'list');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     await screen.findByRole('heading', { level: 1, name: 'Something Went Wrong' });
     expect(listSpy).toHaveBeenCalled();
@@ -597,7 +701,13 @@ describe('BattlePage', () => {
   // — nothing else" — widened by Story 4.24's per-row ✎ and Story 4.25's create button (both
   // counted explicitly below). A button beyond that full set still fails here.
   it('renders exactly the roster, UNDO, SAVE, CLEAR, BACK and the Lab/Run toggle on the loaded route — no fullscreen', async () => {
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     // Story 3.11: converted from an absence assertion — RUN has arrived (FR-3.10), enabled because
@@ -645,6 +755,7 @@ describe('BattlePage', () => {
   it('lists exactly the battle’s OWN placed organisms — no seeded Conway’s Classic (AC1)', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({
           battles: [SKIRMISH],
           organisms: ORGANISMS_WITH_CONWAY,
@@ -665,7 +776,13 @@ describe('BattlePage', () => {
   // is NOT in a loaded battle's roster — an initial selection that still pointed at it would
   // resolve to no ref, leaving the dish unpaintable and NO row selected.
   it('selects the FIRST roster row on a loaded battle (AC2)', async () => {
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     // Scoped to the sidebar (Story 3.11): the header's LAB/RUN toggle is a second `aria-pressed`
@@ -683,7 +800,11 @@ describe('BattlePage', () => {
   it('settles to a single rendered battle under StrictMode', async () => {
     render(
       <StrictMode>
-        <BattlePage repositories={seeded()} battleId={SKIRMISH.id} />
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={seeded()}
+          battleId={SKIRMISH.id}
+        />
       </StrictMode>,
     );
 
@@ -698,7 +819,13 @@ describe('BattlePage', () => {
   // The established pattern: the matcher is deliberately not wired (vitest.setup.ts), so the
   // violations array is asserted directly.
   it('has no axe accessibility violations once the battle is loaded', async () => {
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const results = await axe(container);
@@ -706,7 +833,9 @@ describe('BattlePage', () => {
   });
 
   it('has no axe accessibility violations in the not-found state', async () => {
-    const { container } = render(<BattlePage repositories={seeded()} battleId="missing" />);
+    const { container } = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={seeded()} battleId="missing" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Battle Not Found' });
 
     const results = await axe(container);
@@ -716,7 +845,13 @@ describe('BattlePage', () => {
   // Task 9 (AC1): a canvas mounts on BOTH battle routes, not just the loaded one.
   it('mounts a canvas on the loaded battle route', async () => {
     enableCanvasRendering();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const canvas = container.querySelector('canvas');
@@ -726,7 +861,9 @@ describe('BattlePage', () => {
 
   it('mounts a canvas on the /battle/new route', async () => {
     enableCanvasRendering();
-    const { container } = render(<BattlePage repositories={seeded()} battleId="new" />);
+    const { container } = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={seeded()} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     const canvas = container.querySelector('canvas');
@@ -746,6 +883,7 @@ describe('BattlePage', () => {
 
     const linesOn = render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({
           battles: [SKIRMISH],
           organisms,
@@ -761,6 +899,7 @@ describe('BattlePage', () => {
 
     const linesOff = render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({
           battles: [SKIRMISH],
           organisms,
@@ -791,7 +930,13 @@ describe('BattlePage', () => {
     const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
     const repositories = seeded();
 
-    const { rerender } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { rerender } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     // waitFor, not a bare read: the construction effect flushes AFTER the heading resolves, so a
     // straight `expect(...).toBeGreaterThan(0)` here is the same load-dependent flake the two
@@ -801,7 +946,13 @@ describe('BattlePage', () => {
 
     // Same repositories reference, same battleId — nothing that should change the seeded draft,
     // the grid, or the palette. React still re-invokes the component body (it is not memoized).
-    rerender(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    rerender(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     expect(getContextSpy.mock.calls.length).toBe(callsAfterMount);
 
@@ -813,7 +964,13 @@ describe('BattlePage', () => {
     const canvas = document.querySelector('canvas') as HTMLCanvasElement;
     stubCanvasRect(canvas);
     click(canvas, centreOfCell(canvas, SKIRMISH.gridSize, 2, 2));
-    rerender(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    rerender(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
 
     expect(getContextSpy.mock.calls.length).toBe(callsAfterMount);
   });
@@ -829,7 +986,13 @@ describe('BattlePage', () => {
     const contextsByCanvas = installPerCanvasRecording();
     enableCanvasRendering();
 
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     // The first render is the loading state — nothing has been seeded yet at this point.
     expect(screen.getByRole('status')).toHaveTextContent('Loading battle…');
 
@@ -865,7 +1028,13 @@ describe('BattlePage', () => {
       },
     };
 
-    const { container } = render(<BattlePage repositories={withCustomSettings} battleId="new" />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withCustomSettings}
+        battleId="new"
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     const canvas = container.querySelector('canvas');
@@ -897,7 +1066,9 @@ async function renderNewRoute(
 ) {
   const contextsByCanvas = installPerCanvasRecording();
   enableCanvasRendering();
-  const view = render(<BattlePage repositories={repositories} battleId="new" />);
+  const view = render(
+    <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+  );
   await view.findByRole('heading', { level: 1, name: 'Untitled Battle' });
   const canvas = await findEditorCanvas(view.container);
   stubCanvasRect(canvas);
@@ -967,6 +1138,7 @@ describe('BattlePage — click placement wiring (Story 2.5)', () => {
 
     const { container } = render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({
           battles: [SKIRMISH],
           organisms: ORGANISMS_WITH_CONWAY,
@@ -996,6 +1168,7 @@ describe('BattlePage — click placement wiring (Story 2.5)', () => {
 
     const { container } = render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({
           battles: [battle],
           organisms: ORGANISMS_WITH_CONWAY,
@@ -1162,7 +1335,9 @@ describe('BattlePage — undo wiring (Story 2.8)', () => {
       organisms: ORGANISMS_WITH_CONWAY,
     });
 
-    const view = render(<BattlePage repositories={repositories} battleId="new" />);
+    const view = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await view.findByRole('heading', { level: 1, name: 'Untitled Battle' });
     const canvas = await findEditorCanvas(view.container);
     await findRecording(contextsByCanvas, canvas);
@@ -1171,7 +1346,13 @@ describe('BattlePage — undo wiring (Story 2.8)', () => {
     click(canvas, centreOfCell(canvas, NEW_ROUTE_SIZE, 9, 9));
     expect(undoButton()).toBeEnabled();
 
-    view.rerender(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    view.rerender(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await view.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await waitFor(() => expect(undoButton()).toBeDisabled());
@@ -1191,7 +1372,9 @@ describe('BattlePage — undo wiring (Story 2.8)', () => {
     const saveSpy = vi.spyOn(repositories.battles, 'save');
     const settingsSaveSpy = vi.spyOn(repositories.settings, 'save');
 
-    const view = render(<BattlePage repositories={repositories} battleId="new" />);
+    const view = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await view.findByRole('heading', { level: 1, name: 'Untitled Battle' });
     const canvas = await findEditorCanvas(view.container);
     stubCanvasRect(canvas);
@@ -1217,6 +1400,7 @@ describe('BattlePage — adding organisms from the library (Story 2.10)', () => 
     const user = userEvent.setup();
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({
           battles: [SKIRMISH],
           organisms: ORGANISMS_WITH_CONWAY,
@@ -1261,7 +1445,13 @@ describe('BattlePage — adding organisms from the library (Story 2.10)', () => 
     const organismSaveSpy = vi.spyOn(repositories.organisms, 'save');
     const settingsSaveSpy = vi.spyOn(repositories.settings, 'save');
 
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.selectOptions(
@@ -1287,6 +1477,7 @@ describe('BattlePage — adding organisms from the library (Story 2.10)', () => 
     const user = userEvent.setup();
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({
           battles: [SKIRMISH],
           organisms: ORGANISMS_WITH_CONWAY,
@@ -1333,6 +1524,7 @@ describe('BattlePage — adding organisms from the library (Story 2.10)', () => 
 
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [fullBattle], organisms: [] })}
         battleId={fullBattle.id}
       />,
@@ -1362,6 +1554,7 @@ describe('BattlePage — adding organisms from the library (Story 2.10)', () => 
     const user = userEvent.setup();
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms: ORGANISMS_WITH_CONWAY })}
         battleId="new"
       />,
@@ -1399,6 +1592,7 @@ describe('BattlePage — adding organisms from the library (Story 2.10)', () => 
     const user = userEvent.setup();
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms })}
         battleId="new"
       />,
@@ -1428,6 +1622,7 @@ describe('BattlePage — adding organisms from the library (Story 2.10)', () => 
   it('says the library is empty, not that the battle already holds it all (AC8)', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles: [], organisms: [] })}
         battleId="new"
       />,
@@ -1462,7 +1657,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
   // passes a /battle/new-only suite perfectly and still leaves every LOADED battle's field blank
   // forever — so this fixture is deliberately Three-Way Skirmish, never /battle/new alone.
   it('pre-fills the sidebar field from a LOADED battle’s stored name (AC1, seed trap)', async () => {
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     expect(nameField()).toHaveValue(SKIRMISH.name);
@@ -1471,7 +1672,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
 
   it('updates the header live as the field is typed, with no save, blur or debounce (AC2)', async () => {
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -1484,7 +1691,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
 
   it('falls back to "Untitled Battle" in the header when the field is cleared (AC2)', async () => {
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.clear(nameField());
@@ -1493,7 +1706,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
   });
 
   it('starts clean on both a loaded battle and /battle/new (AC5)', async () => {
-    const loaded = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const loaded = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     expect(dirtyValue(loaded.container)).toBe('false');
     // Unmounted before the second mount — never TWO <BattlePage> instances live at once (the real
@@ -1501,14 +1720,22 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
     // fight over `document.title` forever, which is a test-harness artefact, not a product bug).
     loaded.unmount();
 
-    const fresh = render(<BattlePage repositories={seeded()} battleId="new" />);
+    const fresh = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={seeded()} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
     expect(dirtyValue(fresh.container)).toBe('false');
   });
 
   it('goes dirty on a name edit, and never back, within this story (AC3)', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     expect(dirtyValue(container)).toBe('false');
@@ -1541,7 +1768,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
     installPerCanvasRecording();
     enableCanvasRendering();
 
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -1604,7 +1837,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
 
   describe('the browser tab title (AC6)', () => {
     it('is set to the loaded battle’s display name, suffixed with the app name', async () => {
-      render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+      render(
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={seeded()}
+          battleId={SKIRMISH.id}
+        />,
+      );
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
       // ⚠️ Poll, do not sample. The heading commits with the loaded battle, but the tab title is
@@ -1620,7 +1859,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
 
     it('tracks typing, live', async () => {
       const user = userEvent.setup();
-      render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+      render(
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={seeded()}
+          battleId={SKIRMISH.id}
+        />,
+      );
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
       await user.type(nameField(), '!');
@@ -1633,7 +1878,11 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
       document.title = 'Battle Gallery · Game of Life Studio';
 
       render(
-        <BattlePage repositories={seeded()} battleId="ffffffff-0000-4000-8000-000000000000" />,
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={seeded()}
+          battleId="ffffffff-0000-4000-8000-000000000000"
+        />,
       );
       await screen.findByRole('heading', { level: 1, name: 'Battle Not Found' });
 
@@ -1646,7 +1895,13 @@ describe('BattlePage — battle name & dirty tracking (Story 2.11)', () => {
     it('is restored to the pre-mount title on unmount', async () => {
       document.title = 'Battle Gallery · Game of Life Studio';
 
-      const { unmount } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+      const { unmount } = render(
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={seeded()}
+          battleId={SKIRMISH.id}
+        />,
+      );
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
       // Same race as the first case in this block — poll the pre-unmount title, see the note there.
       await waitFor(() => expect(document.title).toBe('Three-Way Skirmish · Game of Life Studio'));
@@ -1695,7 +1950,9 @@ describe('BattlePage — saving (Story 2.13)', () => {
     const user = userEvent.setup();
     const repositories = createFakeRepositories({ battles: [], organisms: ORGANISMS_WITH_CONWAY });
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId="new" />);
+    const { container } = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     expect(saveButton()).toBeDisabled();
@@ -1722,7 +1979,9 @@ describe('BattlePage — saving (Story 2.13)', () => {
     const user = userEvent.setup();
     const repositories = createFakeRepositories({ battles: [], organisms: ORGANISMS_WITH_CONWAY });
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId="new" />);
+    render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     await user.type(nameField(), 'First');
@@ -1751,7 +2010,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -1782,7 +2047,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
       organisms: ORGANISMS_WITH_CONWAY,
     });
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.selectOptions(
@@ -1820,7 +2091,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
       release = resolve;
     });
     vi.spyOn(repositories.battles, 'save').mockReturnValue(pending);
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -1879,7 +2156,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
       const user = userEvent.setup();
       const repositories = seeded();
       const { spy, release } = hangingSave(repositories);
-      render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+      render(
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={repositories}
+          battleId={SKIRMISH.id}
+        />,
+      );
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
       await user.type(nameField(), '!');
@@ -1974,7 +2257,11 @@ describe('BattlePage — saving (Story 2.13)', () => {
       const repositories = seeded();
       const { release } = hangingSave(repositories);
       const { container } = render(
-        <BattlePage repositories={repositories} battleId={SKIRMISH.id} />,
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={repositories}
+          battleId={SKIRMISH.id}
+        />,
       );
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
@@ -2000,7 +2287,11 @@ describe('BattlePage — saving (Story 2.13)', () => {
         new QuotaExceededError('gol:battles'),
       );
       const { container } = render(
-        <BattlePage repositories={repositories} battleId={SKIRMISH.id} />,
+        <BattlePage
+          designer={createFakeDesigner({})}
+          repositories={repositories}
+          battleId={SKIRMISH.id}
+        />,
       );
       await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
@@ -2029,7 +2320,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     vi.spyOn(repositories.battles, 'save').mockRejectedValue(new QuotaExceededError('gol:battles'));
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -2059,7 +2356,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
     vi.spyOn(repositories.battles, 'save').mockRejectedValue(
       new CorruptDataError('gol:battles', 'not valid JSON'),
     );
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -2076,7 +2379,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     vi.spyOn(repositories.battles, 'save').mockRejectedValue(new Error('something else entirely'));
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -2097,7 +2406,13 @@ describe('BattlePage — saving (Story 2.13)', () => {
     const organismSaveSpy = vi.spyOn(repositories.organisms, 'save');
     const settingsSaveSpy = vi.spyOn(repositories.settings, 'save');
     const battleSaveSpy = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -2165,7 +2480,13 @@ describe('BattlePage — edit-mode grid resize (Story 2.14)', () => {
     const user = userEvent.setup();
     enableCanvasRendering();
     installPerCanvasRecording();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     expect(gridSizeFact()).toBe('Grid Size: 50 by 30');
@@ -2188,7 +2509,13 @@ describe('BattlePage — edit-mode grid resize (Story 2.14)', () => {
     const user = userEvent.setup();
     enableCanvasRendering();
     installPerCanvasRecording();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const livingBefore = within(screen.getByRole('region', { name: 'Battle statistics' }))
@@ -2220,7 +2547,11 @@ describe('BattlePage — edit-mode grid resize (Story 2.14)', () => {
     enableCanvasRendering();
     installPerCanvasRecording();
     const { container } = render(
-      <BattlePage repositories={seeded([CLIPPING_BATTLE])} battleId={CLIPPING_BATTLE.id} />,
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded([CLIPPING_BATTLE])}
+        battleId={CLIPPING_BATTLE.id}
+      />,
     );
     await screen.findByRole('heading', { level: 1, name: 'Grand Colony War' });
 
@@ -2238,7 +2569,11 @@ describe('BattlePage — edit-mode grid resize (Story 2.14)', () => {
     enableCanvasRendering();
     installPerCanvasRecording();
     const { container } = render(
-      <BattlePage repositories={seeded([CLIPPING_BATTLE])} battleId={CLIPPING_BATTLE.id} />,
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded([CLIPPING_BATTLE])}
+        battleId={CLIPPING_BATTLE.id}
+      />,
     );
     await screen.findByRole('heading', { level: 1, name: 'Grand Colony War' });
 
@@ -2265,7 +2600,13 @@ describe('BattlePage — edit-mode grid resize (Story 2.14)', () => {
     installPerCanvasRecording();
     const repositories = seeded();
     const save = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.click(screen.getByRole('radio', { name: '100 by 60' }));
@@ -2294,7 +2635,13 @@ describe('BattlePage — edit-mode grid resize (Story 2.14)', () => {
     vi.spyOn(repositories.battles, 'save').mockImplementation(
       () => new Promise<void>((resolve) => (release = () => resolve())),
     );
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     // Something to save.
@@ -2339,7 +2686,13 @@ describe('BattlePage — Clear Petri Dish (Story 2.15)', () => {
     const user = userEvent.setup();
     enableCanvasRendering();
     installPerCanvasRecording();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     // SKIRMISH places a roster, so there is something to clear.
@@ -2360,7 +2713,13 @@ describe('BattlePage — Clear Petri Dish (Story 2.15)', () => {
     const user = userEvent.setup();
     enableCanvasRendering();
     installPerCanvasRecording();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const livingBefore = livingCellsFact();
@@ -2379,7 +2738,9 @@ describe('BattlePage — Clear Petri Dish (Story 2.15)', () => {
     enableCanvasRendering();
     installPerCanvasRecording();
     // /battle/new is a freshly-seeded, empty grid.
-    const { container } = render(<BattlePage repositories={seeded()} battleId="new" />);
+    const { container } = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={seeded()} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1 });
 
     expect(livingCellsFact()).toBe('Living Cells: 0');
@@ -2401,7 +2762,13 @@ describe('BattlePage — Clear Petri Dish (Story 2.15)', () => {
     const user = userEvent.setup();
     enableCanvasRendering();
     installPerCanvasRecording();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const statsRegion = screen.getByRole('region', { name: 'Battle statistics' });
@@ -2445,7 +2812,13 @@ describe('BattlePage — Clear Petri Dish (Story 2.15)', () => {
     installPerCanvasRecording();
     const repositories = seeded();
     const save = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.click(clearButton());
@@ -2470,7 +2843,13 @@ describe('BattlePage — Clear Petri Dish (Story 2.15)', () => {
     vi.spyOn(repositories.battles, 'save').mockImplementation(
       () => new Promise<void>((resolve) => (release = () => resolve())),
     );
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(screen.getByRole('textbox', { name: /battle name/i }), '!');
@@ -2519,7 +2898,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
   // AC2: the overwhelmingly common path — a battle opened, read, and left.
   it('a CLEAN battle navigates straight to the Gallery, with no dialog (AC2)', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     expect(dirtyValue(container)).toBe('false');
 
@@ -2534,7 +2919,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
 
   it('a DIRTY battle opens the confirmation and navigates NOTHING (AC3)', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openGuard(user, container);
@@ -2549,7 +2940,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
     const user = userEvent.setup();
     const repositories = seeded();
     const save = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openGuard(user, container);
@@ -2571,7 +2968,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
     const user = userEvent.setup();
     const repositories = seeded();
     const save = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await openGuard(user, container);
@@ -2589,7 +2992,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
     const user = userEvent.setup();
     const repositories = seeded();
     const save = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openGuard(user, container);
@@ -2612,7 +3021,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
       .spyOn(repositories.battles, 'save')
       .mockImplementation(async () => void order.push('save'));
     router.push.mockImplementation(() => void order.push('push'));
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openGuard(user, container);
@@ -2638,7 +3053,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
     const user = userEvent.setup();
     const repositories = seeded();
     vi.spyOn(repositories.battles, 'save').mockRejectedValue(new QuotaExceededError('gol:battles'));
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openGuard(user, container);
@@ -2670,7 +3091,9 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
       // it throws a `TypeError`, not a rejection `saveBattle`'s own `await` would catch.
       throw new TypeError('crypto.randomUUID is not a function');
     });
-    const { container } = render(<BattlePage repositories={repositories} battleId="new" />);
+    const { container } = render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     const dialog = await openGuard(user, container);
@@ -2698,7 +3121,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
     vi.spyOn(repositories.battles, 'save').mockImplementation(
       () => new Promise<void>((resolve) => (release = () => resolve())),
     );
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -2722,7 +3151,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
     installPerCanvasRecording();
     const repositories = seeded();
     const save = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const rosterBefore = screen
@@ -2756,7 +3191,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
   // declared ABOVE those early returns (trap 17), which is what keeps this branch from being a
   // conditional-hook crash rather than a clean notice.
   it('renders the not-found notice with no footer and no dialog (AC7, trap 17)', async () => {
-    render(<BattlePage repositories={seeded()} battleId="ffffffff-0000-4000-8000-000000000000" />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId="ffffffff-0000-4000-8000-000000000000"
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Battle Not Found' });
 
     expect(screen.queryByRole('button', { name: 'Back to Battles' })).toBeNull();
@@ -2767,7 +3208,13 @@ describe('BattlePage — back navigation & the unsaved-changes guard (Story 2.16
 
   it('has no axe violations with the guard open (AC6)', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await openGuard(user, container);
@@ -2802,7 +3249,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
   // element, the editor is unmounted (not hidden), and the Run view starts paused at cycle 0.
   it('Lab → Run mounts the paused Run view in place of the editor, keeping the header mounted and the URL unchanged', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     const heading = await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await screen.findByRole('group', { name: 'Mode' });
     const href = window.location.href;
@@ -2852,7 +3305,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
     enableCanvasRendering();
     installPerCanvasRecording();
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     const canvas = await findEditorCanvas(container);
     stubCanvasRect(canvas);
@@ -2882,7 +3341,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     vi.spyOn(repositories.battles, 'save').mockReturnValue(new Promise<void>(() => {}));
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     expect(runButton()).toBeEnabled();
 
@@ -2898,6 +3363,7 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
   it('disables RUN with a stated reason when a roster id has no library record', async () => {
     render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles, organisms: [] })}
         battleId={SKIRMISH.id}
       />,
@@ -2913,7 +3379,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
   });
 
   it('disables RUN when the organism library itself fails to load (AC7’s degraded roster)', async () => {
-    render(<BattlePage repositories={withFailingOrganismList()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={withFailingOrganismList()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     expect(runButton()).toBeDisabled();
@@ -2928,7 +3400,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
   // the two footers cannot coexist (`mode` is exclusive state; each branch renders one sidebar).
   it('Back from Run on a dirty battle opens the guard, and Cancel restores focus to the Run footer', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await user.type(nameField(), '!');
     await user.click(runButton());
@@ -2952,7 +3430,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
 
   it('has no axe accessibility violations in Run mode', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await user.click(runButton());
     await findRunView(container);
@@ -2968,7 +3452,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
   // HEADER, outside `view`, so this count holds; the 3.18 block below counts the header's three.
   it('Run mode has exactly four buttons (Back, Play, Next cycle, Stop & reset) and two sliders (Story 3.16)', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await user.click(runButton());
     const view = await findRunView(container);
@@ -2999,7 +3489,13 @@ describe('BattlePage — Lab⇄Run mode toggle (Story 3.11)', () => {
   // round trip, unlike the undo ring / dirty flag / name AC9 pins above).
   it('a Play-mode resize is ephemeral: Lab shows the persisted size, nothing dirty, and Run again starts fresh (AC6, Story 3.16)', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.click(runButton());
@@ -3053,7 +3549,12 @@ describe('BattlePage — Run from Gallery (Story 3.17)', () => {
   // toggle click produces — proving the seed (not a second code path) is what gets there.
   it('initialMode="run" opens directly in the paused Run view, with the header already reflecting Run', async () => {
     const { container } = render(
-      <BattlePage repositories={seeded()} battleId={SKIRMISH.id} initialMode="run" />,
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+        initialMode="run"
+      />,
     );
     // Trap 9: the loading gate returns before the header renders — await it before reading
     // aria-pressed, as the 3.11 tests do.
@@ -3094,6 +3595,7 @@ describe('BattlePage — Run from Gallery (Story 3.17)', () => {
   it('a Run entry with a dangling roster lands in Lab, RUN disabled with its reason, and never mounts the Run view', async () => {
     const { container } = render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={createFakeRepositories({ battles, organisms: [] })}
         battleId={SKIRMISH.id}
         initialMode="run"
@@ -3128,6 +3630,7 @@ describe('BattlePage — Run from Gallery (Story 3.17)', () => {
   it('a Run entry over a failed organism library also lands in Lab, disabled, with the AC7 notice', async () => {
     const { container } = render(
       <BattlePage
+        designer={createFakeDesigner({})}
         repositories={withFailingOrganismList()}
         battleId={SKIRMISH.id}
         initialMode="run"
@@ -3150,7 +3653,12 @@ describe('BattlePage — Run from Gallery (Story 3.17)', () => {
   it('Back from a Gallery-launched run pushes "/" with no Unsaved Changes dialog', async () => {
     const user = userEvent.setup();
     const { container } = render(
-      <BattlePage repositories={seeded()} battleId={SKIRMISH.id} initialMode="run" />,
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+        initialMode="run"
+      />,
     );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await findRunView(container);
@@ -3167,7 +3675,12 @@ describe('BattlePage — Run from Gallery (Story 3.17)', () => {
   it('Lab from a Gallery-launched run shows the persisted battle clean, and RUN again starts fresh', async () => {
     const user = userEvent.setup();
     const { container } = render(
-      <BattlePage repositories={seeded()} battleId={SKIRMISH.id} initialMode="run" />,
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+        initialMode="run"
+      />,
     );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await findRunView(container);
@@ -3217,7 +3730,13 @@ describe('BattlePage — Fullscreen run stage (Story 3.18)', () => {
   // exactly, `data-status` / `data-cycle` unchanged across the round trip.
   it('enters fullscreen from the header in Run mode and exits back to the chassis, header remounted', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await screen.findByRole('group', { name: 'Mode' });
     expect(screen.queryByRole('button', { name: 'Fullscreen' })).toBeNull();
@@ -3269,7 +3788,13 @@ describe('BattlePage — Fullscreen run stage (Story 3.18)', () => {
   // transient `<body>` focus between the two commits; it proves the settled state only.
   it('restores focus to the Fullscreen button after Exit', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('group', { name: 'Mode' });
     await user.click(runButton());
     await findRunView(container);
@@ -3290,7 +3815,13 @@ describe('BattlePage — Fullscreen run stage (Story 3.18)', () => {
   // up. The guards stay because AC2 mandates them for every writer that takes `mode` off `'run'`.
   it('re-enters Run in the chassis, never straight into fullscreen, after a Lab round trip', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('group', { name: 'Mode' });
     await user.click(runButton());
     await findRunView(container);
@@ -3315,7 +3846,12 @@ describe('BattlePage — Fullscreen run stage (Story 3.18)', () => {
   // header render.
   it('shows the Fullscreen button on the first header render of a Run entry (initialMode="run")', async () => {
     const { container } = render(
-      <BattlePage repositories={seeded()} battleId={SKIRMISH.id} initialMode="run" />,
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+        initialMode="run"
+      />,
     );
     await screen.findByRole('group', { name: 'Mode' });
 
@@ -3328,7 +3864,13 @@ describe('BattlePage — Fullscreen run stage (Story 3.18)', () => {
   // the transport — with the header unmounted.
   it('has no axe violations in fullscreen', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('group', { name: 'Mode' });
     await user.click(runButton());
     await findRunView(container);
@@ -3365,7 +3907,13 @@ describe('BattlePage — Simulation hotkeys (Story 3.19)', () => {
   // block above, driven through `user.keyboard('f')` instead of a click on the two buttons.
   it('F round trip: f enters the stage with Exit focused; F again returns to the chassis with Fullscreen focused', async () => {
     const user = userEvent.setup();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('group', { name: 'Mode' });
     await user.click(runButton());
     await findRunView(container);
@@ -3390,7 +3938,13 @@ describe('BattlePage — Simulation hotkeys (Story 3.19)', () => {
   // ever appears.
   it('Lab mode registers no keydown listener, and the four keys leave data-mode / data-dirty unchanged', async () => {
     const addSpy = vi.spyOn(window, 'addEventListener');
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('group', { name: 'Mode' });
     expect(modeValue(container)).toBe('lab');
 
@@ -3416,7 +3970,13 @@ describe('BattlePage — Simulation hotkeys (Story 3.19)', () => {
   it('the unsaved-changes dialog suspends the hotkeys: Escape (twice) closes it and a playing simulation is untouched; Space on the restored Back re-opens it (AC9)', async () => {
     const user = userEvent.setup();
     const driver = installFrameDriver();
-    const { container } = render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await user.type(nameField(), '!');
     await user.click(runButton());
@@ -3475,7 +4035,13 @@ describe('BattlePage — battle description (Story 7.2, FR-9.5)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     expect(headerDescription(container)).toBeNull();
 
@@ -3501,7 +4067,13 @@ describe('BattlePage — battle description (Story 7.2, FR-9.5)', () => {
       battles.map((b) => (b.id === SKIRMISH.id ? { ...b, description: 'Stored text.' } : b)),
     );
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     expect(descriptionField()).toHaveValue('Stored text.');
@@ -3520,7 +4092,13 @@ describe('BattlePage — battle description (Story 7.2, FR-9.5)', () => {
       battles.map((b) => (b.id === SKIRMISH.id ? { ...b, description: 'Stored text.' } : b)),
     );
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.clear(descriptionField());
@@ -3538,7 +4116,13 @@ describe('BattlePage — battle description (Story 7.2, FR-9.5)', () => {
       release = resolve;
     });
     const saveSpy = vi.spyOn(repositories.battles, 'save').mockReturnValue(pending);
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(descriptionField(), 'Before');

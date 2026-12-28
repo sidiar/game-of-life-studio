@@ -12,6 +12,8 @@ afterEach(() => {
 
 // A non-default settings record, written RAW so the assertion is on bytes (Decision F / AR-12).
 const SETTINGS_RAW = JSON.stringify({ theme: 'biotech-terminal', gridLines: false });
+// Story 8.6: device-local too (Decision L.4).
+const VISITOR_RAW = '"3f2b8c1e-9d4a-4b6f-8a7c-1e2d3c4b5a69"';
 const CURRENT_STAMP = JSON.stringify({ formatVersion: CURRENT_FORMAT_VERSION });
 
 function makeBattle(id: string): Battle {
@@ -35,6 +37,7 @@ async function expectDefaultWorkspace() {
   expect(await repos.organisms.list()).toEqual([CONWAYS_CLASSIC]);
   expect(localStorage.getItem(STORAGE_KEYS.schema)).toBe(CURRENT_STAMP);
   expect(localStorage.getItem(STORAGE_KEYS.settings)).toBe(SETTINGS_RAW);
+  expect(localStorage.getItem(STORAGE_KEYS.visitor)).toBe(VISITOR_RAW);
 }
 
 describe('recoverWorkspace (Story 5.11 — AR-44 real-localStorage, one case per namespace)', () => {
@@ -47,6 +50,7 @@ describe('recoverWorkspace (Story 5.11 — AR-44 real-localStorage, one case per
     await repos.battles.save(makeBattle('123e4567-e89b-12d3-a456-426614174000'));
     await repos.organisms.save({ ...CONWAYS_CLASSIC, name: 'Edited' });
     localStorage.setItem(STORAGE_KEYS.settings, SETTINGS_RAW);
+    localStorage.setItem(STORAGE_KEYS.visitor, VISITOR_RAW);
     localStorage.setItem(key, raw);
 
     await recoverWorkspace(repos, repos.organisms);
@@ -63,6 +67,7 @@ describe('recoverWorkspace (Story 5.11 — AR-44 real-localStorage, one case per
     await repos.battles.save(makeBattle('223e4567-e89b-12d3-a456-426614174000'));
     await repos.organisms.save({ ...CONWAYS_CLASSIC, name: 'Edited' });
     localStorage.setItem(STORAGE_KEYS.settings, SETTINGS_RAW);
+    localStorage.setItem(STORAGE_KEYS.visitor, VISITOR_RAW);
     localStorage.setItem(STORAGE_KEYS.schema, raw);
 
     await recoverWorkspace(repos, repos.organisms);
@@ -75,6 +80,7 @@ describe('recoverWorkspace (Story 5.11 — AR-44 real-localStorage, one case per
     await repos.battles.save(makeBattle('323e4567-e89b-12d3-a456-426614174000'));
     await repos.organisms.save(CONWAYS_CLASSIC);
     localStorage.setItem(STORAGE_KEYS.settings, SETTINGS_RAW);
+    localStorage.setItem(STORAGE_KEYS.visitor, VISITOR_RAW);
     localStorage.setItem(
       STORAGE_KEYS.schema,
       JSON.stringify({ formatVersion: CURRENT_FORMAT_VERSION + 1 }),
@@ -91,6 +97,7 @@ describe('recoverWorkspace (Story 5.11 — AR-44 real-localStorage, one case per
     const repos = createLocalStorageRepositories();
     await repos.organisms.save({ ...CONWAYS_CLASSIC, name: 'Edited' });
     localStorage.setItem(STORAGE_KEYS.settings, SETTINGS_RAW);
+    localStorage.setItem(STORAGE_KEYS.visitor, VISITOR_RAW);
     localStorage.setItem(STORAGE_KEYS.schema, '{not json');
 
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -108,6 +115,7 @@ describe('recoverWorkspace (Story 5.11 — AR-44 real-localStorage, one case per
     await repos.battles.save(makeBattle('423e4567-e89b-12d3-a456-426614174000'));
     await repos.organisms.save({ ...CONWAYS_CLASSIC, name: 'Edited' });
     localStorage.setItem(STORAGE_KEYS.settings, SETTINGS_RAW);
+    localStorage.setItem(STORAGE_KEYS.visitor, VISITOR_RAW);
     const removeSpy = vi.spyOn(Storage.prototype, 'removeItem');
 
     await recoverWorkspace(repos, repos.organisms);

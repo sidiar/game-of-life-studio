@@ -1,6 +1,8 @@
 import {
+  DESIGN_PATH,
   DesignerStatusResponseSchema,
   MAX_REQUEST_BODY_BYTES,
+  STATUS_PATH,
   VisitorTokenSchema,
   type DesignerFailureOutcome,
   type DesignerOutcome,
@@ -50,8 +52,8 @@ export interface EndpointDeps {
   log: (record: RequestRecord) => void;
 }
 
-export const DESIGN_PATH = '/v1/design';
-export const STATUS_PATH = '/v1/status';
+// The app's two routes are the contract's (Story 8.6); the operator's is this Worker's own.
+export { DESIGN_PATH, STATUS_PATH };
 export const OPS_SUMMARY_PATH = '/v1/ops/summary';
 
 /**

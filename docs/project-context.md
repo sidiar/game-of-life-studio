@@ -114,7 +114,9 @@ build, not latest. Do not bump versions opportunistically.
   exports `DESIGNER_ENDPOINT: string | null`. `null` means "not configured" and must degrade
   the ✨ features only (Decision L.1, RFC-009 Decision 3). A second read elsewhere drifts: one
   spelling parses, another doesn't, and the build claims the feature is on while a component
-  sees it off.
+  sees it off. **Lint-enforced since Story 8.6** (`nextPublicReadBans` in `eslint.config.mjs`,
+  probed by `npm run boundary:check`). ⚠️ `no-restricted-syntax` lists do not merge across
+  flat-config blocks: a new list must spread those entries, or it switches the ban off for its files.
 - `next.config.mjs` and `lib/mode.ts` must default identically (`'standalone'`).
   Divergence produces a build that claims one mode and emits another.
 
@@ -338,7 +340,7 @@ are active on `apps/web`. ESLint is pinned to **v9** — v10 breaks `eslint-conf
 `main` branch, commits pushed straight to it. **No PR flow exists**, so branch naming is still
 deliberately unspecified; don't invent one. GitHub Actions **runs on every push** to `main`
 (`.github/workflows/ci.yml`, Story 1.2): a `quality` job (typecheck → lint → format:check →
-spec:check → boundary:check → coverage → build → bundle → bench → bench:check) and an `e2e` job
+spec:check → boundary:check → endpoint:check → coverage → build → bundle → bench → bench:check) and an `e2e` job
 gated on it. **`npm run ci` is the local mirror of
 that gate — keep the two in lockstep.** The pre-commit hook (lint-staged + typecheck) is the
 fast subset only.
@@ -395,7 +397,7 @@ projects under `NewJob/`), so it never shows up in this repo's `git status`.
 - "Tested" means the story's own verification checklist actually ran — not that typecheck passed.
   Report failures with their output; never state a step ran when it didn't.
 - `npm run ci:dev` is the dev step's local gate (typecheck → lint → format:check → spec:check →
-  boundary:check → coverage → build → bundle → bench → bench:check → e2e on Chromium only).
+  boundary:check → endpoint:check → coverage → build → bundle → bench → bench:check → e2e on Chromium only).
   Report its actual result. `npm run ci` is the same chain with the full four-browser e2e
   matrix — that is CI's job on the pushed branch, not the dev step's.
 
@@ -418,7 +420,9 @@ Following instinct here produces code that compiles, passes tests, and violates 
 - ❌ **`clearAll()` never touches `gol:settings`.** It clears battles, organisms and the workspace
   description (`gol:workspace`, M16) only. Import
   reuses it, so import *cannot* affect settings by construction. No envelope carries settings; no
-  snapshot-and-restore patch (Decision F).
+  snapshot-and-restore patch (Decision F). **`gol:visitor`** (the designer's visitor token,
+  Decision L.4, Story 8.6) is device-local on the same terms: in `STORAGE_KEYS`, so the meter counts
+  it, and never in `DATA_KEYS`.
 - ❌ **Never batch rendering by organism.** Batch by `(colorToken, min(age, 7))` — bounded at ≤160
   groups regardless of roster size. Organism-keyed batching is unbounded (Decision B.2).
 

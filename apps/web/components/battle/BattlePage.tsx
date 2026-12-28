@@ -12,6 +12,7 @@ import {
   type Organism,
   type Settings,
 } from '@gol/domain';
+import type { OrganismDesigner } from '@gol/designer';
 import type { AppRepositories } from '@gol/persistence';
 import { appTitle } from '@/lib/appTitle';
 import { battleDisplayName } from '@/lib/battleDisplayName';
@@ -224,6 +225,8 @@ export interface BattlePageProps {
   // The DI seam (AR-2/AR-27), typed to the interface. This component never imports a concrete
   // repository and never calls createRepositories() itself — the page boundary does that once.
   repositories: AppRepositories;
+  // The LLM designer port (Decision L.3), on the same seam; handed to the Editor, never read here.
+  designer: OrganismDesigner;
   // 'new' is Story 2.2's create path. It is NOT an id: see the short-circuit below.
   battleId: string | 'new';
   // Story 3.17 (FR-7.6): an ENTRY hint from the Gallery's Run link, read once by the `mode` seed
@@ -243,6 +246,7 @@ const NO_ROSTER: readonly string[] = [];
 
 export default function BattlePage({
   repositories,
+  designer,
   battleId,
   initialMode = 'lab',
 }: BattlePageProps) {
@@ -1682,6 +1686,7 @@ export default function BattlePage({
           library={editorLibrary}
           battleSummaries={editSummaries}
           organisms={repositories.organisms}
+          designer={designer}
           openBattle={editOpenBattle}
         />
       )}

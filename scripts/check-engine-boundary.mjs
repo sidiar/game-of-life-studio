@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-// Two import boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
+// Three boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
 // ESLint block in eslint.config.mjs:
 //
 //   - AR-16 / AR-40: packages/simulation/src/engine/ is a domain-blind leaf layer (Story 3.1's AC4).
 //   - RFC-009 Decision 2: packages/designer/src/ is the shared designer contract, which may depend
 //     on @gol/domain and @gol/simulation only, with no provider SDK and no network or DOM globals
 //     (Story 8.1).
+//   - RFC-009 Decision 3: every NEXT_PUBLIC_* variable is read in its one read-point file (Story
+//     8.6). Its bans share the `no-restricted-syntax` rule with AR-46's colours and the two blocks
+//     above, and a later flat-config block REPLACES an earlier one's list, so this entry probes the
+//     overlaps too: a merge that dropped one of those rules would otherwise be green.
 //
 // A boundary rule that matches nothing passes CI forever, and a rule that matches one escape shape
 // says nothing about the others. Story 3.1's review found two live escapes past a rule that had
@@ -13,20 +17,42 @@
 // (no-restricted-imports has no ImportExpression listener).
 //
 // So each guard needs a test. For each guarded path this script lints one fixture per escape shape
-// in memory and asserts each is REJECTED, plus legitimate imports asserted ACCEPTED so a rule cannot
+// in memory and asserts each is REJECTED, plus legitimate code asserted ACCEPTED so a rule cannot
 // be "fixed" into banning everything. Add a case here whenever you find a new way out.
 //
 // Runs as its own `ci` stage, in the same idiom as check-spec-ids.mjs / check-bundle-size.mjs.
 
 import { ESLint } from 'eslint';
 
-// Each `file` is a path inside the guarded directory — the config blocks are scoped by `files`, so
+// Each `file` is a path inside the guarded scope — the config blocks are scoped by `files`, so
 // the filename is what selects the rules under test. It need not exist on disk; lintText resolves
-// config by path. `minReject` / `minAccept` are floor guards, same reasoning as check-spec-ids.mjs:
-// if the cases ever stop being loaded, every assertion passes vacuously and this script becomes a
-// rubber stamp. `MIN_BOUNDARIES` is the same guard one level up: the per-boundary floors live inside
-// the entries, so deleting a whole entry would otherwise take its floor with it.
-const MIN_BOUNDARIES = 2;
+// config by path. A case may name its own path as a third element. `minReject` / `minAccept` are
+// floor guards, same reasoning as check-spec-ids.mjs: if the cases ever stop being loaded, every
+// assertion passes vacuously and this script becomes a rubber stamp. `MIN_BOUNDARIES` is the same
+// guard one level up: the per-boundary floors live inside the entries, so deleting a whole entry
+// would otherwise take its floor with it.
+const MIN_BOUNDARIES = 3;
+
+const READ_MODE = `export const q = process.env.NEXT_PUBLIC_MODE;\n`;
+const READ_ENDPOINT = `export const q = process.env.NEXT_PUBLIC_DESIGNER_ENDPOINT;\n`;
+const RAW_HEX = `export const q = '#00d4ff';\n`;
+const READ_SHAPES = [
+  ['direct read', READ_ENDPOINT],
+  ['computed read', `export const q = process.env['NEXT_PUBLIC_DESIGNER_ENDPOINT'];\n`],
+  ['destructured read', `export const { NEXT_PUBLIC_DESIGNER_ENDPOINT } = process.env;\n`],
+];
+// One path per `no-restricted-syntax` list the bans are spread into, plus files only the base block
+// covers.
+const NON_READ_POINTS = [
+  'apps/web/components/__boundary_probe__.tsx',
+  'apps/web/lib/__boundary_probe__.ts',
+  'apps/web/lib/__boundary_probe__.test.ts',
+  'apps/web/e2e/__boundary_probe__.spec.ts',
+  'apps/web/lib/palette/paletteRegistry.ts',
+  'packages/persistence/src/__boundary_probe__.ts',
+  'packages/designer/src/__boundary_probe__.ts',
+  'packages/simulation/src/engine/__boundary_probe__.ts',
+];
 const BOUNDARIES = [
   {
     name: 'engine boundary (AR-16/AR-40)',
@@ -82,6 +108,66 @@ const BOUNDARIES = [
       ['sibling module', `import { a } from './limits';\nexport const q = a;\n`],
     ],
   },
+  {
+    name: 'NEXT_PUBLIC_* read-points (RFC-009 Decision 3)',
+    file: 'apps/web/components/__boundary_probe__.tsx',
+    block:
+      'the `nextPublicReadBans` entries (and AR-46 colours) of every no-restricted-syntax list',
+    minReject: 37,
+    minAccept: 13,
+    mustReject: [
+      ...NON_READ_POINTS.flatMap((path) =>
+        READ_SHAPES.map(([label, code]) => [`${label} in ${path}`, code, path]),
+      ),
+      ['template-literal read', 'export const q = process.env[`NEXT_PUBLIC_MODE`];\n'],
+      ['aliased read', `const env = process.env;\nexport const q = env.NEXT_PUBLIC_MODE;\n`],
+      [
+        'renamed string-key destructuring',
+        `export const { 'NEXT_PUBLIC_MODE': q } = process.env;\n`,
+      ],
+      [
+        'renamed template-literal-key destructuring',
+        'export const { [`NEXT_PUBLIC_MODE`]: q } = process.env;\n',
+      ],
+      [
+        'template-literal-key destructuring in a read-point',
+        'export const { [`NEXT_PUBLIC_MODE`]: q } = process.env;\n',
+        'apps/web/lib/mode.ts',
+      ],
+      ["the endpoint in the mode's read-point", READ_ENDPOINT, 'apps/web/lib/mode.ts'],
+      ["the mode in the endpoint's read-point", READ_MODE, 'apps/web/lib/designerEndpoint.ts'],
+      ['the endpoint in the Next config', READ_ENDPOINT, 'apps/web/next.config.mjs'],
+      [
+        'a variable that only starts like the allowed one',
+        `export const q = process.env.NEXT_PUBLIC_MODE_2;\n`,
+        'apps/web/lib/mode.ts',
+      ],
+      [
+        'destructuring in a read-point (never inlined)',
+        `export const { NEXT_PUBLIC_DESIGNER_ENDPOINT } = process.env;\n`,
+        'apps/web/lib/designerEndpoint.ts',
+      ],
+      ['a raw hex in a component (AR-46)', RAW_HEX],
+      ['a raw hex in lib/mode.ts (AR-46)', RAW_HEX, 'apps/web/lib/mode.ts'],
+      ['a raw hex in lib/designerEndpoint.ts (AR-46)', RAW_HEX, 'apps/web/lib/designerEndpoint.ts'],
+    ],
+    mustAccept: [
+      ['the mode in lib/mode.ts', READ_MODE, 'apps/web/lib/mode.ts'],
+      ['the mode in the Next config', READ_MODE, 'apps/web/next.config.mjs'],
+      ['the endpoint in its read-point', READ_ENDPOINT, 'apps/web/lib/designerEndpoint.ts'],
+      [
+        'an env object written for a child process',
+        `export const q = { NEXT_PUBLIC_DESIGNER_ENDPOINT: 'x' };\n`,
+        'apps/web/playwright.config.ts',
+      ],
+      ['a raw hex in the palette registry', RAW_HEX, 'apps/web/lib/palette/paletteRegistry.ts'],
+      ...NON_READ_POINTS.map((path) => [
+        `NODE_ENV in ${path}`,
+        `export const q = process.env.NODE_ENV;\n`,
+        path,
+      ]),
+    ],
+  },
 ];
 
 const eslint = new ESLint();
@@ -107,18 +193,18 @@ const boundaryErrors = async (file, code) => {
 for (const boundary of BOUNDARIES) {
   const prefix = `${boundary.name} [fix ${boundary.block}]`;
 
-  for (const [label, code] of boundary.mustReject) {
-    const errors = await boundaryErrors(boundary.file, code);
+  for (const [label, code, file = boundary.file] of boundary.mustReject) {
+    const errors = await boundaryErrors(file, code);
     if (errors.length === 0) {
       failures.push(`${prefix}: ESCAPE NOT CAUGHT — ${label}\n    ${code.trim().split('\n')[0]}`);
     }
   }
 
-  for (const [label, code] of boundary.mustAccept) {
-    const errors = await boundaryErrors(boundary.file, code);
+  for (const [label, code, file = boundary.file] of boundary.mustAccept) {
+    const errors = await boundaryErrors(file, code);
     if (errors.length > 0) {
       failures.push(
-        `${prefix}: LEGITIMATE IMPORT REJECTED — ${label}: ${errors.map((e) => e.message).join('; ')}`,
+        `${prefix}: LEGITIMATE CODE REJECTED — ${label}: ${errors.map((e) => e.message).join('; ')}`,
       );
     }
   }
@@ -141,7 +227,7 @@ if (BOUNDARIES.length < MIN_BOUNDARIES) {
 }
 
 if (failures.length > 0) {
-  console.error('\n✗ an import boundary is not airtight:\n');
+  console.error('\n✗ a boundary is not airtight:\n');
   for (const f of failures) console.error(`  - ${f}`);
   console.error('\nFix the named block in eslint.config.mjs.\n');
   process.exit(1);
@@ -150,6 +236,6 @@ if (failures.length > 0) {
 for (const boundary of BOUNDARIES) {
   console.log(
     `✓ ${boundary.name}: ${boundary.mustReject.length} escape shapes rejected, ` +
-      `${boundary.mustAccept.length} legitimate imports accepted.`,
+      `${boundary.mustAccept.length} legitimate shapes accepted.`,
   );
 }

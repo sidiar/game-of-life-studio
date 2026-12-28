@@ -14,6 +14,7 @@ import {
   type BattleSummary,
   type Organism,
 } from '@gol/domain';
+import type { OrganismDesigner } from '@gol/designer';
 import type { OrganismRepository } from '@gol/persistence';
 // Static imports, not a second `dynamic()`: this file is already inside the lazy chunk
 // `<OrganismLibrary>` draws, so the layout, the field and the draft factory ride along with it and
@@ -163,6 +164,15 @@ export interface OrganismEditorModalProps extends OrganismEditorLifecycleProps {
    * Never a concrete repository, never `createRepositories()` called from here.
    */
   organisms: OrganismRepository;
+  /**
+   * The LLM designer port (Decision L.3), from the page boundary's one `createDesigner()`. Never the
+   * HTTP client, never `createDesigner()` called from here.
+   *
+   * ⚠️ Declared and not read yet: the ✨ AI tab (Story 8.7) is its first reader. Required all the
+   * same, so that a page mounting the Editor without a port is a compile error, not a feature that
+   * is silently missing there.
+   */
+  designer: OrganismDesigner;
   /**
    * Story 4.22 (FD1 (a), FD11): the Column-1 "Delete Organism" click. A CALLBACK, never a
    * repository — the Library owns the verdict, the dialogs and the write (AR-2/AR-27), and

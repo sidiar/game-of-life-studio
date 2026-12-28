@@ -22,7 +22,7 @@ import { validateImportFile } from './workspaceImport';
 import { createWorkspaceSerializer } from './workspaceSerializer';
 
 // AR-44: every case runs against the REAL localStorage repositories under jsdom. "Nothing changed"
-// is proven by comparing the four raw `getItem` strings before and after — a `setItem` spy alone
+// is proven by comparing the raw `getItem` strings before and after — a `setItem` spy alone
 // would miss a `removeItem`, which is exactly what `clearAll()` does.
 
 afterEach(() => {
@@ -45,7 +45,10 @@ const RAW_KEYS = [
   STORAGE_KEYS.workspace,
   STORAGE_KEYS.schema,
   STORAGE_KEYS.settings,
+  STORAGE_KEYS.visitor,
 ] as const;
+// Story 8.6: device-local like settings, so every "nothing changed" comparison covers it too.
+const VISITOR_RAW = '"3f2b8c1e-9d4a-4b6f-8a7c-1e2d3c4b5a69"';
 
 function rawStore(): Record<string, string | null> {
   return Object.fromEntries(RAW_KEYS.map((key) => [key, localStorage.getItem(key)]));
@@ -109,6 +112,7 @@ async function seedExistingWorkspace(): Promise<AppRepositories> {
     battle(EXISTING_BATTLE_ID, 'Existing battle', [CONWAYS_CLASSIC_ID, 'existing-custom']),
   );
   await repos.settings.save(SETTINGS);
+  localStorage.setItem(STORAGE_KEYS.visitor, VISITOR_RAW);
   await repos.workspaceMeta.save({ description: 'The existing workspace.' });
   return repos;
 }
@@ -469,6 +473,7 @@ describe('importWorkspace — success replaces the whole workspace (AC4, AC5, AC
     expect(await repos.organisms.list()).toEqual([...sourceOrganisms, CONWAYS_CLASSIC]);
     expect(await repos.organisms.exists(CONWAYS_CLASSIC_ID)).toBe(true);
     expect(localStorage.getItem(STORAGE_KEYS.settings)).toBe(settingsBefore);
+    expect(localStorage.getItem(STORAGE_KEYS.visitor)).toBe(VISITOR_RAW);
     expect(summary).toEqual({ kind: 'workspace', battleCount: 2, organismCount: 3 });
   });
 
@@ -495,6 +500,7 @@ describe('importWorkspace — success replaces the whole workspace (AC4, AC5, AC
       CONWAYS_CLASSIC_ID,
     ]);
     expect(localStorage.getItem(STORAGE_KEYS.settings)).toBe(settingsBefore);
+    expect(localStorage.getItem(STORAGE_KEYS.visitor)).toBe(VISITOR_RAW);
     expect(summary).toEqual({ kind: 'battle', battleCount: 1, organismCount: 3 });
   });
 

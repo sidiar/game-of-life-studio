@@ -33,6 +33,8 @@ import {
   MOCK_ORGANISM_IDS,
 } from '@gol/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createLocalStorageRepositories } from './createLocalStorageRepositories';
+import { STORAGE_KEYS } from './localStorageAccess';
 import { createWorkspaceSerializer } from './workspaceSerializer';
 import { CorruptDataError, ExportError, ImportError } from './errors';
 import type { AppRepositories } from './repositories';
@@ -124,6 +126,26 @@ describe('createWorkspaceSerializer (AC6)', () => {
     const envelope = await serializer.exportWorkspace();
 
     expect('settings' in envelope).toBe(false);
+  });
+
+  it('carries no visitor token, from the real store that holds one (Decision L.4, Story 8.6)', async () => {
+    const token = '3f2b8c1e-9d4a-4b6f-8a7c-1e2d3c4b5a69';
+    localStorage.setItem(STORAGE_KEYS.visitor, JSON.stringify(token));
+    const repos = createLocalStorageRepositories();
+    const battle = seededBattle();
+    await repos.organisms.save(CONWAYS_CLASSIC);
+    await repos.battles.save(battle);
+    const serializer = createWorkspaceSerializer({ repos, appVersion: '1.2.3', now: fixedNow });
+
+    const files = [await serializer.exportWorkspace(), await serializer.exportBattle(battle.id)];
+
+    for (const file of files) {
+      const text = JSON.stringify(file);
+      expect(text).toContain(CONWAYS_CLASSIC.id);
+      expect(text).not.toContain(token);
+      expect(text).not.toContain('visitor');
+    }
+    localStorage.clear();
   });
 
   it('really is wire-shaped: JSON.stringify of the result parses back through the envelope schema (AC4)', async () => {

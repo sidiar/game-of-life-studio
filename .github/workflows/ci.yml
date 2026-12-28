@@ -7,8 +7,8 @@
 # only gate before that.
 #
 # Stage order (both here and in `npm run ci`):
-#   typecheck -> lint -> format:check -> spec:check -> boundary:check -> test:coverage
-#     -> build:standalone -> bundle:check -> bench -> bench:check -> e2e (+axe)
+#   typecheck -> lint -> format:check -> spec:check -> boundary:check -> endpoint:check
+#     -> test:coverage -> build:standalone -> bundle:check -> bench -> bench:check -> e2e (+axe)
 #
 # Deployment: the `deploy` job publishes `apps/web/out` to GitHub Pages
 # (https://game-of-life-studio.com) on `v*` tag pushes only, and only after BOTH
@@ -85,11 +85,24 @@ jobs:
       - name: Engine boundary (AR-16/AR-40)
         run: npm run boundary:check
 
+      # Unset or empty passes. Set, it must be a value the build below will use: the app reads a
+      # malformed one as "not configured", so a typo would otherwise release with the feature off.
+      - name: Designer endpoint of a release (RFC-009 Decision 3)
+        run: npm run endpoint:check
+        env:
+          DESIGNER_ENDPOINT: ${{ vars.DESIGNER_ENDPOINT }}
+
       - name: Unit/component tests + coverage
         run: npm run test:coverage
 
+      # The designer endpoint of a release (RFC-009 Decision 3): a repository variable, not a secret,
+      # since the address ships in the bundle anyway. Unset, it is an empty string, which
+      # `lib/designerEndpoint.ts` reads as "not configured": the ✨ features are off. This build's
+      # out/ is what a `v*` tag deploys, so the e2e dummy endpoint must never be set here.
       - name: Build (static export)
         run: npm run build:standalone
+        env:
+          NEXT_PUBLIC_DESIGNER_ENDPOINT: ${{ vars.DESIGNER_ENDPOINT }}
 
       - name: Bundle-size growth (vs committed baseline)
         run: npm run bundle:check
@@ -147,9 +160,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # Turborepo local cache keyed by lockfile + task-relevant source. Without
-      # this the webServer's `build:standalone` rebuilds cold every run instead
-      # of hitting the cache the `quality` job just warmed.
+      # Turborepo local cache keyed by lockfile + task-relevant source.
       - name: Restore Turborepo cache
         uses: actions/cache@v4
         with:
@@ -189,8 +200,9 @@ jobs:
         run: npx playwright install ${{ env.PLAYWRIGHT_BROWSER }}
 
       # Straight into the `web` workspace so `--project` reaches Playwright rather
-      # than Turborepo. The webServer still builds through `npm run build:standalone`,
-      # which is the root Turborepo task and hits the cache `quality` warmed.
+      # than Turborepo. The webServer builds with apps/web's own `build:standalone` (its cwd is
+      # the config's directory), so each shard makes its own export, with the dummy designer
+      # endpoint of `playwright.config.ts`: never the `quality` job's out/.
       - name: E2E + axe (${{ matrix.project }})
         run: npm run e2e --workspace=web -- --project=${{ matrix.project }}
 

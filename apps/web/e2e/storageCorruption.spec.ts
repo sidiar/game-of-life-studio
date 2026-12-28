@@ -66,6 +66,8 @@ function workspaceRaw(): RawKeys {
     // Story 7.2: `gol:workspace` is a STORAGE_KEY, so `readRawKeys` reads it — seeded with a real
     // description so every byte-identity check below covers it too.
     [STORAGE_KEYS.workspace]: JSON.stringify({ description: 'Lab notes.' }),
+    // Story 8.6: `gol:visitor` too, so the same checks prove that no recovery path touches it.
+    [STORAGE_KEYS.visitor]: JSON.stringify('3f2b8c1e-9d4a-4b6f-8a7c-1e2d3c4b5a69'),
   };
 }
 

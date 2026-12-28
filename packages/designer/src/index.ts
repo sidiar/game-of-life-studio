@@ -60,6 +60,8 @@ export {
   NAME_SUGGESTION_COUNT,
 } from './limits';
 
+export { DESIGN_PATH, STATUS_PATH } from './routes';
+
 export { utf8ByteLength } from './utf8ByteLength';
 
 export { VisitorTokenSchema } from './visitorToken';

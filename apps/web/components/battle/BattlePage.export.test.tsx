@@ -4,7 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 import { type Battle } from '@gol/domain';
 import type { AppRepositories } from '@gol/persistence';
-import { createFakeRepositories, createMockWorkspace, MOCK_BATTLE_IDS } from '@gol/test-utils';
+import {
+  createFakeDesigner,
+  createFakeRepositories,
+  createMockWorkspace,
+  MOCK_BATTLE_IDS,
+} from '@gol/test-utils';
 import BattlePage from './BattlePage';
 
 // ⚠️ MANDATORY (Story 2.16, trap 21): `useRouter()` throws outside an App Router context under
@@ -68,7 +73,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openExportDialog(user);
@@ -88,7 +99,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const saveSpy = vi
       .spyOn(repositories.battles, 'save')
       .mockImplementation(async (record: Battle) => void order.push(`save:${record.id}`));
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -112,7 +129,9 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     const repositories = createFakeRepositories({ battles: [], organisms });
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId="new" />);
+    render(
+      <BattlePage designer={createFakeDesigner({})} repositories={repositories} battleId="new" />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Untitled Battle' });
 
     await user.type(nameField(), 'Fresh Battle');
@@ -131,7 +150,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     vi.spyOn(repositories.battles, 'save').mockRejectedValue(new Error('boom'));
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -148,7 +173,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     battleExporterMock.exportBattle.mockRejectedValueOnce(new Error('boom'));
     const repositories = seeded();
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openExportDialog(user);
@@ -170,7 +201,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     vi.spyOn(repositories.battles, 'save').mockRejectedValue(new Error('boom'));
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -183,7 +220,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
 
   it('a completed Entire Workspace export restores focus to EXPORT BATTLE (AC9)', async () => {
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     const dialog = await openExportDialog(user);
@@ -195,7 +238,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
 
   it('Escape closes the dialog, exports nothing, and restores focus to EXPORT BATTLE (AC9)', async () => {
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await openExportDialog(user);
@@ -213,7 +262,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     vi.spyOn(repositories.battles, 'save').mockRejectedValueOnce(new Error('boom'));
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -235,7 +290,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -251,7 +312,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
     const user = userEvent.setup();
     const repositories = seeded();
     const saveSpy = vi.spyOn(repositories.battles, 'save');
-    const { container } = render(<BattlePage repositories={repositories} battleId={SKIRMISH.id} />);
+    const { container } = render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={repositories}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await user.type(nameField(), '!');
@@ -270,7 +337,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
 
   it('EXPORT BATTLE is absent from the Run view (FD12)', async () => {
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     expect(exportButton()).toBeInTheDocument();
 
@@ -287,7 +360,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
   it('FD2: at the first moment the export alert exists, no dialog is in the document', async () => {
     battleExporterMock.exportBattle.mockRejectedValueOnce(new Error('boom'));
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     // Bounded and always disconnected (code review 2026-09-25): a regression fails here with a
@@ -320,7 +399,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
 
   it('has no axe violations with the export dialog open, plain variant', async () => {
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
 
     await openExportDialog(user);
@@ -330,7 +415,13 @@ describe('BattlePage — Export Battle (Story 5.6)', () => {
 
   it('has no axe violations with the export dialog open, needsSave variant', async () => {
     const user = userEvent.setup();
-    render(<BattlePage repositories={seeded()} battleId={SKIRMISH.id} />);
+    render(
+      <BattlePage
+        designer={createFakeDesigner({})}
+        repositories={seeded()}
+        battleId={SKIRMISH.id}
+      />,
+    );
     await screen.findByRole('heading', { level: 1, name: 'Three-Way Skirmish' });
     await user.type(nameField(), '!');
 

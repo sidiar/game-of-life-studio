@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Organism } from '@gol/domain';
-import { CONWAYS_CLASSIC, createFakeRepositories, createMockOrganisms } from '@gol/test-utils';
+import {
+  CONWAYS_CLASSIC,
+  createFakeDesigner,
+  createFakeRepositories,
+  createMockOrganisms,
+} from '@gol/test-utils';
 import OrganismEditorModal from '@/components/organisms/editor/OrganismEditorModal';
 import OrganismInUseDialog from '@/components/organisms/OrganismInUseDialog';
 import type { OrganismEditorOrigin } from '@/components/organisms/editor/OrganismEditorModal';
@@ -131,6 +136,7 @@ function Probe({
       {result.gateMounted && <OrganismInUseDialog {...result.gateProps} />}
       {result.mounted && (
         <OrganismEditorModal
+          designer={createFakeDesigner({})}
           {...result.modalProps}
           library={LIBRARY}
           // Story 4.20: this harness exercises the hook's lifecycle, not the footer — no battle
