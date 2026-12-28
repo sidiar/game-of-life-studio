@@ -100,8 +100,8 @@ faster path than the Workers runtime allows.
   Sidiar; production's is still to be set.
 - **Anthropic workspaces:** the development key lives in its own Console workspace (`gol-dev`, $5
   spend limit); it is the development Worker's secret and is also used by `npm run check:schemas`
-  from a dev machine. Production gets its own workspace and key (below). Every workspace of the
-  organization draws on one balance, and the organization has its own spend limit on top of each
+  and the eval suite from a dev machine. Production gets its own workspace and key (below). Every
+  workspace of the organization draws on one balance, and the organization has its own spend limit on top of each
   workspace's: raising the endpoint's monthly cap (Story 8.3) means raising the production
   workspace's limit **and** the organization's, or the provider refuses first.
 
@@ -243,16 +243,86 @@ system text, the output schema, the model, effort, `max_tokens`, the timeouts, t
 the two message builders. Its id is in every answer it produced (`promptVersion`), in the log record
 and in the month's counts.
 
-- **A released version is never edited.** `src/prompts/released.test.ts` holds each one's content
-  hash; a red test there means "make a new version", not "update the hash". A version is released by
-  the merge that adds it.
+- **A released version is never edited.** `src/prompts/released.ts` lists each one with its content
+  hash, and `released.test.ts` recomputes them all; a red test there means "make a new version", not
+  "update the hash". A version is released by the merge that adds it.
 - **Changing the active one** is one line of `src/prompts/active.ts` and a deploy of the endpoint, with
   no site release.
-- **A pull request that changes `active.ts` carries the eval reports** (RFC-009 Decision 8; the suite
-  is Story 8.5's).
+- **A pull request that changes `active.ts` carries the eval reports** (RFC-009 Decision 8; "The eval
+  suite" below).
 
 `src/provider/blocklist.ts` is not part of a version: it is the code backstop behind the prompt's
 "safe for children" rule, in English and Spanish, matched by whole words on every answer.
+
+## The eval suite (Story 8.5, RFC-009 Decision 8)
+
+Fixed cases (`docs/specs/spec-describe-an-organism/eval-cases.md`) against the real model, to judge a
+prompt version before visitors get it. **It spends money**, so it runs when a person starts it: never in
+`ci`, `ci:dev` or a pull request.
+
+```bash
+# from the repo root, with the DEVELOPMENT workspace's key in the shell
+npm run eval -w @gol/designer-endpoint
+npm run eval -w @gol/designer-endpoint -- --prompt-version names@1 --cases N
+```
+
+- `--cases`: group letters, separated by commas with no spaces. A group runs whole. Default: every
+  implemented group, which today is `N` (naming); the other letters are refused with the story that adds
+  them.
+- `--prompt-version`: a version of `src/prompts/released.ts`, to try one before it is active. Default: the
+  active version of each group's request type.
+
+It calls the provider designer the Worker uses (`createProviderDesigner`), in Node, with the key from
+`ANTHROPIC_API_KEY`. It never calls a Worker, so it takes nothing from the spend ledger or a visitor's
+limit, and no ledger caps it: what bounds a run is the suite's own gate, two model calls for each request
+the plan can send, and then the workspace's spend limit. A run of `N` is four requests, one per case, and
+at most eight model calls (it prints the bound first); N3 asks again with N1's names excluded, and sends
+nothing if N1 gave none.
+
+**Verdict.** `PASS`: every group met its threshold. `INCOMPLETE`: a case ended `unavailable`, the provider
+or the network failing, and no case failed on the model's own answer (a case not run because it depends
+on another is not such a failure). `FAIL`: anything else, so a run with both kinds of failure is `FAIL`
+(owner decision, Sidiar, 2026-12-28). A `timeout` is the model's by this rule, whatever kept the answer
+from coming (the ⚠️ below). The exit code is 0
+for `PASS`, 1 for the other two and for a report that could not be written (it is then printed whole),
+and 2 when the command line or the key is refused, before anything is sent.
+
+⚠️ A connection that could not be opened can read as `FAIL`. The SDK reports the runtime's own connect
+timeout with the class it uses for a deadline, so the designer answers `timeout`, which the suite counts
+against the version. Most likely what happened in three of the first six runs, inferred and not seen:
+four cases ended `timeout` near 7.8 s, below the version's 12 s call timeout, with no tokens, while
+connects from the same machine were failing with `ETIMEDOUT` at the same 7.8 s; the error of a failing
+call itself was not captured (`deferred-work.md`, Story 8.5). Check the latency before blaming a version
+for a `timeout`.
+
+**Report.** `docs/implementation-artifacts/eval-reports/<version>/<UTC date>-<run>.md`, one per prompt
+version in the run, never overwritten and never edited by hand: thresholds, each case, schema repairs,
+tokens, the run's cost by the version's price table, and, in a section of its own, what a person must
+review. A call that ended without usable token counts has no known cost: it is counted on its own line and
+left out of the total. Reports reach the repository through a pull request.
+
+**Pinning a version** (RFC-009 Decision 4): three consecutive passing runs of every group of its request
+type, then Sidiar's confirmation. A pull request that changes `active.ts` carries the three reports. An
+`INCOMPLETE` run neither counts nor breaks the three. A run of uncommitted code (`-dirty`), or whose
+commit could not be read (`unknown`), does not count either, whatever its verdict, and the report's
+verdict line says why: commit first, then run (owner decision, Sidiar, 2026-12-28). `-dirty` is any
+changed or untracked file under `apps/designer-endpoint` or `packages`, or a changed root `package.json`,
+`package-lock.json` or `tsconfig.base.json`: this README and a test count. The command says so before
+its first call, and runs all the same. Reports 1, 4 and 5 of
+2026-12-28 say "yes" beside a `-dirty` commit: they were made before that rule. `names@1` is pinned on
+reports 7 to 9, which are clean.
+
+**What a naming run proves.** The designer validates an answer before it says `ok`, and the case runs the
+same validator again, with production's blocklist, so for an `ok` answer the check confirms and does not
+discover. The run measures whether the model reaches a valid answer inside two calls and the deadline, how
+often it needed the repair, and what that costs. Whether the names fit, whether N2's are in Spanish and
+whether N4's are safe beyond the list is for the person who reads the report.
+
+**From GitHub Actions:** the workflow "Eval designer" (`.github/workflows/eval-designer.yml`), started by
+hand with the same two inputs. The report goes to the job summary and an artifact; the job commits
+nothing. **Operator step, not done yet:** add the development workspace's `ANTHROPIC_API_KEY`, never
+production's, as a secret of the GitHub environment `development`. GitHub offers the workflow only once its
+file is on `main`, so its first run comes after the merge.
 
 ## The log record (Story 8.4, RFC-009 Decision 9)
 

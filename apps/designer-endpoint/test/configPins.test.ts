@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isAllowedOrigin, parseAllowedOrigins, parseOriginPolicy } from '../src/cors';
 import { DesignerStatusResponseSchema } from '@gol/designer';
@@ -306,6 +307,66 @@ describe('the deploy workflows', () => {
       scripts: Record<string, string>;
     };
     expect(pkg.scripts['deploy:dev']).toBe('wrangler deploy --env=""');
+  });
+});
+
+// Story 8.5, AC2: the suite spends money, so it runs when a person starts it and at no other time.
+describe('the eval workflow', () => {
+  const evalWorkflow = readRepoFile('.github/workflows/eval-designer.yml');
+  // Comments left out: a pin must not be satisfied, or broken, by prose.
+  const code = evalWorkflow
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
+
+  it('starts by hand only', () => {
+    const triggers = topLevelBlock(evalWorkflow, 'on')
+      .filter((line) => /^ {2}\S/.test(line))
+      .map((line) => line.trim());
+    expect(triggers).toEqual(['workflow_dispatch:']);
+    expect(code).toContain('npm run eval -w @gol/designer-endpoint --');
+  });
+
+  it('is the only one that runs the suite: no other workflow, script or task does', () => {
+    // Read from the directory: a workflow added later is held to it without an edit here.
+    const others = readdirSync(new URL('../../../.github/workflows/', import.meta.url)).filter(
+      (file) => /\.ya?ml$/.test(file) && file !== 'eval-designer.yml',
+    );
+    expect(others).toEqual(expect.arrayContaining(['ci.yml', 'deploy-designer-endpoint.yml']));
+    for (const other of others) {
+      expect(readRepoFile(`.github/workflows/${other}`), other).not.toMatch(
+        /npm run eval|eval\/run/,
+      );
+    }
+    const root = JSON.parse(readRepoFile('package.json')) as { scripts: Record<string, string> };
+    for (const script of ['ci', 'ci:dev']) expect(root.scripts[script]).not.toMatch(/\beval\b/);
+    for (const file of ['turbo.json', 'apps/web/turbo.json', 'apps/designer-endpoint/turbo.json']) {
+      const { tasks } = parseJsonc(readRepoFile(file)) as { tasks: Record<string, unknown> };
+      expect(Object.keys(tasks).filter((task) => /(^|#)eval$/.test(task))).toEqual([]);
+    }
+  });
+
+  it('takes the key from the development environment, and nothing else secret', () => {
+    expect(code).toMatch(/^ {4}environment: development$/m);
+    expect(code.match(/ANTHROPIC_API_KEY.*/g)).toEqual([
+      'ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}',
+    ]);
+    expect(code.match(/secrets\.\w+/g)).toEqual(['secrets.ANTHROPIC_API_KEY']);
+  });
+
+  it('passes what was typed through the environment, never into a script', () => {
+    const inputs = code.split('\n').filter((line) => line.includes('inputs.'));
+    expect(inputs.map((line) => line.trim())).toEqual([
+      'CASES: ${{ inputs.cases }}',
+      'PROMPT_VERSION: ${{ inputs.prompt_version }}',
+    ]);
+  });
+
+  it('writes nothing to the repository', () => {
+    expect(topLevelBlock(evalWorkflow, 'permissions').filter((line) => line !== '')).toEqual([
+      '  contents: read',
+    ]);
+    expect(code).not.toMatch(/git (push|commit)/);
   });
 });
 

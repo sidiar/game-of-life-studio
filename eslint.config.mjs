@@ -422,6 +422,30 @@ export default tseslint.config(
     },
   },
 
+  // The eval suite (Story 8.5) runs in Node, by hand, and prints: `no-console` and the ban on Node's
+  // globals do not apply. The two bans that do: it reaches the provider only through the provider
+  // designer, the code path production runs, so it imports no SDK and calls no `fetch` of its own.
+  //
+  // ⚠️ A SEVENTH, independent block. Do not add `eval/` to the globals block above.
+  {
+    files: ['apps/designer-endpoint/eval/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: endpointImportBans({ sdk: true, testUtils: false }) },
+      ],
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message:
+            'No global fetch in the eval suite (RFC-009 Decision 8): it calls the provider through ' +
+            'createProviderDesigner, never directly and never through a Worker.',
+        },
+      ],
+    },
+  },
+
   // The log record's module, by name: its record type admits no request value (Story 8.4).
   {
     files: ['apps/designer-endpoint/src/requestLog.ts'],

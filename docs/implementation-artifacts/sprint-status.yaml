@@ -1,5 +1,5 @@
 # generated: 2026-07-16
-# last_updated: 2026-12-27
+# last_updated: 2026-12-28
 # project: GameOfLife
 # project_key: NOKEY
 # tracking_system: file-system
@@ -35,7 +35,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-07-16
-last_updated: 2026-12-27
+last_updated: 2026-12-28
 project: GameOfLife
 project_key: NOKEY
 tracking_system: file-system
@@ -207,7 +207,7 @@ development_status:
   8-2-worker-skeleton-live-platform-checks: done
   8-3-spend-ledger-rate-limits: done
   8-4-name-suggestions-at-the-endpoint: done
-  8-5-eval-suite-names-model-pin: backlog
+  8-5-eval-suite-names-model-pin: done
   8-6-browser-client-injected-port: backlog
   8-7-the-ai-tab: backlog
   8-8-suggest-names-in-the-editor: backlog

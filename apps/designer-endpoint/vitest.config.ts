@@ -20,13 +20,14 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'measure/**/*.test.ts', 'test/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'measure/**/*.test.ts', 'test/**/*.test.ts', 'eval/**/*.test.ts'],
     exclude: ['test/runtime/**', '**/node_modules/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
       // `include` is the gate: Vitest 4 reports only files loaded during the run unless told
       // otherwise, so without it a source file no test imports is missing from the report.
+      // `eval/` is outside it: an operator's tool, not Worker code (Story 8.5), tested all the same.
       include: ['src/**/*.ts'],
       // `designerLedger.ts` by name: the Durable Object class forwards each method to a core and
       // holds no branch; the node suite cannot construct it without faking the platform's state
