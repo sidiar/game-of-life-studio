@@ -20,7 +20,7 @@ describe('availabilityMessage', () => {
     [
       { status: 'unavailable' },
       'The organism designer is resting right now.',
-      /by hand\. If it stays this way, reloading the page can help\.$/,
+      /^You can still build one by hand\. If it stays this way, save your organism, then reload the page\.$/,
     ],
   ])('%o', (status, title, body) => {
     const message = availabilityMessage(status);

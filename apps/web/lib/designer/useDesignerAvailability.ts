@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 // bring the contract's schemas with it (AR-3).
 import type { DesignerStatus, OrganismDesigner } from '@gol/designer';
 
-/** A `retryAfterSeconds` of 0 must not become a loop of requests. */
+/**
+ * The shortest wait before a timer checks again: a `retryAfterSeconds` of 0 must not become a loop of
+ * requests. Also the wait after an `unavailable`, which names no time of its own.
+ */
 export const MIN_RECHECK_MS = 30_000;
 /**
  * ⚠️ `setTimeout` holds its delay in a signed 32-bit integer, about 24.8 days. The monthly cap's
@@ -39,6 +42,8 @@ function createChecker(
   let inFlight: AbortController | null = null;
   let checkAgain = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  // One timed check per `unavailable`, not a poll of an endpoint that is down.
+  let recheckSpent = false;
 
   // One check at a time. A laptop waking fires `online` and `visibilitychange` together, and the
   // endpoint's throttle answers a burst with `unavailable`.
@@ -67,12 +72,23 @@ function createChecker(
       } else if (answer.status === 'budget_exhausted') {
         const delay = answer.retryAfterSeconds * 1000;
         retryTimer = setTimeout(check, Math.min(MAX_RECHECK_MS, Math.max(MIN_RECHECK_MS, delay)));
+      } else if (answer.status === 'unavailable' && !recheckSpent) {
+        // The client's chunk can arrive after `status()` gave up on it (`lib/designerFactory.ts`),
+        // and no event says so.
+        recheckSpent = true;
+        retryTimer = setTimeout(check, MIN_RECHECK_MS);
       }
     });
   }
 
+  /** A check that something other than a timer asked for: it allows one timed check again. */
+  function trigger() {
+    recheckSpent = false;
+    check();
+  }
+
   const onVisibilityChange = () => {
-    if (document.visibilityState === 'visible') check();
+    if (document.visibilityState === 'visible') trigger();
   };
 
   let disposed = false;
@@ -80,18 +96,18 @@ function createChecker(
     disposed = true;
     inFlight?.abort();
     clearTimeout(retryTimer);
-    window.removeEventListener('online', check);
+    window.removeEventListener('online', trigger);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   }
 
-  window.addEventListener('online', check);
+  window.addEventListener('online', trigger);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   return {
     sync(surfaces) {
       const opened = (surfaces.library && !open.library) || (surfaces.editor && !open.editor);
       open = surfaces;
-      if (opened && !disposed) check();
+      if (opened && !disposed) trigger();
     },
     dispose,
   };
@@ -99,8 +115,8 @@ function createChecker(
 
 /**
  * Whether the ✨ features can be used now, asked in the background (RFC-009 Decision 10): when a
- * surface opens, when the connection or the browser tab returns, and once a spend cap's retry time
- * has passed. Nothing waits on it, and nothing listens while no surface is open.
+ * surface opens, when the connection or the browser tab returns, once a spend cap's retry time has
+ * passed, and one time 30 s after an `unavailable`. Nothing waits on it, and nothing listens while no surface is open.
  *
  * Called once per page, by the component that renders the Editor, so that every ✨ feature on the
  * page reads one answer.

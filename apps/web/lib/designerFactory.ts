@@ -62,7 +62,7 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
    * ⚠️ In the shipped build a failed load lasts until the page is reloaded: this calls `import()`
    * again, but Turbopack's runtime keeps a chunk's rejected promise and sends no second request
    * (seen in Chromium on the static export, 2026-12-28). Accepted: the ✨ AI tab's `unavailable`
-   * message says that reloading can help (`lib/designer/designerCopy.ts`).
+   * message says to save, then reload (`lib/designer/designerCopy.ts`).
    */
   async function client(): Promise<OrganismDesigner | null> {
     loading ??= load();

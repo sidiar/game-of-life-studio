@@ -41,8 +41,9 @@ export function availabilityMessage(status: DesignerStatus | null): Availability
         title: 'The organism designer is resting right now.',
         // The last sentence is for a client whose code could not be fetched, which only a reload
         // brings back (`lib/designerFactory.ts`). The port cannot say that this was the cause, so
-        // it is shown for every `unavailable`.
-        body: 'You can still build one by hand. If it stays this way, reloading the page can help.',
+        // it is shown for every `unavailable`. Saving comes first: nothing in the Editor guards a
+        // reload, and offline, the commonest cause, a reload loses the draft and the page.
+        body: 'You can still build one by hand. If it stays this way, save your organism, then reload the page.',
       };
   }
 }

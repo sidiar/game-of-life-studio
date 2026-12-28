@@ -1855,7 +1855,7 @@ So that the Editor gains help without losing space or my preview.
 **Given** AI turns, **When** added, **Then** they are kept newest last for the Editor session and discarded when it closes
 **And** a result or failure arriving while Preview & Test is showing puts a dot with an accessible label on the ✨ AI tab until it is opened
 **Given** no turns, **When** the tab opens, **Then** it says what the tab does; each action's shortcut button is added by the story that delivers the action (8.8, 8.13)
-**Given** availability, **When** the Library or the Editor opens, **Then** `status()` is checked after first render, and again when the connection or the browser tab returns or a cap's retry time passes; when unavailable, the tab says why and manual authoring is unaffected (RFC-009 Decision 10)
+**Given** availability, **When** the Library or the Editor opens, **Then** `status()` is checked after first render, and again when the connection or the browser tab returns or a cap's retry time passes, and once more 30 s after an `unavailable`; when unavailable, the tab says why and manual authoring is unaffected (RFC-009 Decision 10)
 **And** the tab's content loads on demand, the bundle gate passes, and axe checks cover both tabs
 
 ### Story 8.8: Suggest Names in the Editor

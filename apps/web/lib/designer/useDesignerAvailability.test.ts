@@ -183,11 +183,8 @@ describe('useDesignerAvailability: a spend cap’s retry time', () => {
     expect(designer.calls).toHaveLength(3);
   });
 
-  it('arms no timer for the other answers, and drops the one a newer check made stale', async () => {
-    const designer = createFakeDesigner({
-      status: [exhausted(120)],
-      statusFallback: { status: 'unavailable' },
-    });
+  it('drops the timer a newer check made stale, and arms none once the designer is available', async () => {
+    const designer = createFakeDesigner({ status: [exhausted(120)], statusFallback: available });
     mount(designer, LIBRARY);
     await settle();
     expect(vi.getTimerCount()).toBe(1);
@@ -195,6 +192,99 @@ describe('useDesignerAvailability: a spend cap’s retry time', () => {
     await settle();
     expect(vi.getTimerCount()).toBe(0);
     expect(designer.calls).toHaveLength(2);
+  });
+});
+
+describe('useDesignerAvailability: one more check after `unavailable`', () => {
+  const unavailable: DesignerStatus = { status: 'unavailable' };
+
+  it('checks again after 30 s, and shows a designer that came back', async () => {
+    const designer = createFakeDesigner({ status: [unavailable, available] });
+    const { result } = mount(designer, LIBRARY);
+    await settle();
+    await advance(MIN_RECHECK_MS - 1);
+    expect(designer.calls).toHaveLength(1);
+    expect(result.current.status).toEqual(unavailable);
+    await advance(1);
+    expect(designer.calls).toHaveLength(2);
+    expect(result.current.status).toEqual(available);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('arms no further timer when the second answer is `unavailable` too', async () => {
+    const designer = createFakeDesigner({ statusFallback: unavailable });
+    mount(designer, LIBRARY);
+    await settle();
+    await advance(MIN_RECHECK_MS);
+    expect(designer.calls).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(MAX_RECHECK_MS);
+    expect(designer.calls).toHaveLength(2);
+  });
+
+  it.each<[string, (rerender: (surfaces: DesignerSurfaces) => void) => void]>([
+    ['a surface opening', (rerender) => rerender(BOTH)],
+    ['the connection returning', () => goOnline()],
+    ['the tab becoming visible', () => showTab('visible')],
+  ])('%s allows one more again', async (_label, trigger) => {
+    const designer = createFakeDesigner({ statusFallback: unavailable });
+    const { rerender } = mount(designer, LIBRARY);
+    await settle();
+    await advance(MIN_RECHECK_MS);
+    trigger(rerender);
+    await settle();
+    expect(designer.calls).toHaveLength(3);
+    await advance(MIN_RECHECK_MS);
+    expect(designer.calls).toHaveLength(4);
+    await advance(MAX_RECHECK_MS);
+    expect(designer.calls).toHaveLength(4);
+  });
+
+  it('a trigger before the 30 s have passed starts them again', async () => {
+    const designer = createFakeDesigner({ statusFallback: unavailable });
+    mount(designer, LIBRARY);
+    await settle();
+    await advance(MIN_RECHECK_MS - 1);
+    goOnline();
+    await settle();
+    expect(designer.calls).toHaveLength(2);
+    await advance(MIN_RECHECK_MS - 1);
+    expect(designer.calls).toHaveLength(2);
+    await advance(1);
+    expect(designer.calls).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a trigger that arrives during the second check allows one more as well', async () => {
+    const { designer, answers, status } = heldDesigner();
+    mount(designer, LIBRARY);
+    answers[0](unavailable);
+    await settle();
+    await advance(MIN_RECHECK_MS);
+    goOnline();
+    answers[1](unavailable);
+    await settle();
+    expect(status).toHaveBeenCalledTimes(3);
+    answers[2](unavailable);
+    await settle();
+    await advance(MIN_RECHECK_MS);
+    expect(status).toHaveBeenCalledTimes(4);
+    answers[3](unavailable);
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a cap that is reached in between does not allow another', async () => {
+    const designer = createFakeDesigner({
+      status: [unavailable, exhausted(60)],
+      statusFallback: unavailable,
+    });
+    mount(designer, LIBRARY);
+    await settle();
+    await advance(MIN_RECHECK_MS);
+    await advance(60_000);
+    expect(designer.calls).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -233,11 +323,15 @@ describe('useDesignerAvailability: when it stops', () => {
     },
   );
 
-  it('drops the retry timer on unmount', async () => {
-    const designer = createFakeDesigner({ status: [exhausted(120)] });
-    const { unmount } = mount(designer, LIBRARY);
-    await settle();
-    unmount();
-    expect(vi.getTimerCount()).toBe(0);
-  });
+  it.each([exhausted(120), { status: 'unavailable' } as const])(
+    'drops the timer of %o on unmount',
+    async (answer) => {
+      const designer = createFakeDesigner({ status: [answer] });
+      const { unmount } = mount(designer, LIBRARY);
+      await settle();
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
 });
