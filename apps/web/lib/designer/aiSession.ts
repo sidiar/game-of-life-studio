@@ -1,0 +1,93 @@
+import { useCallback, useMemo, useReducer } from 'react';
+import type { DesignerFailureOutcome } from '@gol/designer';
+
+/** The Editor's right column: which of its two tabs is showing. */
+export type EditorSideTab = 'preview' | 'ai';
+
+export type AiTurnContent =
+  | { kind: 'text'; text: string }
+  | { kind: 'progress'; text: string }
+  | { kind: 'failure'; outcome: DesignerFailureOutcome; retryAfterSeconds?: number };
+
+export interface AiTurn {
+  /** Minted by the caller (`crypto.randomUUID()`), so that the reducer stays pure. */
+  id: string;
+  from: 'user' | 'ai';
+  /** The line above the content, for example "You · ✨ Suggest names" or "✨ AI". */
+  label: string;
+  content: AiTurnContent;
+}
+
+export interface AiSessionState {
+  tab: EditorSideTab;
+  /** Newest last. */
+  turns: readonly AiTurn[];
+  /** The dot: a result or a failure arrived that the user has not opened the tab for. */
+  hasNew: boolean;
+  /** The ✨ AI tab has been shown at least once, so its panel's chunk is wanted. */
+  aiOpened: boolean;
+}
+
+export type AiSessionAction =
+  | { type: 'selectTab'; tab: EditorSideTab }
+  | { type: 'addTurn'; turn: AiTurn }
+  | { type: 'settleTurn'; id: string; content: AiTurnContent };
+
+export function createAiSession(tab: EditorSideTab): AiSessionState {
+  return { tab, turns: [], hasNew: false, aiOpened: tab === 'ai' };
+}
+
+/** A result or a failure, not something the user wrote or a request still running. */
+const isOutcome = (turn: AiTurn) => turn.from === 'ai' && turn.content.kind !== 'progress';
+
+export function aiSessionReducer(state: AiSessionState, action: AiSessionAction): AiSessionState {
+  const withArrival = (turns: readonly AiTurn[], arrived: AiTurn): AiSessionState => ({
+    ...state,
+    turns,
+    hasNew: state.hasNew || (state.tab === 'preview' && isOutcome(arrived)),
+  });
+
+  switch (action.type) {
+    case 'selectTab':
+      return action.tab === 'ai'
+        ? { ...state, tab: 'ai', hasNew: false, aiOpened: true }
+        : { ...state, tab: 'preview' };
+    case 'addTurn':
+      return withArrival([...state.turns, action.turn], action.turn);
+    case 'settleTurn': {
+      const current = state.turns.find((turn) => turn.id === action.id);
+      if (current === undefined) return state;
+      const settled = { ...current, content: action.content };
+      return withArrival(
+        state.turns.map((turn) => (turn === current ? settled : turn)),
+        settled,
+      );
+    }
+  }
+}
+
+export interface AiSession extends AiSessionState {
+  selectTab(tab: EditorSideTab): void;
+  addTurn(turn: AiTurn): void;
+  /** Replaces a turn's content in place: a progress turn becomes its result. */
+  settleTurn(id: string, content: AiTurnContent): void;
+}
+
+/**
+ * The ✨ AI tab's history. It lives in `<OrganismEditorModal>`, so it is discarded when the Editor
+ * closes (RFC-009 Decision 10). Never persisted, and never part of `OrganismDraft`: a turn does not
+ * make the Editor dirty.
+ */
+export function useAiSession(initialTab: EditorSideTab = 'preview'): AiSession {
+  const [state, dispatch] = useReducer(aiSessionReducer, initialTab, createAiSession);
+  const selectTab = useCallback((tab: EditorSideTab) => dispatch({ type: 'selectTab', tab }), []);
+  const addTurn = useCallback((turn: AiTurn) => dispatch({ type: 'addTurn', turn }), []);
+  const settleTurn = useCallback(
+    (id: string, content: AiTurnContent) => dispatch({ type: 'settleTurn', id, content }),
+    [],
+  );
+  return useMemo(
+    () => ({ ...state, selectTab, addTurn, settleTurn }),
+    [state, selectTab, addTurn, settleTurn],
+  );
+}

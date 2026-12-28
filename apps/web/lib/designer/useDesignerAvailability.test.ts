@@ -1,0 +1,243 @@
+import { StrictMode } from 'react';
+import { act, renderHook } from '@testing-library/react';
+import type { DesignerStatus } from '@gol/designer';
+import { createFakeDesigner, type FakeDesigner } from '@gol/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MAX_RECHECK_MS,
+  MIN_RECHECK_MS,
+  useDesignerAvailability,
+  type DesignerSurfaces,
+} from './useDesignerAvailability';
+
+const LIBRARY: DesignerSurfaces = { library: true, editor: false };
+const BOTH: DesignerSurfaces = { library: true, editor: true };
+const CLOSED: DesignerSurfaces = { library: false, editor: false };
+const EDITOR: DesignerSurfaces = { library: false, editor: true };
+
+const available: DesignerStatus = { status: 'available' };
+const exhausted = (retryAfterSeconds: number): DesignerStatus => ({
+  status: 'budget_exhausted',
+  retryAfterSeconds,
+});
+
+let visibility: DocumentVisibilityState = 'visible';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  visibility = 'visible';
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Lets every answered check settle, without moving the clock. */
+const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const goOnline = () => act(() => void window.dispatchEvent(new Event('online')));
+const showTab = (state: DocumentVisibilityState) =>
+  act(() => {
+    visibility = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+const mount = (designer: FakeDesigner, surfaces: DesignerSurfaces) =>
+  renderHook((props: DesignerSurfaces) => useDesignerAvailability(designer, props), {
+    initialProps: surfaces,
+  });
+
+/** A port whose `status()` answers only when told to. */
+function heldDesigner() {
+  const designer = createFakeDesigner({ statusFallback: available });
+  const answers: ((status: DesignerStatus) => void)[] = [];
+  const signals: AbortSignal[] = [];
+  const status = vi.spyOn(designer, 'status').mockImplementation((signal) => {
+    signals.push(signal as AbortSignal);
+    return new Promise((resolve) => answers.push(resolve));
+  });
+  return { designer, answers, signals, status };
+}
+
+describe('useDesignerAvailability: when it checks', () => {
+  it('checks after the first render, and is null until the answer', async () => {
+    const designer = createFakeDesigner({ status: [available] });
+    const { result } = mount(designer, LIBRARY);
+    expect(result.current.status).toBeNull();
+    await settle();
+    expect(result.current.status).toEqual(available);
+    expect(designer.calls).toHaveLength(1);
+  });
+
+  it('checks each time a surface opens, and not when one closes or re-renders', async () => {
+    const designer = createFakeDesigner({ statusFallback: available });
+    const { rerender } = mount(designer, LIBRARY);
+    await settle();
+    rerender(BOTH);
+    await settle();
+    expect(designer.calls).toHaveLength(2);
+    rerender({ ...BOTH });
+    rerender(LIBRARY);
+    await settle();
+    expect(designer.calls).toHaveLength(2);
+    rerender(BOTH);
+    await settle();
+    expect(designer.calls).toHaveLength(3);
+  });
+
+  it('two surfaces opening in one render cost one check', async () => {
+    const designer = createFakeDesigner({ statusFallback: available });
+    mount(designer, BOTH);
+    await settle();
+    expect(designer.calls).toHaveLength(1);
+  });
+
+  it('checks and listens to nothing while no surface is open', async () => {
+    const designer = createFakeDesigner({ statusFallback: available });
+    const { rerender } = mount(designer, CLOSED);
+    goOnline();
+    showTab('visible');
+    await settle();
+    expect(designer.calls).toEqual([]);
+    rerender(EDITOR);
+    await settle();
+    expect(designer.calls).toHaveLength(1);
+    rerender(CLOSED);
+    goOnline();
+    await settle();
+    expect(designer.calls).toHaveLength(1);
+  });
+
+  it('checks when the connection returns, and when the tab becomes visible, not hidden', async () => {
+    const designer = createFakeDesigner({ statusFallback: available });
+    mount(designer, LIBRARY);
+    await settle();
+    goOnline();
+    await settle();
+    expect(designer.calls).toHaveLength(2);
+    showTab('hidden');
+    await settle();
+    expect(designer.calls).toHaveLength(2);
+    showTab('visible');
+    await settle();
+    expect(designer.calls).toHaveLength(3);
+  });
+
+  it('still checks under StrictMode, whose first effect run is thrown away', async () => {
+    const designer = createFakeDesigner({ statusFallback: available });
+    const { result } = renderHook(() => useDesignerAvailability(designer, LIBRARY), {
+      wrapper: StrictMode,
+    });
+    await settle();
+    expect(result.current.status).toEqual(available);
+  });
+});
+
+describe('useDesignerAvailability: one check at a time', () => {
+  it('folds every trigger that arrives during a check into one more', async () => {
+    const { designer, answers, status } = heldDesigner();
+    mount(designer, LIBRARY);
+    goOnline();
+    showTab('visible');
+    goOnline();
+    expect(status).toHaveBeenCalledTimes(1);
+    answers[0](available);
+    await settle();
+    expect(status).toHaveBeenCalledTimes(2);
+    answers[1](available);
+    await settle();
+    expect(status).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the last answer while a new check is in flight', async () => {
+    const { designer, answers } = heldDesigner();
+    const { result } = mount(designer, LIBRARY);
+    answers[0]({ status: 'unavailable' });
+    await settle();
+    goOnline();
+    expect(result.current.status).toEqual({ status: 'unavailable' });
+    answers[1](available);
+    await settle();
+    expect(result.current.status).toEqual(available);
+  });
+});
+
+describe('useDesignerAvailability: a spend cap’s retry time', () => {
+  it.each([
+    ['its own time', 120, 120_000],
+    ['the lower clamp', 0, MIN_RECHECK_MS],
+    ['the upper clamp, for the 31 days setTimeout cannot hold', 2_678_400, MAX_RECHECK_MS],
+  ])('checks again after %s', async (_label, retryAfterSeconds, delay) => {
+    const designer = createFakeDesigner({ statusFallback: exhausted(retryAfterSeconds) });
+    mount(designer, LIBRARY);
+    await settle();
+    await advance(delay - 1);
+    expect(designer.calls).toHaveLength(1);
+    await advance(1);
+    expect(designer.calls).toHaveLength(2);
+    // Still reached: it is armed again, at the same distance.
+    await advance(delay - 1);
+    expect(designer.calls).toHaveLength(2);
+    await advance(1);
+    expect(designer.calls).toHaveLength(3);
+  });
+
+  it('arms no timer for the other answers, and drops the one a newer check made stale', async () => {
+    const designer = createFakeDesigner({
+      status: [exhausted(120)],
+      statusFallback: { status: 'unavailable' },
+    });
+    mount(designer, LIBRARY);
+    await settle();
+    expect(vi.getTimerCount()).toBe(1);
+    goOnline();
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(designer.calls).toHaveLength(2);
+  });
+});
+
+describe('useDesignerAvailability: when it stops', () => {
+  it('asks a build with no endpoint once, also after the Editor is opened again', async () => {
+    const designer = createFakeDesigner({ statusFallback: { status: 'not_configured' } });
+    const { result, rerender } = mount(designer, EDITOR);
+    await settle();
+    expect(result.current.status).toEqual({ status: 'not_configured' });
+    goOnline();
+    showTab('visible');
+    rerender(BOTH);
+    await settle();
+    rerender(CLOSED);
+    rerender(EDITOR);
+    await settle();
+    expect(designer.calls).toHaveLength(1);
+    expect(result.current.status).toEqual({ status: 'not_configured' });
+  });
+
+  it.each(['unmount', 'close'] as const)(
+    'on %s, aborts the check in flight and ignores its answer',
+    async (how) => {
+      const { designer, answers, signals, status } = heldDesigner();
+      const { result, rerender, unmount } = mount(designer, EDITOR);
+      goOnline();
+      if (how === 'unmount') unmount();
+      else rerender(CLOSED);
+      expect(signals[0].aborted).toBe(true);
+      answers[0](available);
+      await settle();
+      goOnline();
+      await settle();
+      expect(result.current.status).toBeNull();
+      expect(status).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('drops the retry timer on unmount', async () => {
+    const designer = createFakeDesigner({ status: [exhausted(120)] });
+    const { unmount } = mount(designer, LIBRARY);
+    await settle();
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

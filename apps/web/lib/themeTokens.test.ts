@@ -69,7 +69,15 @@ describe('Clinical Lab token layer — WCAG AA (AC5)', () => {
     // --gol-rule-die, are `var()` ALIASES the hex regex above cannot parse (they resolve to
     // --gol-accent / --gol-danger, respectively) and are already gated through those targets —
     // the same precedent --gol-action-active sets for an alias token.
-    const textTokens = ['text-primary', 'text-secondary', 'text-tertiary', 'accent', 'rule-born'];
+    // 'ai' joins it in Story 8.7: the ✨ AI tab, its turns' labels and its empty state's glyph.
+    const textTokens = [
+      'text-primary',
+      'text-secondary',
+      'text-tertiary',
+      'accent',
+      'rule-born',
+      'ai',
+    ];
 
     for (const text of textTokens) {
       for (const bg of BACKGROUNDS) {

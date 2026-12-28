@@ -12,7 +12,7 @@ The LLM has exactly three actions, each with one ✨ trigger where it acts and, 
 
 ## The ✨ AI tab
 
-The Editor's right column (`OrganismEditorLayout.tsx`, fixed 350px) becomes two tabs: **Preview & Test** and **✨ AI**. The feature takes no extra width at any breakpoint.
+The Editor's right column (`OrganismEditorLayout.tsx`, 400px wide, 350px below 1400px) becomes two tabs: **Preview & Test** and **✨ AI**. The feature takes no extra width at any breakpoint.
 
 - **One history per Editor session.** Each AI action is a turn: the prompt, suggested names, an explanation. Results stay where they appeared, newest last. The history is discarded when the Editor closes (SPEC non-goal: no saved chat history).
 - **A free-text input only in sessions opened from ✨ Describe.** In CAP-1 it holds the prompt, and editing it plus "Try again" regenerates the draft from the prompt alone and replaces the whole draft; when the draft differs from the last generated one (hand edits), it asks first, as "Use as description" does. CAP-5 turns it into the follow-up input, which works on the draft as it stands, hand edits included. Other sessions have no free-text input, so the LLM can't rewrite an existing organism's rules (SPEC non-goal).

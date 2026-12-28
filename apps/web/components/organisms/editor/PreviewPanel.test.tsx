@@ -94,6 +94,7 @@ function mount(overrides: Partial<PreviewPanelProps> = {}) {
     agingEnabled: false,
     colors: COLORS,
     survivalRules: [],
+    active: true,
     ...overrides,
   };
   const view = render(<PreviewPanel {...props} />);
@@ -256,7 +257,13 @@ describe('PreviewPanel', () => {
     const constructionsBefore = getContextSpy.mock.calls.length;
     const fillsBefore = recording.fillStyleWrites.length;
     rerender(
-      <PreviewPanel colorToken="azure" agingEnabled={false} colors={COLORS} survivalRules={[]} />,
+      <PreviewPanel
+        active
+        colorToken="azure"
+        agingEnabled={false}
+        colors={COLORS}
+        survivalRules={[]}
+      />,
     );
 
     // A new palette identity reconstructed the renderer (a `getContext` call is the constructor's
@@ -279,7 +286,13 @@ describe('PreviewPanel', () => {
     const recording = drawnRecording(contexts, canvas);
     let mark = recording.fillStyleWrites.length;
     rerender(
-      <PreviewPanel colorToken="vermillion" agingEnabled colors={COLORS} survivalRules={[]} />,
+      <PreviewPanel
+        active
+        colorToken="vermillion"
+        agingEnabled
+        colors={COLORS}
+        survivalRules={[]}
+      />,
     );
     expect(recording.fillStyleWrites.slice(mark)).toContain(
       displayColorAt(paletteIndexOf('vermillion'), 0),
@@ -288,6 +301,7 @@ describe('PreviewPanel', () => {
     mark = recording.fillStyleWrites.length;
     rerender(
       <PreviewPanel
+        active
         colorToken="vermillion"
         agingEnabled={false}
         colors={COLORS}
@@ -306,6 +320,7 @@ describe('PreviewPanel', () => {
     const drawFullSpy = vi.spyOn(GridRenderer.prototype, 'drawFull');
     rerender(
       <PreviewPanel
+        active
         colorToken="vermillion"
         agingEnabled={false}
         colors={COLORS}
@@ -326,7 +341,13 @@ describe('PreviewPanel', () => {
     fireEvent.pointerUp(canvas, centreOfCell(canvas, 3, 4));
     await user.click(screen.getByRole('button', { name: 'Erase' }));
     rerender(
-      <PreviewPanel colorToken="azure" agingEnabled={false} colors={COLORS} survivalRules={[]} />,
+      <PreviewPanel
+        active
+        colorToken="azure"
+        agingEnabled={false}
+        colors={COLORS}
+        survivalRules={[]}
+      />,
     );
 
     expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled();
@@ -724,6 +745,79 @@ describe('PreviewPanel — simulation (Story 4.15)', () => {
     rerender(<PreviewPanel {...props} survivalRules={[]} />);
     expect(within(transport(container)).getByRole('button', { name: 'Play' })).toBeEnabled();
     expect(screen.queryByText('Fix the rule errors to run the preview.')).toBeNull();
+  });
+
+  describe('hidden behind the ✨ AI tab (Story 8.7)', () => {
+    const NOTE = 'Paused while hidden: pattern and cycle kept.';
+    const click = (container: HTMLElement, name: string) =>
+      fireEvent.click(within(transport(container)).getByRole('button', { name }));
+
+    /** A Conway blinker, played to cycle 1 or later: a run that never stops by itself. */
+    function playing() {
+      const driver = installFrameDriver();
+      const view = mount({ survivalRules: conwayRules() });
+      if (view.canvas === null) throw new Error('canvas did not mount');
+      drawBlinker(view.canvas);
+      click(view.container, 'Play');
+      driver.frame(0);
+      driver.frame(100);
+      driver.frame(200);
+      const show = (active: boolean) =>
+        view.rerender(<PreviewPanel {...view.props} active={active} />);
+      return { ...view, driver, show };
+    }
+
+    it('pauses a playing run, keeps its cycle and its run surface, and does not resume', () => {
+      const { container, driver, show } = playing();
+      expect(box(container)).toHaveAttribute('data-status', 'playing');
+      const surface = container.querySelector('canvas');
+
+      show(false);
+      expect(box(container)).toHaveAttribute('data-status', 'paused');
+      const cycle = box(container).getAttribute('data-cycle');
+      expect(Number(cycle)).toBeGreaterThan(0);
+
+      show(true);
+      const requested = driver.raf.mock.calls.length;
+      driver.frame(400);
+      driver.frame(800);
+      expect(driver.raf.mock.calls.length).toBe(requested);
+      expect(box(container)).toHaveAttribute('data-status', 'paused');
+      expect(box(container)).toHaveAttribute('data-cycle', cycle);
+      expect(container.querySelector('canvas')).toBe(surface);
+      expect(screen.getByText(NOTE)).toBeInTheDocument();
+    });
+
+    it.each(['Play', 'Next cycle', 'Stop & reset'])('%s clears the note', (name) => {
+      const { container, show } = playing();
+      show(false);
+      show(true);
+      expect(screen.getByText(NOTE)).toBeInTheDocument();
+      click(container, name);
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
+
+    it('leaves a run the user paused as it was, with no note', () => {
+      const { container, show } = playing();
+      click(container, 'Pause');
+      const cycle = box(container).getAttribute('data-cycle');
+      show(false);
+      show(true);
+      expect(box(container)).toHaveAttribute('data-status', 'paused');
+      expect(box(container)).toHaveAttribute('data-cycle', cycle);
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
+
+    it('leaves a panel at rest at rest: the drawing and its tools are kept', () => {
+      const { container, canvas, rerender, props } = mount();
+      if (canvas === null) throw new Error('canvas did not mount');
+      drawBlinker(canvas);
+      rerender(<PreviewPanel {...props} active={false} />);
+      rerender(<PreviewPanel {...props} active />);
+      expect(container.querySelector('canvas')).toBe(canvas);
+      expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled();
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
   });
 
   it('unmount mid-run stops the loop (3.10 obligation 3)', () => {

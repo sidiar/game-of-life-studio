@@ -19,6 +19,7 @@ import { saveFailureMessage } from '@/lib/saveFailureMessage';
 import { sortLibrary } from '@/lib/organisms/sortLibrary';
 import { useOrganismDelete } from '@/lib/organisms/useOrganismDelete';
 import { useOrganismEditorModal } from '@/lib/organisms/useOrganismEditorModal';
+import { useDesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import type { WorkspaceSeedStatus } from '@/lib/gallery/useWorkspaceSeed';
 import { pickStorageFailure, UNCLASSIFIED_STORAGE_FAILURE } from '@/lib/storage/storageFailure';
@@ -74,7 +75,8 @@ export interface OrganismLibraryProps {
    * there, and an unread prop is a lie about what a component reads).
    */
   battles: BattleRepository;
-  /** The LLM designer port (Decision L.3), injected like the repositories and handed to the Editor. */
+  /** The LLM designer port (Decision L.3), injected like the repositories. Asked for its
+   * availability here, and handed to the Editor. */
   designer: OrganismDesigner;
   seedStatus: WorkspaceSeedStatus;
   /** The seed's rejection (`useWorkspaceSeed`'s `error`), classified beside the load's own. */
@@ -449,6 +451,8 @@ export default function OrganismLibrary({
     gateMounted,
     gateProps,
   } = useOrganismEditorModal('library', { onSaved, onCloneAndEdit: cloneOrganism });
+  // One answer for the page, handed to the Editor (RFC-009 Decision 10). Nothing here waits on it.
+  const availability = useDesignerAvailability(designer, { library: true, editor: editorMounted });
 
   // The gate's call site. `handleGateExited` FIRST — it is what unmounts the gate and releases
   // `inert` — then the publish, in the same event handler so React batches both into one commit:
@@ -752,6 +756,7 @@ export default function OrganismLibrary({
           battleSummaries={summaries}
           organisms={organisms}
           designer={designer}
+          availability={availability}
           onRequestDelete={onEditorRequestDelete}
           deleteError={editorDeleteError}
           onSaveSucceeded={clearEditorDeleteError}

@@ -1,0 +1,386 @@
+---
+baseline_commit: 826190c884a4ea325c6c3ecba16468020fce9531
+---
+
+# Story 8.7: The ✨ AI Tab
+
+Status: review
+
+<!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
+
+## Story
+
+As a user,
+I want the designer's results in one tab beside Preview & Test,
+so that the Editor gains help without losing space or my preview.
+
+## Acceptance Criteria
+
+1. **Given** the Editor's right column, **When** rendered, **Then** it has two tabs, Preview & Test (default) and ✨ AI, with the column's width and the breakpoints unchanged (`entry-points.md`)
+2. **Given** a drawn or running preview, **When** the user switches tabs, **Then** the preview stays mounted, pauses while hidden, keeps its pattern, generation and state, and does not resume by itself; the hidden panel is out of the tab order and the accessibility tree
+3. **Given** AI turns, **When** added, **Then** they are kept newest last for the Editor session and discarded when it closes
+4. **And** a result or failure arriving while Preview & Test is showing puts a dot with an accessible label on the ✨ AI tab until it is opened
+5. **Given** no turns, **When** the tab opens, **Then** it says what the tab does; each action's shortcut button is added by the story that delivers the action (8.8, 8.13)
+6. **Given** availability, **When** the Library or the Editor opens, **Then** `status()` is checked after first render, and again when the connection or the browser tab returns or a cap's retry time passes; when unavailable, the tab says why and manual authoring is unaffected (RFC-009 Decision 10)
+7. **And** the tab's content loads on demand, the bundle gate passes, and axe checks cover both tabs
+
+Epic context (epics.md, Epic 8): seventh of 18 stories, seventh of the names slice (8.1–8.8), and **the first Epic 8 story with UI**. Two epic-wide rules: CI never calls the real model (every test here uses `createFakeDesigner` or `routeDesigner`), and nothing in this story deploys or calls a live Worker.
+
+**Where things stand (read before planning):** Story 8.6 built the seam and nothing reads it. `createDesigner()` is called at the three page boundaries; `designer: OrganismDesigner` is a required prop of `<OrganismLibrary>`, `<BattlePage>` and `<OrganismEditorModal>`, declared and unread. The lazy port loads `apps/web/lib/designer/httpDesigner.ts` on its first method call. e2e builds have a dummy endpoint (`https://designer.e2e.invalid`) and a shared `routeDesigner(page, script)`. **No component calls the port yet: this story's `status()` is the first call from real UI**, and three items in `deferred-work.md` were handed to it for that reason (see "Deferred items this story owns").
+
+**This story delivers no ✨ action.** No request is sent, no trigger button exists, and nothing produces a turn until Story 8.8. It builds the tab, the session's turn model, the dot, the empty and unavailable states, and the availability check. AC3 and AC4 are therefore proven at unit level here; the first turn through real UI is Story 8.8's (Question 6).
+
+## Tasks / Subtasks
+
+- [x] **Task 1: bound the client's load, and reproduce the failed-load case** (deferred from 8.6; AC: 6) — FD1, FD2
+  - [x] 1.1 `apps/web/lib/designer/designerTimeouts.ts`: `STATUS_TIMEOUT_MS` moves here (constants only, no import); `httpDesigner.ts` imports and re-exports it. `designerFactory.ts` races the client's load against the caller's signal and a timer for all five methods (FD1). Tests in `designerFactory.test.ts`: a load that never settles, an abort during the load, a load that settles in time.
+  - [x] 1.2 Reproduce the failed chunk load on the static export, in a browser, with the client's chunk blocked once (FD2). Record what was seen in the Dev Agent Record **before** writing the copy of Task 4.3. Throwaway spec; do not commit it.
+- [x] **Task 2: the fake and the e2e default route** (AC: 6) — FD3, FD4
+  - [x] 2.1 `packages/test-utils/src/fakeDesigner.ts`: `statusFallback?: DesignerStatus` on `FakeDesignerScript` (FD3), parsed like the queue; tests for both the fallback and the unchanged strict default.
+  - [x] 2.2 `apps/web/e2e/support/test.ts`: a `test` that installs a default designer route for every page (FD4). Every spec imports `test` and `expect` from it. `designerPort.spec.ts` is updated where its assertions are now false (FD4).
+- [x] **Task 3: the availability hook and its owners** (AC: 6) — FD5, FD6
+  - [x] 3.1 `apps/web/lib/designer/useDesignerAvailability.ts` + test: the checks, the coalescing, the retry timer and its clamps, the abort on unmount (FD5).
+  - [x] 3.2 `<OrganismLibrary>` and `<BattlePage>` call it and pass `availability` to `<OrganismEditorModal>` as a required prop (FD6). Update the unit tests whose fake designer now gets a `status()` call.
+- [x] **Task 4: the session model and the copy** (AC: 3, 4, 5, 6) — FD7, FD8
+  - [x] 4.1 `apps/web/lib/designer/aiSession.ts` + test: the pure reducer (tab, turns, the dot) and `useAiSession()` (FD7).
+  - [x] 4.2 `apps/web/app/themes.css`: `--gol-ai`, `--gol-ai-soft`, `--gol-ai-border`; `themeTokens.test.ts` and `clinical-lab-contrast-validation.md` gain the new text pair (FD9).
+  - [x] 4.3 `apps/web/lib/designer/designerCopy.ts` + test: the availability messages and the failure-outcome messages (FD8).
+- [x] **Task 5: the tabs in the layout** (AC: 1, 2) — FD10, FD11
+  - [x] 5.1 `OrganismEditorLayout.tsx`: the right column becomes a tab strip and two always-mounted panels, controlled by props, still stateless (FD10). Update `OrganismEditorLayout.test.tsx` and the `region` queries in `OrganismEditorModal.test.tsx` and `e2e/organisms.spec.ts`.
+  - [x] 5.2 `PreviewPanel.tsx`: the `active` prop, the pause on hide, the "paused while hidden" note (FD11). Tests in `PreviewPanel.test.tsx`.
+- [x] **Task 6: the ✨ AI panel, loaded on demand** (AC: 3, 4, 5, 6, 7) — FD12
+  - [x] 6.1 `apps/web/components/organisms/editor/ai/AiTabPanel.tsx` + test: the unavailable box, the head line, the empty state, the turn list.
+  - [x] 6.2 `OrganismEditorModal.tsx`: `useAiSession()`, the guarded on-demand load of the panel, the wiring to the layout. A failed load of the panel's chunk must not unmount the Editor (FD12); test it.
+- [x] **Task 7: e2e, the bundle, the docs and the gate** (AC: 1, 2, 6, 7)
+  - [x] 7.1 `apps/web/e2e/aiTab.spec.ts` (see "What e2e proves").
+  - [x] 7.2 `npm run build:standalone`, `npm run bundle:check`; if a route grew, `npm run bundle:baseline` and commit the JSON diff. Record each route's before and after, and the gzipped size of the AI panel's chunk.
+  - [x] 7.3 Docs: `deferred-work.md` annotations (the four 8.6 items, and anything this story hands on); `docs/specs/spec-describe-an-organism/entry-points.md`'s "fixed 350px" (FD10, a one-line correction); the `designer` prop's doc comment in `OrganismEditorModal.tsx` (its first reader is now Story 8.8).
+  - [x] 7.4 `npm run ci:dev`, redirected to a file, exit code echoed (never piped). The four-browser e2e is CI's job on the pull request.
+
+## Dev Notes
+
+### Forced decisions (made here so the dev agent does not have to)
+
+- **FD1 — The load is bounded in the factory, for all five methods.** Owner decision on Story 8.6's review (2026-12-28): bounding the load is this story's. In `createLazyDesigner`, one helper awaits `client()` raced against (a) the caller's signal and (b) a timer: `STATUS_TIMEOUT_MS` for `status()`, the input's `deadlineMs` for the four requests.
+  - Timer first: `status()` → `{ status: 'unavailable' }`; a request → `{ outcome: 'timeout' }`. Signal first: `unavailable` for both (FD5 of Story 8.6: an abort is `unavailable`).
+  - The timer and the abort listener are removed on every path. The shared `loading` promise is **not** cleared by a timeout: the load may still finish, and a later call then uses it.
+  - A development warning with a cause of its own (`client_load_timeout`), beside `client_not_loaded`. Nothing in production (Decision L.4).
+  - ⚠️ `STATUS_TIMEOUT_MS` is exported by `httpDesigner.ts`, which is the lazy chunk. A value import of it from the factory puts the whole client in the first load of three routes, and only the bundle number shows it. Hence `designerTimeouts.ts`.
+  - **Not done here:** the time spent loading is not taken off the `deadlineMs` handed to the client. The caller that computes the time left is Story 8.8's; annotate the `deferred-work.md` entry.
+  - After this, `status()` can take up to 10 s in the worst case (5 s load, 5 s exchange). Accepted: nothing waits on it.
+- **FD2 — A failed client chunk: reproduce first, then the cheapest answer.** Story 8.6's second review read Turbopack's runtime and concluded that a chunk whose load failed once stays failed until a reload (`loadChunkCached` keeps the rejected promise). It was **never exercised in a browser**. Do that first: on the built export (`apps/web/out`, served as e2e serves it), abort the request for the client's chunk once (`designerPort.spec.ts` shows how to find it: the chunk that holds `refused_request`), let `status()` fail, lift the block, fire `online`, and see whether the next `status()` reaches the route.
+  - **If it recovers:** nothing to build. Correct the two comments in `designerFactory.ts` and the `deferred-work.md` entry.
+  - **If it does not (expected):** no new mechanism. The `unavailable` message of the tab ends with a second sentence that says reloading the page can help (FD8). It is shown for every `unavailable`, because the port cannot say which kind it was: `DesignerStatus` is the contract's type and gains no field, and the prop stays typed as `OrganismDesigner` (Decision L.3). Question 2.
+- **FD3 — `statusFallback` on the fake's script.** `status()` is now called by every mounted `<OrganismLibrary>`, and the fake throws past the end of its script, so about 100 existing `createFakeDesigner({})` call sites would fail. `FakeDesignerScript` gains `statusFallback?: DesignerStatus`: what `status()` answers once the `status` queue is used up. Absent, the fake throws as before, so the default stays strict. It is plain data (the script must stay serialisable for e2e), parsed with `DesignerStatusSchema` like the queue, and each call is still recorded in `calls`.
+  - In the test files, one file-local helper (for example `idleDesigner()` returning `createFakeDesigner({ statusFallback: { status: 'available' } })`) replaces the literal where a mounted component now checks. Do not weaken a test that asserts `designer.calls` equals `[]`: change it to assert that only `status` was called (`designerHandoff.test.tsx`, `designerBoundary.test.tsx` if it mounts the Library).
+- **FD4 — One default designer route for every e2e page.** With an endpoint in every e2e build, an unrouted `status()` fails to resolve `designer.e2e.invalid`, Chromium logs a console error, and the zero-console-error assertions of the existing specs trip (`deferred-work.md`, from Story 8.6).
+  - `apps/web/e2e/support/test.ts` exports `test` (Playwright's `test.extend`, with an automatic fixture that calls `routeDesigner(page, { statusFallback: { status: 'available' } })` before the test body) and re-exports `expect`. Every spec imports the two from there in place of `@playwright/test` (types still come from `@playwright/test`). An automatic fixture and not a `beforeEach` per spec: a new spec cannot forget it.
+  - A spec that needs its own script calls `routeDesigner(page, script)` again; Playwright runs the route registered last first, so the later one wins. Check that this holds in all four projects (CI).
+  - The default answers `status()` only. A `POST` still throws in the helper, so a request no spec scripted fails its test.
+  - `designerPort.spec.ts`: "`/organisms` loads with no designer request" is now false by design (the Library checks on open). For `/organisms` assert instead that the page is ready, that **the only designer request is `GET /v1/status`**, and that `gol:visitor` is still absent (`status()` mints no token). `/battle` and `/battle/new` keep the zero-request assertions: nothing is checked there until the Editor opens. The "`routeDesigner` answers a cross-origin request" test opens `/organisms` with one scripted `status` entry, which the Library now consumes first: give it a fallback.
+- **FD5 — `useDesignerAvailability`.** `apps/web/lib/designer/useDesignerAvailability.ts`:
+
+  ```ts
+  export interface DesignerAvailability {
+    /** `null` until the first answer: the ✨ features stay enabled meanwhile (RFC-009 Decision 10). */
+    readonly status: DesignerStatus | null;
+  }
+  export function useDesignerAvailability(
+    designer: OrganismDesigner,
+    surfaces: { library: boolean; editor: boolean },
+  ): DesignerAvailability;
+  ```
+
+  - **When it checks:** in an effect (so after the first render, and no render waits on it) each time `surfaces.library` or `surfaces.editor` goes from `false` to `true`; on `window`'s `online`; on `document`'s `visibilitychange` when `visibilityState` is `visible`; and when a cap's retry time has passed. The listeners exist only while a surface is open.
+  - **One check at a time.** A trigger that arrives while a check is in flight starts none and sets a flag; when the check settles, one more runs. So `online` and `visibilitychange` arriving together (a laptop waking) cost one or two calls, never a burst. `/v1/status` goes through the Worker's IP throttle, and a throttled status answers `unavailable`.
+  - **The retry timer.** For `budget_exhausted`, a timer of `retryAfterSeconds` runs one check. Clamp it: at least `MIN_RECHECK_MS` (30,000), so a `retryAfterSeconds` of 0 cannot loop; at most `MAX_RECHECK_MS` (3,600,000). ⚠️ `setTimeout` takes a signed 32-bit delay: the monthly cap's retry can be 31 days, which overflows and fires at once, in a loop. A clamped timer that fires early finds `budget_exhausted` again and re-arms.
+  - **`not_configured` is final.** After that answer the hook removes its listeners and checks no more: the value is inlined at build time.
+  - **Stale answers.** Each check has its own `AbortController`; unmount, or both surfaces closing, aborts it and no state is set afterwards. `status` keeps its last value while a new check is in flight (no flicker to `null`).
+  - `setState` only in the check's `then`, never synchronously in the effect body (`react-hooks/set-state-in-effect`).
+  - `import type` only from `@gol/designer`. This file is in the first load of `/organisms`, `/battle` and `/battle/new`.
+  - **Not here (Story 8.8):** "a request that ends in `budget_exhausted` disables the triggers at once". The hook will gain a way for a caller to report an outcome; do not add a function nothing calls.
+- **FD6 — Who owns the check: the component that renders the Editor.** `<OrganismLibrary>` calls `useDesignerAvailability(designer, { library: true, editor: editorMounted })`; `<BattlePage>` calls it with `{ library: false, editor: organismEditorMounted }`. Each passes the result to `<OrganismEditorModal>` as `availability: DesignerAvailability`, **required** (Story 8.6's FD10 reasoning: an optional prop lets a page forget it).
+  - One state per page, so Story 8.17's Library trigger and the Editor's triggers cannot disagree.
+  - On `/battle` and `/battle/new` nothing is checked, and the client's chunk is not loaded, until the Editor opens. A battle that never opens the Editor never calls the endpoint.
+  - The modal still does not read `designer` (its first reader is Story 8.8); update that prop's doc comment. Do not destructure it.
+  - `useOrganismEditorModal.ts` is unchanged.
+- **FD7 — The session model.** `apps/web/lib/designer/aiSession.ts`, pure, no React in the reducer:
+
+  ```ts
+  export type EditorSideTab = 'preview' | 'ai';
+  export type AiTurnContent =
+    | { kind: 'text'; text: string }
+    | { kind: 'progress'; text: string }
+    | { kind: 'failure'; outcome: DesignerFailureOutcome; retryAfterSeconds?: number };
+  export interface AiTurn {
+    id: string;              // minted by the caller (crypto.randomUUID()), so the reducer stays pure
+    from: 'user' | 'ai';
+    label: string;           // the mock's `.who` line, e.g. "You · ✨ Suggest names", "✨ AI"
+    content: AiTurnContent;
+  }
+  export interface AiSessionState {
+    tab: EditorSideTab;
+    turns: readonly AiTurn[];   // newest last
+    hasNew: boolean;            // the dot
+    aiOpened: boolean;          // the ✨ AI tab has been shown at least once: the panel's chunk is wanted
+  }
+  // actions: selectTab(tab) · addTurn(turn) · settleTurn(id, content)
+  ```
+
+  - **The dot (AC4):** `hasNew` becomes `true` when a turn `from: 'ai'` whose content is not `progress` is added or settled while `tab === 'preview'`. A user turn and a progress turn never set it. `selectTab('ai')` clears it and sets `aiOpened`.
+  - `settleTurn` replaces the content of the turn with that id, in place (a progress turn becomes its result, the mock's `progressTurn`). An unknown id changes nothing.
+  - `useAiSession(initialTab = 'preview')` wraps it in `useReducer` and lives in the modal, so the history is discarded when the modal unmounts (RFC-009 Decision 10). Nothing is persisted, and nothing reaches `OrganismDraft`: the session is not part of the dirty diff.
+  - Later stories add content kinds (names, explanation, draft) to the union. Keep the renderer a `switch` with no `default` branch that returns silently, so a new kind is a compile error.
+  - The modal passes `turns`, `tab`, `hasNew`, `aiOpened` and `selectTab` on. `addTurn` and `settleTurn` are returned by the hook and first called in Story 8.8.
+- **FD8 — The copy, one module.** `apps/web/lib/designer/designerCopy.ts`, pure, tested on a table. Wording is from `failure-modes.md`, RFC-009 Decision 3 and the approved mock; all of it is suitable for children and shows no raw error.
+  - `availabilityMessage(status: DesignerStatus | null): { title: string; body: string } | null`: `null` for `null` and `available`.
+    - `not_configured`: "✨ AI isn't set up in this build." / "You can still build and edit organisms by hand."
+    - `budget_exhausted`: "✨ AI is resting until tomorrow." or "… until next month." / "The limit has been reached, so the ✨ features are off until then. You can still build and edit organisms by hand." Tomorrow when `retryAfterSeconds <= 86_400`, otherwise next month (on the last day of a month the monthly cap also ends tomorrow, so the rule is true both ways).
+    - `unavailable`: "The organism designer is resting right now." / "You can still build one by hand." plus, if FD2 reproduced, "If it stays this way, reloading the page can help."
+  - `failureMessage(outcome: DesignerFailureOutcome, retryAfterSeconds?: number): string`, a `Record` keyed by every failure outcome so a new id is a compile error. `injection` reads as `off_topic`; `timeout` as `unavailable`; `budget_exhausted` uses the same tomorrow / next month rule. Story 8.8 tests each outcome through a real request; here the table test is enough.
+  - The mock's "Rule checks still work: they don't need AI" is Story 8.13's, when rule checks exist.
+- **FD9 — The AI accent is a token (mock review point R1, approved 2026-11-01).** `--gol-ai: #c792ff`, used only on ✨ surfaces. With it: `--gol-ai-soft` (`rgb(199 146 255 / 0.08)`, the AI turn's background) and `--gol-ai-border` (`rgb(199 146 255 / 0.45)`). On bare `:root` in `themes.css`, like every Clinical Lab value; a raw hex anywhere else is a lint error (AR-46). Add `ai` to the text-pair loop of `themeTokens.test.ts` (it must clear 4.5:1 on the three backgrounds; record the measured ratios) and the rows to `clinical-lab-contrast-validation.md`. No JS colour math (Decision J): the two alpha values are authored.
+- **FD10 — The layout.** `OrganismEditorLayout` stays stateless and gains: `sideTab: EditorSideTab`, `onSideTabChange(tab)`, `ai?: ReactNode`, `aiHasNew: boolean`. `preview` keeps its meaning.
+  - **MUI `Tabs` and `Tab`** (RFC-009 Decision 10 names them; RFC-003 Decision 5: MUI's roles and keyboard handling), imported per component (`@mui/material/Tabs`, `@mui/material/Tab`, AR-35). This file is inside the Editor's lazy chunk, so they are not first-load. v9.3.1 styles the indicator through `slots` / `slotProps`: read `node_modules/@mui/material/Tabs/Tabs.d.ts`, not memory. `variant="fullWidth"`, no ripple, **no transition** on the indicator or the tab (the house's axe-mid-fade rule: a scan that lands during a colour transition measures an unsettled state). Manual activation (MUI's default): an arrow key moves focus, Enter or Space selects, so arrowing across the strip does not pause a running preview.
+  - **DOM.** The right column stays a `<section>`, now `aria-label="Preview and AI"`, a flex column with no scroll of its own: the tab strip, then two `role="tabpanel"` elements, each `aria-labelledby` its tab and each its own scroll container (`flex: 1; min-height: 0; overflow-y: auto`). The `<h3>` "Preview & Test" and its description line go: the tab is the label (the mock has neither). The other two columns are unchanged.
+  - **Both panels are always in the DOM.** The inactive one has the `hidden` attribute (AC2). ⚠️ A `styled()` element with its own `display` beats the browser's `[hidden] { display: none }`: add `'&[hidden]': { display: 'none' }`, or the hidden panel stays visible and in the tab order.
+  - **Widths and breakpoints: untouched.** `400px`, `350px` under `COMPRESS`, nothing under `FOLD`. Keep the panel's inner padding at `30px` so the preview's inner width, which `TransportControls` was sized for, does not move. `entry-points.md` says "fixed 350px": it is stale against the code, and the AC ("unchanged") wins; correct that phrase (Task 7.3).
+  - **Accessible names.** Tabs: "Preview & Test" and "✨ AI". With the dot: "✨ AI, new result" (a visually hidden span inside the tab's label; the dot itself is `aria-hidden`). The dot is 8px, `--gol-ai`, no glow animation.
+  - The AI tabpanel gets `tabIndex={0}`: with no focusable content yet it is a scrollable region a keyboard cannot reach (axe `scrollable-region-focusable`). The preview panel has controls and needs none.
+  - **What this breaks, mechanically:** every `getByRole('region', { name: 'Preview & Test' })` (about 17 in `OrganismEditorModal.test.tsx`, `e2e/organisms.spec.ts`'s `preview` helpers and its Story 4.4 geometry tests, `OrganismEditorLayout.test.tsx`'s three region names and three headings). Content queries become `getByRole('tabpanel', { name: 'Preview & Test' })`; the column's box is the region "Preview and AI". The geometry assertions themselves (widths, no shared scroll, no horizontal overflow) must pass unchanged: they are AC1's proof.
+- **FD11 — `PreviewPanel` pauses when hidden.** New prop `active: boolean`.
+  - When `active` goes `false` while `sim.status === 'playing'`, call `sim.pause()`. An effect keyed on `active` is the right form here: stopping the RAF loop is synchronisation with an external system, and the panel takes no callback from outside (M3). Read `status` and `pause` as the existing `handlePlayPause` does (the three members, never `sim`).
+  - ⚠️ `pause()` throws with no live session (`requireSession`). Call it only when the status is `playing`.
+  - It never resumes: when `active` returns, the run is paused at the cycle it reached, on the run canvas (`atRest` is false), and Play is the user's.
+  - A note under the transport, in `RunHint`'s clothes, "Paused while hidden: pattern and cycle kept." (the mock's `.paused-note`), set by that pause and cleared by the next Play, Step or Stop. Panel state, never on the draft.
+  - A panel at rest, or paused by the user, is untouched by a tab switch: no note, no state change.
+  - ⚠️ `hidden` is `display: none`, so `<PetriDishCanvas>`'s `ResizeObserver` reports 0×0 and then the real box again, and both dish variants call `renderer.resize`. The renderer returns early for a zero box (`gridRenderer.ts`, `drawWidth <= 0`), and the resize on return repaints. jsdom has no `ResizeObserver`, so **only e2e can show this**: after a round trip through ✨ AI the drawn pattern, and a paused run's frame, must still be painted (the smoke idiom is `getImageData` in `e2e/battleRoute.spec.ts`; never a pixel snapshot).
+- **FD12 — The ✨ AI panel loads on demand, and its load cannot take the Editor down.** `components/organisms/editor/ai/AiTabPanel.tsx` is fetched by `import()` the first time `aiOpened` is true; until it arrives the tabpanel shows a one-line "Loading ✨ AI…".
+  - ⚠️ A bare `next/dynamic` here is wrong. Its failed import throws during render, there is no error boundary in this app, and Next's global error page would replace an Editor that may hold an unsaved draft. Offline is exactly when this happens. Load it so that a rejection is a **state** ("✨ AI could not be loaded. Your organism is safe; save it, then reload the page.") and the rest of the Editor keeps working. RFC-009 Decision 10 allows `next/dynamic` or `import()`.
+  - Once loaded it stays mounted, so the history's scroll position survives a tab switch. The turns themselves are in the modal's state and survive either way.
+  - **`AiTabPanel` props:** `availability`, `turns`. It renders, top to bottom: a `role="status"` region that is always mounted and holds the unavailable box when `availabilityMessage` is not `null` (always mounted, so a message that appears while the tab is showing is announced; the Editor's own dialog is not inert); the head line "Results from ✨ actions on this organism. This history is cleared when you close the editor."; then either the empty state or the turns.
+  - **Empty state (AC5):** the ✨ glyph and "AI can explain how this organism behaves or suggest names for it." No buttons: Story 8.8 adds Suggest names, Story 8.13 adds Explain. No "use the ✨ buttons in Basic Information" either: there are none yet.
+  - **Turns:** a list with `role="log"` and an accessible name, newest last, scrolled to the end when a turn is added. A user turn and an AI turn are styled as the mock's `.turn-user` / `.turn-ai`; `progress` shows its text, `failure` shows `failureMessage(...)`. Exercised by the panel's unit test with turns passed as props.
+  - Plain elements in `styled()` with `--gol-*` tokens, the Editor's house style; no transitions.
+
+### What exists: read these before writing a line
+
+| File | Why |
+|---|---|
+| `docs/planning-artifacts/ux-designs/ux-GameOfLife-2026-05-27/clinical-lab-theme/ai-features.html` | The approved mock: `.tabs`, `.tab`, `.badge-dot`, `.pane`, `.ai-head`, `.turn-user`, `.turn-ai`, `.empty-ai`, `.unavail`, `.paused-note`, `setTab()`. Open it in a browser; scenarios 5 and 6 are this story. |
+| `docs/specs/spec-describe-an-organism/entry-points.md`, `failure-modes.md` | "The ✨ AI tab" and "Every trigger"; the messages. |
+| `apps/web/components/organisms/editor/OrganismEditorLayout.tsx` (+ test) | FD1–FD6 of Story 4.4 in its header: CSS tiers, no shared scroll, the `min-*: 0` chain. |
+| `apps/web/components/organisms/editor/PreviewPanel.tsx` (+ test) | `atRest`, the roster rule, `handlePlayPause`, `RunHint`. |
+| `apps/web/components/organisms/editor/OrganismEditorModal.tsx` (lines 1–60, 127–176, 482–530, 1136–1230) | Static imports inside the lazy chunk, the `designer` prop, where the layout is rendered. |
+| `apps/web/lib/designerFactory.ts` (+ test), `apps/web/lib/designer/httpDesigner.ts` | `client()`, the two ⚠️ comments this story settles, `STATUS_TIMEOUT_MS`. |
+| `apps/web/lib/battle/useSimulation.ts` (lines 460–500) | `pause()`, `requireSession`. |
+| `apps/web/components/PetriDishCanvas.tsx` (lines 395–455, 895–925) | The resize observers a hidden panel triggers. |
+| `packages/test-utils/src/fakeDesigner.ts`, `apps/web/e2e/support/designerRoute.ts` | The script format; the strict route helper. |
+| `apps/web/components/organisms/OrganismLibrary.tsx` (lines 440–455, 734–760), `apps/web/components/battle/BattlePage.tsx` (lines 1150–1156, 1676–1692) | Where `editorMounted` / `organismEditorMounted` come from and where the modal is rendered. |
+| `apps/web/lib/themeTokens.test.ts`, `apps/web/app/themes.css` | How a token is added and gated. |
+
+**Current state → what changes → what must be preserved:**
+
+- `OrganismEditorLayout`: three columns with an `<h3>` each → the third is tabs. Preserve: DOM order, the two other columns byte for byte, every width and breakpoint, one scroll container per column or panel, no layout state in React.
+- `PreviewPanel`: unaware of visibility → pauses when inactive. Preserve: M3 isolation (no repository, no callback into the draft), the at-rest roster rule, every existing control and test.
+- `OrganismEditorModal`: gains `availability` and the session. Preserve: the draft, the dirty diff, Save, the close guard, the footer; a create, edit and battle-origin session behave exactly as before with the Preview & Test tab showing.
+- `OrganismLibrary`, `BattlePage`: one hook call and one prop each. Preserve: no page waits on the endpoint; `/battle` makes no designer request without the Editor.
+- `designerFactory.ts`: an unbounded load → a bounded one. Preserve: `import type` only from `@gol/designer`; no storage, network or timer at construction.
+- `createFakeDesigner`: Preserve its strict default and every existing test.
+
+### Architecture compliance
+
+- **Decision L.1:** the Editor, the preview and Save work with the endpoint unreachable or not configured. The tab says why and nothing else changes. A failed chunk (the client's or the panel's) never unmounts the Editor.
+- **Decision L.3 / AR-2 / AR-27:** no component imports `createDesigner`, `createHttpDesigner` or `DESIGNER_ENDPOINT`. The hook receives the port as a parameter; the modal receives data (`availability`).
+- **Decision L.4:** `status()` sends no token and no text. No log in production.
+- **RFC-009 Decision 10:** both panels mounted, `hidden` on the inactive one, the preview pauses and does not resume, the history is the modal's local state, `status()` after first render.
+- **M3 / RFC-005 Decision 5:** the preview stays a second isolated `useSimulation`; `active` is the only new input.
+- **Three state categories:** the session and the availability are ephemeral UI state (`useReducer` / `useState`). No Context, no store, no module-level value.
+- **AR-3 / AR-35:** first load gains the availability hook and the timeouts module only. The tab strip, the session model, the copy and the panel are in the Editor's lazy chunk or behind it.
+- **Decision J / AR-46:** the three new tokens are in `themes.css`; no hex elsewhere; no second theme object.
+- Comments say why and cite ids as the specs spell them (`RFC-009`, `Decision L`, `M3`, `AR-35`, `Story 8.7`); `npm run spec:check` fails on an id that resolves to nothing.
+
+### Library / framework notes
+
+- No new dependency. MUI 9.3.1 (`Tabs`, `Tab` are in `@mui/material`), React 19.2.7, Next 16.2.10.
+- `window` `online` and `document` `visibilitychange` are the browser's; in jsdom dispatch them by hand (`window.dispatchEvent(new Event('online'))`; for visibility, define `document.visibilityState` and dispatch `visibilitychange`). `vi.useFakeTimers()` for the retry timer and the load bound.
+- `navigator.onLine` is not read: `status()` already resolves `unavailable` offline (RFC-009 Decision 2), and one source is enough.
+- The live-region rule of `project-context.md` (a region created while a dialog is open is never announced) concerns the page **behind** a dialog. The tab's regions are inside the Editor's own dialog, which is not inert. Keep each region mounted and change its content.
+
+### Testing standards
+
+- `apps/web` has no coverage gate; `packages/test-utils` is ~80% aggregate. Do not write a test to raise a number.
+- Never hand-roll a fake designer: `createFakeDesigner` from `@gol/test-utils`.
+- The hook's tests assert the number of `status` calls (`designer.calls`) for each trigger, for two triggers at once, after unmount, and after `not_configured`; and the timer at both clamps.
+- The reducer is tested as a pure function; the dot's rule on a table (which turn, which tab).
+- Layout: the hidden panel has `hidden`, is absent from `getByRole` queries, and its controls are not reachable; the selected tab has `aria-selected="true"`.
+- The Playwright projects run at 1280×720 and 1194×834, both in the compressed tier. The full tier (≥ 1400) and the fold are reached only with `page.setViewportSize` before `goto`; the existing Story 4.4 tests already do it and must stay green.
+- axe: scan with each tab showing, after the dialog's fade has ended (the `settled` helper in `organisms.spec.ts`), and once more with the unavailable box showing.
+
+### What e2e proves (`apps/web/e2e/aiTab.spec.ts`)
+
+1. The Editor opens from `/organisms` with two tabs and Preview & Test selected; from a battle's roster too.
+2. Draw, Play, wait for the cycle to pass 0, switch to ✨ AI: the preview panel is hidden, `data-status` is `paused`. Wait, switch back: `data-cycle` is the value it had, the note shows, the canvas is still painted, and the run does not move until Play.
+3. Draw without playing, switch away and back: the drawing tools still work and the pattern is still painted.
+4. With `status` scripted `budget_exhausted` (and separately `unavailable`), the ✨ AI tab shows the reason; the name can still be edited and Save still works. With the default route, the tab shows the empty state.
+5. axe on both tabs, and with the unavailable box.
+6. Opening the Library makes exactly one `GET /v1/status` and no `POST`; `gol:visitor` stays absent.
+
+Keep it to one spec. Chromium only locally (`npm run ci:dev`).
+
+### Project Structure Notes
+
+- New: `apps/web/lib/designer/{designerTimeouts,useDesignerAvailability,aiSession,designerCopy}.ts` with tests; `apps/web/components/organisms/editor/ai/AiTabPanel.tsx` with its test (`editor/ai/` is new, and later stories' turn components go there); `apps/web/e2e/support/test.ts`; `apps/web/e2e/aiTab.spec.ts`.
+- camelCase file names, never dotted. Components PascalCase.
+- Variance from RFC-009 Decision 10: it says the dot is "a visually hidden-labelled badge"; this story uses a plain styled dot with a hidden span, not MUI `Badge` (one more component for an 8px circle). Say so in the Dev Agent Record.
+- Variance from `entry-points.md`: the column is 400px / 350px, not "fixed 350px" (FD10).
+
+### What NOT to build
+
+- Any ✨ trigger, shortcut button, request, name pick, explanation, or the free-text input (Stories 8.8, 8.13, 8.16–8.18).
+- GoatCounter events (`ai/use/*`, Story 8.8).
+- A way to report a request's outcome into the availability hook (Story 8.8).
+- `requestCreateFromDraft`, a default tab of ✨ AI, the prompt as a first turn (Story 8.16). `useAiSession` takes an initial tab so that story has nothing to reshape.
+- A Context for the designer or its availability, a module-level cache of the status, a `window` test hook.
+- A second retry mechanism for chunks, a page reload from code, a service worker.
+- Any change to `@gol/designer`, to the Worker, to `httpDesigner.ts` beyond moving one constant.
+- Any deploy, any call to a live Worker, the repository variable.
+
+### Deferred items this story owns (`deferred-work.md`, "Deferred from: Story 8-6")
+
+- **Settled here:** the default designer route for e2e (FD4); a chunk load that never settles (FD1); the time to load the client outside the deadline, as far as the bound goes (FD1; the rest is annotated for Story 8.8); a failed chunk load that lasts until a reload (FD2: reproduced, then the copy, or corrected if it recovers). Annotate each with the date and what was done.
+- **Still open, do not touch:** the fractional `deadlineMs` (Story 8.8), the client timer's headroom, the diagnostic's issue path, `.env.local` in Turborepo's hash, the lint ban's scope.
+
+### Previous story intelligence (Stories 8.1–8.6)
+
+- Review rounds on this epic are long (8.2: six, 8.3: five, 8.6: three). The recurring findings: a rule stated in prose with no mechanical check, a test that passes vacuously, and a doc that says one thing in two places. Hence the control assertions asked for above (the hidden panel is really hidden; the `/organisms` request list is exactly one `GET`).
+- Story 8.6's review found that a claim about the bundler ("the next call tries again") was true of the code and false of the shipped build, and that the unit test could not tell (`vi.doMock` runs its factory on every import). FD2 exists because of it: check the built export, in a browser.
+- `turbo` caches `typecheck` / `test` without their dependencies' sources (`deferred-work.md`): after changing `packages/test-utils`, run the dependants' tests with `--force` before trusting a green.
+- A pipe swallows the gate's exit code: redirect `npm run ci:dev` to a file.
+- After a local e2e run `apps/web/out` holds the dummy-endpoint build; `bundle:baseline` must always follow a fresh `npm run build:standalone`.
+- `reuseExistingServer` is on locally: a server left on port 4173 from an older build makes new specs fail for no visible reason.
+
+### Git intelligence
+
+- `main` is at `826190c` (PR #126, Story 8.6). Its commits touch `apps/web/lib/designer*`, the three pages, the two components and the modal's props, `packages/persistence`, `eslint.config.mjs`, the e2e support folder.
+- Commit style on story branches: `feat:` / `fix:` / `docs:` with `(story 8.7)`.
+- Bundle baselines (`scripts/bundle-baselines.json`, bytes gzipped): `/` 353,974, `/battle` 330,299, `/battle/new` 330,105, `/organisms` 318,060, `/settings` 316,868, `/about` 234,662. Expect the three Editor routes to move by about 1 KB (the hook and the timers). A move of several KB means MUI `Tabs`, the copy or the panel reached first load through a static import from `OrganismLibrary.tsx`, `BattlePage.tsx` or `useOrganismEditorModal.ts`; `/`, `/settings` and `/about` should not move.
+
+### Questions for Sidiar (saved for the end; each has a default applied, none blocks a task)
+
+1. **A release between 8.7 and 8.8 shows a tab with nothing to do.** After this story the Editor has a ✨ AI tab that names two actions no button starts, and in a build with no endpoint (production today: the repository variable `DESIGNER_ENDPOINT` does not exist) it says "✨ AI isn't set up in this build". Default: build it as the spec says (RFC-009 Decision 3: the tab is shown and says why), and do not tag a `v*` until Story 8.8 is merged and the variable exists. The alternative is to hide the tab when the status is `not_configured`, which is a change to RFC-009 Decision 3.
+2. **A client chunk that failed to load (FD2).** Default: reproduce it in a browser; if it does last until a reload, the `unavailable` message gains one sentence about reloading, shown for every `unavailable`, and no mechanism is added. The alternative is a real recovery (a second way to fetch the client), which Story 8.6's review priced as new first-load code.
+3. **Who owns the availability check (FD6).** Default: `<OrganismLibrary>` and `<BattlePage>`, one state per page, passed to the modal as a required prop; on a battle page nothing is checked until the Editor opens. The alternative, the modal checking for itself, gives two states on `/organisms` once Story 8.17 adds the Library's trigger.
+4. **Test plumbing (FD3, FD4).** Default: `statusFallback` on the fake's script, and one shared e2e `test` with a default route, which changes the import line of every spec. The alternative is a `beforeEach` in each spec that opens the Library or the Editor.
+5. **The right column loses its heading (FD10).** "Preview & Test" stops being an `<h3>` and a region name and becomes a tab; the column's region is named "Preview and AI". Default: as the mock shows. About 30 test queries change with it.
+6. **AC3 and AC4 are proven by unit tests only.** Nothing in this story produces a turn, so the history and the dot cannot be driven through the app until Story 8.8. Default: accept that, and Story 8.8's e2e covers both.
+7. **MUI `Tabs` in the Editor (FD10).** RFC-009 Decision 10 names it; the Editor's own chrome is otherwise plain `styled()` elements. Default: follow the RFC, with transitions and ripple off. Say so if you would rather have a hand-built tab strip in the house style.
+
+### References
+
+- [Source: docs/planning-artifacts/epics.md — Epic 8, Story 8.7 (lines 1845–1859); Stories 8.6, 8.8, 8.13, 8.16–8.18 for the boundaries]
+- [Source: docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md — Decision 2 (port, `status()`, e2e), Decision 3 (not configured), Decision 9 (events, not this story), Decision 10 (the tab, availability, bundle)]
+- [Source: docs/planning-artifacts/architecture.md — Decision L (L.1, L.3, L.4, L.5), Decision J, M3]
+- [Source: docs/specs/spec-describe-an-organism/entry-points.md — "The ✨ AI tab", "Every trigger"; failure-modes.md; delivery-order.md step 0; .decision-log.md (2026-11-01: R1–R4, variant B, the dot)]
+- [Source: docs/planning-artifacts/ux-designs/ux-GameOfLife-2026-05-27/clinical-lab-theme/ai-features.html — the approved mock]
+- [Source: docs/project-context.md — the LLM carve-out, the read-point rule, "Repositories are injected", the three state categories, the live-region trap, the Playwright viewports, the bundle growth gate]
+- [Source: docs/implementation-artifacts/8-6-browser-client-injected-port.md — FD9, FD10, FD12, the three reviews; deferred-work.md — "Deferred from: Story 8-6"]
+- [Source: apps/web/components/organisms/editor/OrganismEditorLayout.tsx, PreviewPanel.tsx, OrganismEditorModal.tsx; apps/web/lib/designerFactory.ts; apps/web/lib/battle/useSimulation.ts; apps/web/components/PetriDishCanvas.tsx; packages/test-utils/src/fakeDesigner.ts; apps/web/e2e/support/designerRoute.ts; packages/designer/src/outcomes.ts]
+
+## Dev Agent Record
+
+### Agent Model Used
+
+Claude Opus 5.6 (claude-opus-5-6)
+
+### Debug Log References
+
+- **FD2, reproduced (Task 1.2, recorded before the copy of Task 4.3 was written).** Throwaway Playwright spec, Chromium, static export served as e2e serves it. The one chunk of `out/` that holds `refused_request` was aborted on its first request (`internetdisconnected`) while `/organisms` made its check on open: `status()` resolved, no call reached the route. The block was then lifted and `online` fired three times, 1.5 s apart: **the chunk was never requested again** (1 request in all) and no `status()` reached the route. After `page.reload()` the chunk loaded and `/v1/status` was asked. A failed client chunk therefore lasts until a reload, as Story 8.6's review read from Turbopack's runtime. Outcome per FD2: the `unavailable` message gains the reload sentence; no mechanism added.
+
+- **Bundle (gzipped first load, before → after):** `/` 353,974 → 354,083; `/battle` 330,299 → 331,019; `/battle/new` 330,105 → 330,829; `/organisms` 318,060 → 318,765; `/settings` 316,868 → 316,869; `/about` 234,662 unchanged. Baseline refreshed from a fresh `build:standalone`. The ✨ AI panel's own chunk: 1,740 bytes gzipped (panel and copy).
+- **Contrast:** `--gol-ai` 8.47 / 7.45 / 6.81 on bg-primary / secondary / hover. On an AI turn's fill, `--gol-text-tertiary` measures 4.41 and is not used there.
+- **`npm run ci:dev`: exit 0** (redirected to a file). `apps/web` 3,084 unit tests passed; Chromium e2e 355 passed (2.3m); bundle and bench gates passed. An earlier run failed in `test:coverage` on three `apps/web` timing failures (`OrganismEditorModal` (12), `OrganismLibrary` (a2), `RulesEditor` "Space on ✕") while other suites ran on the machine; alone, those three files pass, with the same per-test times with and without this story's changes. A forced uncached `turbo run typecheck test` likewise timed out on two `designer-endpoint` tests (`requestShape.test.ts`, 5 s limit), code this story does not touch.
+
+### Completion Notes List
+
+- FD1: `withClient` in `designerFactory.ts` bounds the load for all five methods; `STATUS_TIMEOUT_MS` lives in `designerTimeouts.ts` and is re-exported by `httpDesigner.ts`.
+- FD2: reproduced (above). The `unavailable` message carries the reload sentence; the two comments in `designerFactory.ts` now state what was seen.
+- FD3 / FD4: `statusFallback`; automatic default route in `e2e/support/test.ts`, imported by all specs. `BattlePage` suites that never open the Editor keep the strict fake, which proves the page asks nothing without it.
+- FD5 / FD6: `useDesignerAvailability`, called by `<OrganismLibrary>` and `<BattlePage>`. Two surfaces opening in one render cost one check.
+- FD7 / FD8: `aiSession.ts`, `designerCopy.ts`. A `budget_exhausted` failure whose optional `retryAfterSeconds` is absent says "resting for now" and names no day (the story's rule has no answer for it). The wording of `unsafe` is mine: `failure-modes.md` gives a tone, not a sentence.
+- FD10 / FD11: layout tabs and the preview's `active` prop as specified; the note is render-phase state, because a `setState` in the pausing effect is a lint error.
+- FD12: the guarded load is a component of its own, `ai/LazyAiTabPanel.tsx`, rather than code in the modal.
+- **Variance, `AiTabPanel` props:** a third prop, `active`. A turn that arrives while the tab is hidden cannot scroll a `display: none` panel, so the scroll to the end waits until the tab shows. FD12 lists two props.
+- **Variance, RFC-009 Decision 10:** the dot is a plain styled span with a visually hidden name, not MUI's `Badge` (one more component for an 8px circle).
+- **Variance, `entry-points.md`:** the column is 400px, 350px below 1400px; the "fixed 350px" phrase is corrected.
+- AC3 and AC4 are proven by unit tests only: nothing in this story produces a turn (Question 6).
+- Not verified here: Firefox, WebKit and the tablet project, including that the route registered last wins there (FD4). CI's browser matrix covers both.
+- The seven questions for the owner are implemented with their defaults and stay open.
+
+### File List
+
+- `apps/web/app/themes.css`
+- `apps/web/components/battle/BattlePage.createOrganism.test.tsx`
+- `apps/web/components/battle/BattlePage.editOrganism.test.tsx`
+- `apps/web/components/battle/BattlePage.tsx`
+- `apps/web/components/organisms/OrganismLibrary.test.tsx`
+- `apps/web/components/organisms/OrganismLibrary.tsx`
+- `apps/web/components/organisms/editor/OrganismEditorLayout.test.tsx`
+- `apps/web/components/organisms/editor/OrganismEditorLayout.tsx`
+- `apps/web/components/organisms/editor/OrganismEditorModal.test.tsx`
+- `apps/web/components/organisms/editor/OrganismEditorModal.tsx`
+- `apps/web/components/organisms/editor/PreviewPanel.test.tsx`
+- `apps/web/components/organisms/editor/PreviewPanel.tsx`
+- `apps/web/components/organisms/editor/ai/AiTabPanel.test.tsx` (new)
+- `apps/web/components/organisms/editor/ai/AiTabPanel.tsx` (new)
+- `apps/web/components/organisms/editor/ai/LazyAiTabPanel.test.tsx` (new)
+- `apps/web/components/organisms/editor/ai/LazyAiTabPanel.tsx` (new)
+- `apps/web/components/organisms/editor/ai/aiPanelLoadFailure.test.tsx` (new)
+- `apps/web/components/organisms/editor/designerHandoff.test.tsx`
+- `apps/web/e2e/about.spec.ts`
+- `apps/web/e2e/aiTab.spec.ts` (new)
+- `apps/web/e2e/analytics.spec.ts`
+- `apps/web/e2e/appShell.spec.ts`
+- `apps/web/e2e/battleRoute.spec.ts`
+- `apps/web/e2e/createBattle.spec.ts`
+- `apps/web/e2e/createOrganismFromBattle.spec.ts`
+- `apps/web/e2e/deleteBattle.spec.ts`
+- `apps/web/e2e/designerPort.spec.ts`
+- `apps/web/e2e/editOrganismFromBattle.spec.ts`
+- `apps/web/e2e/gallery.spec.ts`
+- `apps/web/e2e/home.spec.ts`
+- `apps/web/e2e/loadPreset.spec.ts`
+- `apps/web/e2e/notFound.spec.ts`
+- `apps/web/e2e/organisms.spec.ts`
+- `apps/web/e2e/presetLink.spec.ts`
+- `apps/web/e2e/settings.spec.ts`
+- `apps/web/e2e/smallScreenGate.spec.ts`
+- `apps/web/e2e/storageCorruption.spec.ts`
+- `apps/web/e2e/support/test.ts` (new)
+- `apps/web/lib/designer/aiSession.test.ts` (new)
+- `apps/web/lib/designer/aiSession.ts` (new)
+- `apps/web/lib/designer/designerCopy.test.ts` (new)
+- `apps/web/lib/designer/designerCopy.ts` (new)
+- `apps/web/lib/designer/designerTimeouts.ts` (new)
+- `apps/web/lib/designer/httpDesigner.ts`
+- `apps/web/lib/designer/useDesignerAvailability.test.ts` (new)
+- `apps/web/lib/designer/useDesignerAvailability.ts` (new)
+- `apps/web/lib/designerFactory.test.ts`
+- `apps/web/lib/designerFactory.ts`
+- `apps/web/lib/organisms/useOrganismEditorModal.test.tsx`
+- `apps/web/lib/themeTokens.test.ts`
+- `docs/implementation-artifacts/8-7-the-ai-tab.md` (new)
+- `docs/implementation-artifacts/clinical-lab-contrast-validation.md`
+- `docs/implementation-artifacts/deferred-work.md`
+- `docs/implementation-artifacts/sprint-status.yaml`
+- `docs/specs/spec-describe-an-organism/entry-points.md`
+- `packages/test-utils/src/fakeDesigner.test.ts`
+- `packages/test-utils/src/fakeDesigner.ts`
+- `scripts/bundle-baselines.json`
+
+### Change Log
+
+- 2026-12-28: Story 8.7 implemented; status → review.
+
+Dev Model: opus   # architecture-shaping: the first ✨ UI; the session and turn model, the availability hook and its owner, the tabbed layout, the fake's status fallback and the shared e2e fixture are picked here, and Stories 8.8, 8.13 and 8.16–8.18 build on them
+Proposed lane gate: none

@@ -159,6 +159,41 @@ describe('createFakeDesigner', () => {
     );
   });
 
+  it('answers status() from statusFallback once its queue is used up, and records each call', async () => {
+    const script: FakeDesignerScript = {
+      status: [{ status: 'unavailable' }],
+      statusFallback: { status: 'budget_exhausted', retryAfterSeconds: 60 },
+    };
+    const designer = createFakeDesigner(JSON.parse(JSON.stringify(script)) as FakeDesignerScript);
+    const answers = [];
+    for (let i = 0; i < 3; i += 1) answers.push(await designer.status(signal));
+    expect(answers).toEqual([script.status?.[0], script.statusFallback, script.statusFallback]);
+    expect(answers[1]).not.toBe(answers[2]);
+    expect(designer.calls).toEqual(Array(3).fill({ method: 'status', signal }));
+  });
+
+  it('stays strict without statusFallback, and with it for every other method', async () => {
+    const strict = createFakeDesigner({ status: [{ status: 'available' }] });
+    await strict.status(signal);
+    await expect(strict.status(signal)).rejects.toThrow('status was called 2 time(s)');
+    const designer = createFakeDesigner({ statusFallback: { status: 'available' } });
+    await expect(designer.suggestNames(namesRequest, signal)).rejects.toThrow(
+      'suggestNames was called 1 time(s), but the script has 0 answer(s) for it',
+    );
+  });
+
+  it('validates statusFallback like a scripted answer', async () => {
+    expect(() =>
+      createFakeDesigner({
+        statusFallback: { status: 'budget_exhausted' } as unknown as DesignerStatus,
+      }),
+    ).toThrow('statusFallback is not a valid response');
+    const designer = createFakeDesigner({
+      statusFallback: { status: 'available', stray: 1 } as unknown as DesignerStatus,
+    });
+    await expect(designer.status(signal)).resolves.toEqual({ status: 'available' });
+  });
+
   it('validates scripted ok results on the way in', () => {
     expect(() =>
       createFakeDesigner({

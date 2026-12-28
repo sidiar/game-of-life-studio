@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './support/test';
 import AxeBuilder from '@axe-core/playwright';
 
 // The component test (app/not-found.test.tsx) proves NotFound renders the shell. This proves the

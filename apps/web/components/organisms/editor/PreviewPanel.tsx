@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { styled } from '@mui/material/styles';
 import { DEFAULT_SETTINGS } from '@gol/domain';
 import { clearGrid, createGrid, isGridEmpty, type Grid } from '@gol/simulation';
@@ -36,12 +36,14 @@ const PREVIEW_STARTING_SPEED = DEFAULT_SETTINGS.defaultSpeed;
 // AC6's hint, verbatim — the Save gate's vocabulary (UX-DR14): a zero-condition rule IS a
 // "rule error" there (`RULE_NEEDS_CONDITION`), and so it is here.
 const PREVIEW_BLOCKED_HINT = 'Fix the rule errors to run the preview.';
+// Mock `.paused-note` (`ai-features.html:398`), verbatim.
+const PAUSED_WHILE_HIDDEN_NOTE = 'Paused while hidden: pattern and cycle kept.';
 
 /**
  * Story 4.14's drawing surface, and (4.15) a second, isolated `useSimulation` run over the same
  * drawn grid (M3, AR-32, RFC-005 Decision 5):
  *
- *   <PreviewPanel colorToken agingEnabled colors survivalRules>
+ *   <PreviewPanel colorToken agingEnabled colors survivalRules active>
  *     grid: useState<Grid>            (the initial state, run's `initialGrid` — AR-31)
  *     mode: useState<DrawMode>
  *     liveOrganism = previewOrganismFrom({ colorToken, survivalRules })   (4.15, memoised)
@@ -57,6 +59,7 @@ const PREVIEW_BLOCKED_HINT = 'Fix the rule errors to run the preview.';
  *     <SimulationSection>                   (4.15)
  *       <TransportControls compact disabled={startBlocked} .../>
  *       {startBlocked && <RunHint/>}
+ *       {pausedWhileHidden && <RunHint/>}   (8.7)
  *       <SpeedControl .../>
  *       <CycleBlock><CycleDigits/></CycleBlock>
  *
@@ -78,6 +81,9 @@ export interface PreviewPanelProps {
   /** Story 4.15: the draft's live rules, read on every render. The run compiles them
    *  (`previewOrganismFrom`) — at rest on every change, mid-run never (FD2). */
   survivalRules: readonly RuleDraft[];
+  /** Whether the panel is showing (Story 8.7). A run pauses when it stops being shown and never
+   *  resumes by itself; everything else is kept, because the panel stays mounted. */
+  active: boolean;
 }
 
 // Mockup `.preview-canvas` (`organism-editor.html:729-736`) minus `cursor`/`image-rendering` — the
@@ -204,6 +210,7 @@ export default function PreviewPanel({
   agingEnabled,
   colors,
   survivalRules,
+  active,
 }: PreviewPanelProps) {
   const [mode, setMode] = useState<DrawMode>('draw');
   // The drawn pattern — ephemeral UI state, local to this panel (M3: "its own subtree and refs";
@@ -266,10 +273,34 @@ export default function PreviewPanel({
   // 3.12 FD3: the PANEL decides what Play/Pause means; the cluster gets one handler. Deps are
   // the three members, never `sim` — a new object per publish (3.11's trap).
   const { status, play, pause } = sim;
+  const [pausedWhileHidden, setPausedWhileHidden] = useState(false);
   const handlePlayPause = useCallback(() => {
+    setPausedWhileHidden(false);
     if (status === 'playing') pause();
     else play();
   }, [status, play, pause]);
+  const handleStep = () => {
+    setPausedWhileHidden(false);
+    sim.step();
+  };
+  const handleStop = () => {
+    setPausedWhileHidden(false);
+    sim.stop();
+  };
+
+  // Story 8.7: a hidden run costs frames nobody sees (RFC-009 Decision 10). The loop is an external
+  // system, so stopping it is an effect's work. ⚠️ `pause()` throws with no live session, and a
+  // `'playing'` status is what proves there is one.
+  useEffect(() => {
+    if (!active && status === 'playing') pause();
+  }, [active, status, pause]);
+  // The note is state, adjusted in render like the roster above, never set in that effect
+  // (`react-hooks/set-state-in-effect`). Only a run that was playing gets one.
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (!active && status === 'playing') setPausedWhileHidden(true);
+  }
 
   return (
     <>
@@ -334,11 +365,12 @@ export default function PreviewPanel({
           compact
           status={sim.status}
           onPlayPause={handlePlayPause}
-          onStep={sim.step}
-          onStop={sim.stop}
+          onStep={handleStep}
+          onStop={handleStop}
           disabled={startBlocked}
         />
         {startBlocked && <RunHint>{PREVIEW_BLOCKED_HINT}</RunHint>}
+        {pausedWhileHidden && <RunHint>{PAUSED_WHILE_HIDDEN_NOTE}</RunHint>}
         <SpeedControl genPerSec={sim.genPerSec} onChange={sim.setSpeed} />
         <CycleBlock data-preview-cycle>
           <CycleLabel>Cycle</CycleLabel>

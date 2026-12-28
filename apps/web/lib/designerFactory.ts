@@ -1,6 +1,15 @@
-import type { OrganismDesigner } from '@gol/designer';
+import type {
+  DescribeResult,
+  DesignerAbortSignal,
+  DesignerResult,
+  DesignerStatus,
+  ExplainOutput,
+  NamesOutput,
+  OrganismDesigner,
+} from '@gol/designer';
 import { createLocalStorageVisitorTokenStore } from '@gol/persistence';
 
+import { STATUS_TIMEOUT_MS } from '@/lib/designer/designerTimeouts';
 import { DESIGNER_ENDPOINT } from '@/lib/designerEndpoint';
 
 // ⚠️ `import type` only, from @gol/designer and from the client below: a value import pulls the
@@ -48,12 +57,12 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
   /**
    * `null` when the chunk could not be fetched, which offline is the first thing to fail.
    *
-   * ⚠️ The load is outside the caller's abort and deadline: one that never settles leaves the call
-   * pending. Bounding it is Story 8.7's (owner decision 2026-12-28).
+   * ⚠️ Unbounded: a stalled connection leaves it pending. Callers go through `withClient` below.
    *
-   * ⚠️ In the shipped build, expect a failed load to last until the page is reloaded: this calls
-   * `import()` again, but Turbopack's runtime keeps a chunk's rejected promise. Recovery is Story
-   * 8.7's too (owner decision 2026-12-28).
+   * ⚠️ In the shipped build a failed load lasts until the page is reloaded: this calls `import()`
+   * again, but Turbopack's runtime keeps a chunk's rejected promise and sends no second request
+   * (seen in Chromium on the static export, 2026-12-28). Accepted: the ✨ AI tab's `unavailable`
+   * message says that reloading can help (`lib/designer/designerCopy.ts`).
    */
   async function client(): Promise<OrganismDesigner | null> {
     loading ??= load();
@@ -61,8 +70,8 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
     try {
       return await attempt;
     } catch (error) {
-      // A failure is not kept here, so the next call asks the bundler again (which may answer with
-      // the same failure, see above). Compared first: a later call may already have started another
+      // A failure is not kept here, so the next call asks the bundler again (which answers with the
+      // same failure, see above). Compared first: a later call may already have started another
       // attempt. The same test makes it one warning per attempt, however many calls shared it.
       if (loading === attempt) {
         loading = undefined;
@@ -73,15 +82,88 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
     }
   }
 
+  /**
+   * Hands the loaded client to `send`, giving up on the load, never on the call itself, when the
+   * caller aborts or `timeoutMs` passes: every method resolves (RFC-009 Decision 2), and an
+   * `import()` over a stalled connection settles neither way.
+   *
+   * A load that was given up on stays shared: it may still finish, and a later call then uses it.
+   * The time it took is not taken off the `deadlineMs` the client gets; the caller that computes the
+   * time left is Story 8.8's.
+   */
+  async function withClient<T>(
+    timeoutMs: number,
+    signal: DesignerAbortSignal,
+    { unavailable, timedOut }: { unavailable: T; timedOut: T },
+    send: (designer: OrganismDesigner) => Promise<T>,
+  ): Promise<T> {
+    // An event that already fired is not repeated, so the listener below would miss it.
+    if (signal.aborted) return unavailable;
+
+    let giveUp: (reason: 'aborted' | 'timeout') => void;
+    const stopped = new Promise<'aborted' | 'timeout'>((resolve) => {
+      giveUp = resolve;
+    });
+    const onAbort = () => giveUp('aborted');
+    signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => giveUp('timeout'), timeoutMs);
+    let loaded: OrganismDesigner | null | 'aborted' | 'timeout';
+    try {
+      loaded = await Promise.race([client(), stopped]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    }
+
+    if (loaded === 'timeout') {
+      warn?.({ cause: 'client_load_timeout' });
+      return timedOut;
+    }
+    if (loaded === null || loaded === 'aborted') return unavailable;
+    return send(loaded);
+  }
+
+  const REQUEST_STOPPED = {
+    unavailable: { outcome: 'unavailable' },
+    timedOut: { outcome: 'timeout' },
+  } as const;
+  const STATUS_STOPPED = {
+    unavailable: { status: 'unavailable' },
+    timedOut: { status: 'unavailable' },
+  } as const;
+
   return {
-    describe: async (input, signal) =>
-      (await client())?.describe(input, signal) ?? { outcome: 'unavailable' },
-    refine: async (input, signal) =>
-      (await client())?.refine(input, signal) ?? { outcome: 'unavailable' },
-    suggestNames: async (input, signal) =>
-      (await client())?.suggestNames(input, signal) ?? { outcome: 'unavailable' },
-    explain: async (input, signal) =>
-      (await client())?.explain(input, signal) ?? { outcome: 'unavailable' },
-    status: async (signal) => (await client())?.status(signal) ?? { status: 'unavailable' },
+    describe: (input, signal) =>
+      withClient<DesignerResult<DescribeResult>>(
+        input.deadlineMs,
+        signal,
+        REQUEST_STOPPED,
+        (designer) => designer.describe(input, signal),
+      ),
+    refine: (input, signal) =>
+      withClient<DesignerResult<DescribeResult>>(
+        input.deadlineMs,
+        signal,
+        REQUEST_STOPPED,
+        (designer) => designer.refine(input, signal),
+      ),
+    suggestNames: (input, signal) =>
+      withClient<DesignerResult<NamesOutput>>(
+        input.deadlineMs,
+        signal,
+        REQUEST_STOPPED,
+        (designer) => designer.suggestNames(input, signal),
+      ),
+    explain: (input, signal) =>
+      withClient<DesignerResult<ExplainOutput>>(
+        input.deadlineMs,
+        signal,
+        REQUEST_STOPPED,
+        (designer) => designer.explain(input, signal),
+      ),
+    status: (signal) =>
+      withClient<DesignerStatus>(STATUS_TIMEOUT_MS, signal, STATUS_STOPPED, (designer) =>
+        designer.status(signal),
+      ),
   };
 }

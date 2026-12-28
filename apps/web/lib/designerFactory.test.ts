@@ -2,6 +2,8 @@ import { VisitorTokenSchema, type NamesInput } from '@gol/designer';
 import { isVisitorToken, STORAGE_KEYS } from '@gol/persistence';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { STATUS_TIMEOUT_MS } from './designer/designerTimeouts';
+
 const ENDPOINT = 'https://designer.example';
 const NAMES_INPUT: NamesInput = {
   deadlineMs: 15_000,
@@ -159,6 +161,131 @@ describe('a client that cannot be loaded', () => {
     const { createDesigner } = await factoryWith(ENDPOINT, 1);
     expect(await createDesigner().status(signal)).toEqual({ status: 'unavailable' });
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('a client whose load does not settle in time (Story 8.7)', () => {
+  /** A factory whose client arrives only when `finishLoad` is called. */
+  async function stalledFactory() {
+    vi.resetModules();
+    vi.doMock('@/lib/designerEndpoint', () => ({ DESIGNER_ENDPOINT: ENDPOINT }));
+    let finishLoad = () => {};
+    const gate = new Promise<void>((resolve) => {
+      finishLoad = resolve;
+    });
+    vi.doMock('@/lib/designer/httpDesigner', async (importOriginal) => {
+      await gate;
+      return importOriginal();
+    });
+    const { createDesigner } = await import('./designerFactory');
+    return { designer: createDesigner(), finishLoad };
+  }
+
+  /** Every way to call the port, with the deadline that bounds its load. */
+  const input = { ...NAMES_INPUT, deadlineMs: 9_000 } as never;
+  type Designer = ReturnType<typeof import('./designerFactory').createDesigner>;
+  const METHODS: [
+    string,
+    number,
+    (designer: Designer, signal: AbortSignal) => Promise<unknown>,
+    object,
+    object,
+  ][] = [
+    ...(['describe', 'refine', 'suggestNames', 'explain'] as const).map(
+      (method): (typeof METHODS)[number] => [
+        method,
+        9_000,
+        (designer, s) => designer[method](input, s),
+        { outcome: 'timeout' },
+        { outcome: 'unavailable' },
+      ],
+    ),
+    [
+      'status',
+      STATUS_TIMEOUT_MS,
+      (designer, s) => designer.status(s),
+      { status: 'unavailable' },
+      { status: 'unavailable' },
+    ],
+  ];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(METHODS)('%s gives up at its bound, not before', async (_name, bound, call, timedOut) => {
+    const { designer } = await stalledFactory();
+    const controller = new AbortController();
+    const removed = vi.spyOn(controller.signal, 'removeEventListener');
+    const settled = vi.fn();
+    void call(designer, controller.signal).then(settled);
+
+    await vi.advanceTimersByTimeAsync(bound - 1);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith(timedOut);
+    expect(removed).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(METHODS)(
+    '%s is unavailable at once when aborted',
+    async (_name, _bound, call, _t, aborted) => {
+      const { designer } = await stalledFactory();
+      const controller = new AbortController();
+      const answer = call(designer, controller.signal);
+      controller.abort();
+      expect(await answer).toEqual(aborted);
+      expect(vi.getTimerCount()).toBe(0);
+      // And a signal that was aborted before the call, whose event never comes.
+      expect(await call(designer, controller.signal)).toEqual(aborted);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it('uses the client when it arrives in time, and leaves no timer or listener behind', async () => {
+    vi.useRealTimers();
+    fetchSpy.mockImplementation(async () => Response.json({ status: 'available' }));
+    const { designer, finishLoad } = await stalledFactory();
+    const controller = new AbortController();
+    const added = vi.spyOn(controller.signal, 'addEventListener');
+    const removed = vi.spyOn(controller.signal, 'removeEventListener');
+    const cleared = vi.spyOn(globalThis, 'clearTimeout');
+    const answer = designer.status(controller.signal);
+    finishLoad();
+    expect(await answer).toEqual({ status: 'available' });
+    // One pair of each for the load and one for the exchange.
+    expect(added).toHaveBeenCalledTimes(2);
+    expect(removed).toHaveBeenCalledTimes(2);
+    expect(cleared.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('keeps the load it gave up on: a later call uses it once it has finished', async () => {
+    fetchSpy.mockImplementation(async () => Response.json({ status: 'available' }));
+    const { designer, finishLoad } = await stalledFactory();
+    const first = designer.status(signal);
+    await vi.advanceTimersByTimeAsync(STATUS_TIMEOUT_MS);
+    expect(await first).toEqual({ status: 'unavailable' });
+
+    vi.useRealTimers();
+    finishLoad();
+    expect(await designer.status(signal)).toEqual({ status: 'available' });
+  });
+
+  it.each([
+    ['development', [['[designer]', { cause: 'client_load_timeout' }]]],
+    ['production', []],
+  ])('in %s, warns with its own cause or not at all', async (mode, warnings) => {
+    vi.stubEnv('NODE_ENV', mode);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { designer } = await stalledFactory();
+    const answer = designer.status(signal);
+    await vi.advanceTimersByTimeAsync(STATUS_TIMEOUT_MS);
+    await answer;
+    expect(warn.mock.calls).toEqual(warnings);
   });
 });
 

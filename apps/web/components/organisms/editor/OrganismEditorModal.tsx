@@ -30,6 +30,7 @@ import AgingToggleField from './AgingToggleField';
 import AddRuleButton from './AddRuleButton';
 import RulesEditor from './RulesEditor';
 import PreviewPanel from './PreviewPanel';
+import LazyAiTabPanel from './ai/LazyAiTabPanel';
 import UsageIndicator, { type UsageIndicatorHandle } from './UsageIndicator';
 import EditorUnsavedChangesDialog from './EditorUnsavedChangesDialog';
 import SmallScreenGate from '@/components/layout/SmallScreenGate';
@@ -49,6 +50,8 @@ import { readGridColors } from '@/lib/canvas/themeColors';
 import { projectOrganismForSave } from '@/lib/organisms/organismRecord';
 import { saveFailureMessage } from '@/lib/saveFailureMessage';
 import { ORGANISM_DELETE_GONE, saveOutcomeMessage } from '@/lib/organisms/saveOutcome';
+import { useAiSession } from '@/lib/designer/aiSession';
+import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import { useInertBackground } from '@/lib/useInertBackground';
 import {
   PROTECTED_DELETE_MESSAGE,
@@ -168,11 +171,17 @@ export interface OrganismEditorModalProps extends OrganismEditorLifecycleProps {
    * The LLM designer port (Decision L.3), from the page boundary's one `createDesigner()`. Never the
    * HTTP client, never `createDesigner()` called from here.
    *
-   * ⚠️ Declared and not read yet: the ✨ AI tab (Story 8.7) is its first reader. Required all the
-   * same, so that a page mounting the Editor without a port is a compile error, not a feature that
-   * is silently missing there.
+   * ⚠️ Declared and not read yet: Story 8.8's Suggest names is its first reader (the ✨ AI tab reads
+   * `availability` below, never the port). Required all the same, so that a page mounting the Editor
+   * without a port is a compile error, not a feature that is silently missing there.
    */
   designer: OrganismDesigner;
+  /**
+   * Whether the designer can be used now, as the page that renders this modal last heard
+   * (`useDesignerAvailability`, RFC-009 Decision 10). Data, so that every ✨ feature on that page
+   * reads one answer. Required for the same reason as `designer`.
+   */
+  availability: DesignerAvailability;
   /**
    * Story 4.22 (FD1 (a), FD11): the Column-1 "Delete Organism" click. A CALLBACK, never a
    * repository — the Library owns the verdict, the dialogs and the write (AR-2/AR-27), and
@@ -490,10 +499,14 @@ export default function OrganismEditorModal({
   library,
   battleSummaries,
   organisms,
+  availability,
   onRequestDelete,
   deleteError = null,
   openBattle = null,
 }: OrganismEditorModalProps) {
+  // The ✨ AI tab's history and which side tab shows (RFC-009 Decision 10). Beside the draft, never on
+  // it: neither is saved, and neither makes the Editor dirty.
+  const { tab, turns, hasNew, aiOpened, selectTab } = useAiSession();
   // The lazy-initialiser form, so the factory runs once per mount, not once per render — reading
   // `library` exactly once, at mount, for the M6 default-colour seed (FD9). One typed object that
   // grows a field per story (FD3), never one `useState` per field.
@@ -1224,8 +1237,20 @@ export default function OrganismEditorModal({
                     agingEnabled={draft.agingEnabled}
                     colors={colors}
                     survivalRules={draft.survivalRules}
+                    active={tab === 'preview'}
                   />
                 }
+                ai={
+                  <LazyAiTabPanel
+                    wanted={aiOpened}
+                    active={tab === 'ai'}
+                    availability={availability}
+                    turns={turns}
+                  />
+                }
+                sideTab={tab}
+                onSideTabChange={selectTab}
+                aiHasNew={hasNew}
               />
             </EditorBody>
             {/* Story 4.20, AC1: the editor's first footer, on every open, in both create and edit

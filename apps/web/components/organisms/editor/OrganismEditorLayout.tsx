@@ -1,14 +1,19 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import { styled } from '@mui/material/styles';
+import VisuallyHidden from '@/components/VisuallyHidden';
+import type { EditorSideTab } from '@/lib/designer/aiSession';
 
 /**
- * The editor body's three columns (Story 4.4, UX-DR5): Basic Information / Survival Rules /
- * Preview & Test, in that DOM order at every width. Mockup:
+ * The editor body's three columns (Story 4.4, UX-DR5): Basic Information / Survival Rules / the
+ * tabs Preview & Test and ✨ AI (Story 8.7), in that DOM order at every width. Mockup:
  * `clinical-lab-theme/organism-editor.html:66-77` (`.left-sidebar`), `:113-119` (`.rules-column`),
  * `:122-129` (`.preview-column`), `:137-149` (`.section-title` / `.section-description`), and the
- * three `<h3>`s at `:909, 993, 1196` whose copy the region names are.
+ * `<h3>`s at `:909, 993` whose copy the first two region names are. The third column's tabs:
+ * `clinical-lab-theme/ai-features.html:150-158, 312-335`.
  *
  * Forced decisions, recorded in the story file:
  * - FD1: the Rules column is `flex: 1; max-width: 800px` per the mockup — the AC's "~500–600px" is
@@ -26,6 +31,10 @@ import { styled } from '@mui/material/styles';
  *   `children` — the destination is explicit at the call site.
  *
  * 1024px is NFR-3.1's supported floor, so the fold tier is a degradation path, not a layout.
+ * Story 8.7: both tab panels are always in the DOM and the inactive one is `hidden` (RFC-009
+ * Decision 10), so the preview keeps its state. The component is still stateless: which tab shows is
+ * the caller's. The tabs take no width at any tier.
+ *
  * The preview slot is where the isolated simulation subtree (M3) mounts in Story 4.14/4.15.
  */
 
@@ -43,7 +52,10 @@ const FOLD = `@media (max-width: ${EDITOR_BREAKPOINTS.fold - 0.02}px)`;
 // as the shell's `TITLE_ID`.
 const BASIC_ID = 'organism-editor-basic-info';
 const RULES_ID = 'organism-editor-rules';
-const PREVIEW_ID = 'organism-editor-preview';
+const PREVIEW_TAB_ID = 'organism-editor-tab-preview';
+const PREVIEW_PANEL_ID = 'organism-editor-panel-preview';
+const AI_TAB_ID = 'organism-editor-tab-ai';
+const AI_PANEL_ID = 'organism-editor-panel-ai';
 
 export interface OrganismEditorLayoutProps {
   /** Column 1 content — Story 4.5 (name), 4.6, 4.7, 4.8/4.9 mount here. */
@@ -57,6 +69,13 @@ export interface OrganismEditorLayoutProps {
   rulesAction?: ReactNode;
   /** Column 3 content — Story 4.14/4.15 (preview grid + isolated simulation, M3). */
   preview?: ReactNode;
+  /** Column 3's other tab: the ✨ AI panel (Story 8.7). */
+  ai?: ReactNode;
+  /** Which of column 3's tabs shows. The other panel stays mounted, `hidden`. */
+  sideTab: EditorSideTab;
+  onSideTabChange(tab: EditorSideTab): void;
+  /** A result the user has not seen: the dot on the ✨ AI tab. */
+  aiHasNew: boolean;
 }
 
 // The row. `minWidth: 0` / `minHeight: 0` are load-bearing because a flex item's `min-*` defaults
@@ -135,22 +154,93 @@ const RulesColumn = styled('section')({
 });
 
 // Mockup: `.preview-column` (`:122-129`). No FOLD rule — 350px stays; the design doc's "Preview
-// grid smaller (250px)" is the canvas, Story 4.14's.
-const PreviewColumn = styled('section')({
+// grid smaller (250px)" is the canvas, Story 4.14's. The column does not scroll: the tab strip stays
+// put and each panel below is its own scroll container (Story 8.7).
+const SideColumn = styled('section')({
   width: '400px',
   flexShrink: 0,
   background: 'var(--gol-bg-secondary)',
   borderLeft: '1px solid var(--gol-border)',
-  padding: '30px',
-  overflowY: 'auto',
+  display: 'flex',
+  flexDirection: 'column',
   minHeight: 0,
   [COMPRESS]: {
     width: '350px',
   },
 });
 
+// MUI's tabs for the roles and the keyboard handling (RFC-009 Decision 10, RFC-003 Decision 5):
+// arrow keys move the focus and Enter or Space selects, so arrowing across the strip does not pause
+// a running preview. No transition on the indicator (the axe-mid-fade rule every control here
+// records), and its colour follows the selected tab's.
+const SideTabs = styled(Tabs)({
+  flexShrink: 0,
+  borderBottom: '1px solid var(--gol-border)',
+  '& .MuiTabs-indicator': {
+    transition: 'none',
+    backgroundColor: 'var(--gol-accent)',
+  },
+  '&[data-side-tab="ai"] .MuiTabs-indicator': {
+    backgroundColor: 'var(--gol-ai)',
+  },
+});
+
+// Mock: `.tab` (`ai-features.html:153-155`).
+const SideTab = styled(Tab)({
+  position: 'relative',
+  maxWidth: 'none',
+  padding: '15px 10px 13px',
+  fontSize: '12px',
+  fontWeight: 600,
+  textTransform: 'uppercase',
+  letterSpacing: '0.5px',
+  color: 'var(--gol-text-secondary)',
+  transition: 'none',
+  '&.Mui-selected': {
+    color: 'var(--gol-text-primary)',
+  },
+  [`&#${AI_TAB_ID}.Mui-selected`]: {
+    color: 'var(--gol-ai)',
+  },
+  // Inside the edge: the strip clips what is drawn outside it.
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '-2px',
+  },
+});
+
+// Mock: `.badge-dot` (`:156`), without its glow. A plain element, not MUI's `Badge`: one more
+// component in the chunk for an 8px circle.
+const NewDot = styled('span')({
+  position: 'absolute',
+  top: '10px',
+  right: '26%',
+  width: '8px',
+  height: '8px',
+  borderRadius: '50%',
+  background: 'var(--gol-ai)',
+});
+
+// The 30px is the column's old padding: the preview's inner width, which the transport controls are
+// sized for, must not move.
+const SidePanel = styled('div')({
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  padding: '30px',
+  // ⚠️ Said here although it is the browser's default: any `display` this block gains would beat
+  // that default, and the hidden panel would be visible and in the tab order.
+  '&[hidden]': {
+    display: 'none',
+  },
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '-2px',
+  },
+});
+
 // Mockup: `.section-title` (`:137-142`), as the `<h3>` it is there — under the dialog's `<h2>`, so
-// the heading order stays `<h2>` → `<h3>` × 3. Sentence case, no `textTransform`: this is not a
+// the heading order stays `<h2>` → `<h3>` × 2 (the third column's tabs are its labels). Sentence case, no `textTransform`: this is not a
 // `<SidebarSection>` title and must not borrow its 13px-uppercase treatment.
 const ColumnTitle = styled('h3')({
   fontSize: '16px',
@@ -173,7 +263,7 @@ const ColumnDescription = styled('p')({
 });
 
 // Mockup: `.rules-header` (`organism-editor.html:495-500`, Story 4.10) — the row that puts an
-// action beside a column's heading pair. Used by all three columns so their DOM shape stays
+// action beside a column's heading pair. Used by both headed columns so their DOM shape stays
 // identical (SC 1.3.2 — the layout test's "no placeholder" guard moves one level down rather than
 // forking per column); only Rules fills the slot today. Carries the 20px the description used to.
 const ColumnHeader = styled('div')({
@@ -189,9 +279,9 @@ const ColumnHeader = styled('div')({
 const ColumnHeaderInfo = styled('div')({ flex: 1, minWidth: 0 });
 
 /**
- * Three named optional slots plus one header action, no `children` (FD6): the destination is
+ * Four named optional slots plus one header action, no `children` (FD6): the destination is
  * explicit at the call site, so Story 4.5 cannot land in the wrong column. An omitted slot renders
- * nothing after the heading pair — no placeholder, no "coming soon" (NFR-4.1). The component holds
+ * nothing after the heading pair, or in its tab panel — no placeholder, no "coming soon" (NFR-4.1). The component holds
  * no state; the tier is CSS.
  */
 export default function OrganismEditorLayout({
@@ -199,6 +289,10 @@ export default function OrganismEditorLayout({
   rules,
   rulesAction,
   preview,
+  ai,
+  sideTab,
+  onSideTabChange,
+  aiHasNew,
 }: OrganismEditorLayoutProps) {
   return (
     <Root>
@@ -223,15 +317,60 @@ export default function OrganismEditorLayout({
           {rules}
         </RulesColumn>
       </MainGroup>
-      <PreviewColumn aria-labelledby={PREVIEW_ID}>
-        <ColumnHeader>
-          <ColumnHeaderInfo>
-            <ColumnTitle id={PREVIEW_ID}>Preview &amp; Test</ColumnTitle>
-            <ColumnDescription>Test organism behavior in isolation</ColumnDescription>
-          </ColumnHeaderInfo>
-        </ColumnHeader>
-        {preview}
-      </PreviewColumn>
+      <SideColumn aria-label="Preview and AI">
+        <SideTabs
+          variant="fullWidth"
+          data-side-tab={sideTab}
+          value={sideTab}
+          onChange={(_event, tab: EditorSideTab) => onSideTabChange(tab)}
+        >
+          <SideTab
+            disableRipple
+            value="preview"
+            id={PREVIEW_TAB_ID}
+            aria-controls={PREVIEW_PANEL_ID}
+            label="Preview &amp; Test"
+          />
+          <SideTab
+            disableRipple
+            value="ai"
+            id={AI_TAB_ID}
+            aria-controls={AI_PANEL_ID}
+            label={
+              aiHasNew ? (
+                <>
+                  <span aria-hidden="true">✨ AI</span>
+                  <NewDot aria-hidden="true" data-ai-new="" />
+                  {/* The whole name, not a suffix: browsers put a space between a hidden,
+                      absolutely positioned span and the text before it. */}
+                  <VisuallyHidden>✨ AI, new result</VisuallyHidden>
+                </>
+              ) : (
+                '✨ AI'
+              )
+            }
+          />
+        </SideTabs>
+        <SidePanel
+          role="tabpanel"
+          id={PREVIEW_PANEL_ID}
+          aria-labelledby={PREVIEW_TAB_ID}
+          hidden={sideTab !== 'preview'}
+        >
+          {preview}
+        </SidePanel>
+        {/* Focusable: a scroll container with nothing focusable in it is out of a keyboard's reach
+            (axe `scrollable-region-focusable`). The preview panel always holds controls. */}
+        <SidePanel
+          role="tabpanel"
+          id={AI_PANEL_ID}
+          aria-labelledby={AI_TAB_ID}
+          tabIndex={0}
+          hidden={sideTab !== 'ai'}
+        >
+          {ai}
+        </SidePanel>
+      </SideColumn>
     </Root>
   );
 }

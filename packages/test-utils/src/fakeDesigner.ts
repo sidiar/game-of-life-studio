@@ -28,9 +28,15 @@ export interface FakeDesignerScript {
   suggestNames?: readonly DesignerResult<NamesOutput>[];
   explain?: readonly DesignerResult<ExplainOutput>[];
   status?: readonly DesignerStatus[];
+  /**
+   * What `status()` answers once the `status` queue is used up. A page checks availability on its
+   * own (when it opens, when the connection or the tab returns), so a test about anything else
+   * cannot know how many answers to script. Absent, running out throws like every other method.
+   */
+  statusFallback?: DesignerStatus;
 }
 
-export type FakeDesignerMethod = keyof FakeDesignerScript;
+export type FakeDesignerMethod = Exclude<keyof FakeDesignerScript, 'statusFallback'>;
 
 /**
  * One call as the fake received it: the port's input, without the wire's `type` and `visitor`,
@@ -102,14 +108,25 @@ function parseScript(script: FakeDesignerScript): Record<FakeDesignerMethod, unk
   return queues;
 }
 
+function parseStatusFallback(fallback: DesignerStatus | undefined): DesignerStatus | undefined {
+  if (fallback === undefined) return undefined;
+  const parsed = DesignerStatusSchema.safeParse(roundTrip(fallback));
+  if (!parsed.success) {
+    throw new Error('createFakeDesigner: statusFallback is not a valid response.');
+  }
+  return parsed.data;
+}
+
 /**
  * A scripted, recording, strict `OrganismDesigner` for tests. Each method returns the next entry
  * of its script and records the call. A call past the end of its script THROWS: running out is a
  * bug in the test, and a fake that answered `unavailable` instead would hide it behind a path the
- * test never meant to take. Every scripted answer resolves; none rejects.
+ * test never meant to take. The one exception is asked for by name: `statusFallback`. Every scripted
+ * answer resolves; none rejects.
  */
 export function createFakeDesigner(script: FakeDesignerScript): FakeDesigner {
   const queues = parseScript(script);
+  const statusFallback = parseStatusFallback(script.statusFallback);
   const cursors: Record<FakeDesignerMethod, number> = {
     describe: 0,
     refine: 0,
@@ -165,6 +182,9 @@ export function createFakeDesigner(script: FakeDesignerScript): FakeDesigner {
     },
     async status(signal) {
       calls.push({ method: 'status', signal });
+      if (statusFallback !== undefined && cursors.status >= queues.status.length) {
+        return roundTrip(statusFallback);
+      }
       return next('status');
     },
   };

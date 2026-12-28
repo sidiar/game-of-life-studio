@@ -1,0 +1,74 @@
+import type { DesignerFailureOutcome, DesignerStatus } from '@gol/designer';
+
+// Every sentence the ✨ features say about why they cannot do something (`failure-modes.md`,
+// RFC-009 Decision 3). Suitable for children, and never a raw error or an outcome id.
+
+const BY_HAND = 'You can still build and edit organisms by hand.';
+const DAY_SECONDS = 86_400;
+
+/**
+ * The daily cap ends within a day and the monthly one later. On the last day of a month both end
+ * tomorrow, so the rule is true both ways. A failure may come without its time, and then no day is
+ * promised.
+ */
+function restingUntil(retryAfterSeconds: number | undefined): string {
+  if (retryAfterSeconds === undefined) return '✨ AI is resting for now.';
+  return retryAfterSeconds <= DAY_SECONDS
+    ? '✨ AI is resting until tomorrow.'
+    : '✨ AI is resting until next month.';
+}
+
+export interface AvailabilityMessage {
+  title: string;
+  body: string;
+}
+
+/** Why the ✨ features are off, or `null` when they are not (or it is not known yet). */
+export function availabilityMessage(status: DesignerStatus | null): AvailabilityMessage | null {
+  if (status === null) return null;
+  switch (status.status) {
+    case 'available':
+      return null;
+    case 'not_configured':
+      return { title: "✨ AI isn't set up in this build.", body: BY_HAND };
+    case 'budget_exhausted':
+      return {
+        title: restingUntil(status.retryAfterSeconds),
+        body: `The limit has been reached, so the ✨ features are off until then. ${BY_HAND}`,
+      };
+    case 'unavailable':
+      return {
+        title: 'The organism designer is resting right now.',
+        // The last sentence is for a client whose code could not be fetched, which only a reload
+        // brings back (`lib/designerFactory.ts`). The port cannot say that this was the cause, so
+        // it is shown for every `unavailable`.
+        body: 'You can still build one by hand. If it stays this way, reloading the page can help.',
+      };
+  }
+}
+
+const OFF_TOPIC =
+  'I can only help design organisms. Try describing how yours lives, grows or dies.';
+const RESTING = 'The organism designer is resting right now. You can still build one by hand.';
+
+const FAILURES: Record<DesignerFailureOutcome, string | ((retryAfterSeconds?: number) => string)> =
+  {
+    invalid_output: "I couldn't build that one. Try describing it another way.",
+    off_topic: OFF_TOPIC,
+    unsafe: "I can't help with that one. Try describing how your organism lives, grows or dies.",
+    // Never says that it was noticed.
+    injection: OFF_TOPIC,
+    rate_limited: "You've designed a lot. Take a break and try again in a few minutes.",
+    budget_exhausted: (retryAfterSeconds) => `${restingUntil(retryAfterSeconds)} ${BY_HAND}`,
+    unavailable: RESTING,
+    timeout: RESTING,
+  };
+
+/** What a request that failed says in its turn. */
+export function failureMessage(
+  outcome: DesignerFailureOutcome,
+  retryAfterSeconds?: number,
+): string {
+  const message = FAILURES[outcome];
+  return typeof message === 'string' ? message : message(retryAfterSeconds);
+}
