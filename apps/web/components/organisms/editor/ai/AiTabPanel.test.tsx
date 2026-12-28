@@ -54,7 +54,9 @@ describe('AiTabPanel', () => {
     rerender(panel({ availability: UNAVAILABLE }));
     expect(screen.getByRole('status')).toBe(region);
     expect(region).toHaveTextContent('The organism designer is resting right now.');
-    expect(region).toHaveTextContent('You can still build one by hand.');
+    expect(region).toHaveTextContent(
+      'You can still build one by hand. If it stays this way, save your organism, then reload the page.',
+    );
     rerender(panel());
     expect(region).toBeEmptyDOMElement();
   });

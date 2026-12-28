@@ -253,6 +253,7 @@ describe('a client whose load does not settle in time (Story 8.7)', () => {
     const controller = new AbortController();
     const added = vi.spyOn(controller.signal, 'addEventListener');
     const removed = vi.spyOn(controller.signal, 'removeEventListener');
+    const armed = vi.spyOn(globalThis, 'setTimeout');
     const cleared = vi.spyOn(globalThis, 'clearTimeout');
     const answer = designer.status(controller.signal);
     finishLoad();
@@ -260,7 +261,9 @@ describe('a client whose load does not settle in time (Story 8.7)', () => {
     // One pair of each for the load and one for the exchange.
     expect(added).toHaveBeenCalledTimes(2);
     expect(removed).toHaveBeenCalledTimes(2);
-    expect(cleared.mock.calls.length).toBeGreaterThanOrEqual(2);
+    const timers = armed.mock.results.map((result) => result.value as unknown);
+    expect(timers).toHaveLength(2);
+    for (const timer of timers) expect(cleared).toHaveBeenCalledWith(timer);
   });
 
   it('keeps the load it gave up on: a later call uses it once it has finished', async () => {

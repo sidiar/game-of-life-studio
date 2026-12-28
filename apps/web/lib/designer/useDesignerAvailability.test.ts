@@ -198,6 +198,12 @@ describe('useDesignerAvailability: a spend cap’s retry time', () => {
 describe('useDesignerAvailability: one more check after `unavailable`', () => {
   const unavailable: DesignerStatus = { status: 'unavailable' };
 
+  // RFC-009 Decision 10, `entry-points.md` and Story 8.7's AC in `epics.md` all say "30 s", and
+  // every test below reads the constant, so nothing else would notice the number change.
+  it('waits the 30 s the specs state', () => {
+    expect(MIN_RECHECK_MS).toBe(30_000);
+  });
+
   it('checks again after 30 s, and shows a designer that came back', async () => {
     const designer = createFakeDesigner({ status: [unavailable, available] });
     const { result } = mount(designer, LIBRARY);
@@ -286,6 +292,19 @@ describe('useDesignerAvailability: one more check after `unavailable`', () => {
     expect(designer.calls).toHaveLength(3);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  // The other order: no timed check has been spent yet, so this `unavailable` gets its one.
+  it('an `unavailable` that follows a cap’s retry gets its one check, and no more', async () => {
+    const designer = createFakeDesigner({ status: [exhausted(60)], statusFallback: unavailable });
+    mount(designer, LIBRARY);
+    await settle();
+    await advance(60_000);
+    expect(designer.calls).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(MIN_RECHECK_MS);
+    expect(designer.calls).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
 
 describe('useDesignerAvailability: when it stops', () => {
@@ -334,4 +353,15 @@ describe('useDesignerAvailability: when it stops', () => {
       expect(vi.getTimerCount()).toBe(0);
     },
   );
+
+  it('drops the timer of an `unavailable` when the last surface closes', async () => {
+    const designer = createFakeDesigner({ statusFallback: { status: 'unavailable' } });
+    const { rerender } = mount(designer, EDITOR);
+    await settle();
+    expect(vi.getTimerCount()).toBe(1);
+    rerender(CLOSED);
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(MAX_RECHECK_MS);
+    expect(designer.calls).toHaveLength(1);
+  });
 });

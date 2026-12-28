@@ -47,7 +47,10 @@ describe('the designer port reaches <OrganismEditorModal>', () => {
     await screen.findByTestId('editor');
     expect(modal.props.at(-1)?.designer).toBe(designer);
     expect(new Set(designer.calls.map(({ method }) => method))).toEqual(new Set(['status']));
-    expect(modal.props.at(-1)?.availability).toEqual({ status: { status: 'available' } });
+    // The answer arrives in a render of its own, once the check's promise has settled.
+    await waitFor(() =>
+      expect(modal.props.at(-1)?.availability).toEqual({ status: { status: 'available' } }),
+    );
   });
 
   it('from <BattlePage>', async () => {
@@ -65,6 +68,9 @@ describe('the designer port reaches <OrganismEditorModal>', () => {
     await screen.findByTestId('editor');
     expect(modal.props.at(-1)?.designer).toBe(designer);
     expect(new Set(designer.calls.map(({ method }) => method))).toEqual(new Set(['status']));
-    expect(modal.props.at(-1)?.availability).toEqual({ status: { status: 'available' } });
+    // The answer arrives in a render of its own, once the check's promise has settled.
+    await waitFor(() =>
+      expect(modal.props.at(-1)?.availability).toEqual({ status: { status: 'available' } }),
+    );
   });
 });
