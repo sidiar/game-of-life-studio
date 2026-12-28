@@ -160,7 +160,7 @@ describe('what is sent (RFC-009 Decision 4)', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe('https://designer.example/v1/design');
-    expect(init).toMatchObject({ method: 'POST', credentials: 'omit' });
+    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', redirect: 'error' });
     // The Worker's CORS policy allows this header and no other.
     expect(init?.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(JSON.parse(init?.body as string)).toEqual({
@@ -326,9 +326,11 @@ describe('the client-side refusal (AC6, owner decision 2026-12-24)', () => {
     ['a deadline over the maximum', { ...NAMES_INPUT, deadlineMs: MAX_DEADLINE_MS + 1 }],
     ['a deadline that is not a number', { ...NAMES_INPUT, deadlineMs: Number.NaN }],
   ])('refuses %s: unavailable, its own cause, no request', async (_label, input) => {
-    const { designer, fetchSpy, diagnostics, signal } = setup();
+    const { designer, fetchSpy, visitorToken, diagnostics, signal } = setup();
     expect(await designer.suggestNames(input, signal)).toEqual({ outcome: 'unavailable' });
     expect(fetchSpy).not.toHaveBeenCalled();
+    // A refused request needs no token, so none is read, minted or stored (AC7).
+    expect(visitorToken).not.toHaveBeenCalled();
     expect(diagnostics).toEqual([
       expect.objectContaining({ method: 'suggestNames', cause: 'refused_request' }),
     ]);
@@ -360,9 +362,10 @@ describe('the client-side refusal (AC6, owner decision 2026-12-24)', () => {
     expect(
       DesignerRequestSchema.safeParse({ ...input, type: 'names', visitor: VISITOR }).success,
     ).toBe(true);
-    const { designer, fetchSpy, diagnostics, signal } = setup();
+    const { designer, fetchSpy, visitorToken, diagnostics, signal } = setup();
     expect(await designer.suggestNames(input, signal)).toEqual({ outcome: 'unavailable' });
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(visitorToken).not.toHaveBeenCalled();
     expect(diagnostics[0].cause).toBe('refused_request');
   });
 
@@ -375,6 +378,31 @@ describe('the client-side refusal (AC6, owner decision 2026-12-24)', () => {
     expect(await designer.suggestNames(NAMES_INPUT, signal)).toEqual({ outcome: 'unavailable' });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(diagnostics[0].cause).toBe('refused_request');
+    expect(JSON.stringify(diagnostics)).not.toContain('nope');
+  });
+
+  it('never sends the placeholder the request is checked with', async () => {
+    const { designer, fetchSpy, signal } = setup();
+    await designer.suggestNames(NAMES_INPUT, signal);
+    expect(JSON.parse(fetchSpy.mock.calls[0][1]?.body as string).visitor).toBe(VISITOR);
+  });
+});
+
+describe('a diagnostic writer that throws', () => {
+  it('does not turn an outcome into a rejection', async () => {
+    const designer = createHttpDesigner({
+      endpoint: ENDPOINT,
+      visitorToken: async () => VISITOR,
+      fetch: async () => json({}, 503),
+      onDiagnostic: () => {
+        throw new Error('writer');
+      },
+    });
+    const { signal } = new AbortController();
+    await expect(designer.suggestNames(NAMES_INPUT, signal)).resolves.toEqual({
+      outcome: 'unavailable',
+    });
+    await expect(designer.status(signal)).resolves.toEqual({ status: 'unavailable' });
   });
 });
 

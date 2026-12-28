@@ -30,13 +30,19 @@ async function seedWorkspace(page: Page) {
   }, entries);
 }
 
-/** Whether any script this page loaded holds the endpoint, i.e. whether the port is configured. */
-function endpointIsBuiltIn(page: Page): Promise<boolean> {
-  return page.evaluate(async (endpoint) => {
+/**
+ * A string only the HTTP client's chunk holds: one of its diagnostic causes, which no first-load
+ * module names. `apps/web/lib/designer/httpDesigner.ts`, `DesignerDiagnosticCause`.
+ */
+const CLIENT_MARKER = 'refused_request';
+
+/** Whether any script this page loaded holds `text`. A lazy chunk is a script once it is loaded. */
+function loadedScriptsHold(page: Page, text: string): Promise<boolean> {
+  return page.evaluate(async (needle) => {
     const sources = [...document.scripts].map((script) => script.src).filter((src) => src !== '');
     const texts = await Promise.all(sources.map(async (src) => (await fetch(src)).text()));
-    return texts.some((text) => text.includes(endpoint));
-  }, E2E_DESIGNER_ENDPOINT);
+    return texts.some((source) => source.includes(needle));
+  }, text);
 }
 
 test.describe('the designer port on load (Story 8.6)', () => {
@@ -68,8 +74,17 @@ test.describe('the designer port on load (Story 8.6)', () => {
       await expect(ready(page)).toBeVisible();
 
       // Without this the two assertions below would pass on a build that has no port to call.
-      expect(await endpointIsBuiltIn(page), 'the served build has no designer endpoint').toBe(true);
+      expect(
+        await loadedScriptsHold(page, E2E_DESIGNER_ENDPOINT),
+        'the served build has no designer endpoint',
+      ).toBe(true);
       await page.waitForLoadState('networkidle');
+      // The client and the contract's schemas stay out of the page until a method is called (AC8,
+      // AR-3): a value import of either from a first-load module would put this string here.
+      expect(
+        await loadedScriptsHold(page, CLIENT_MARKER),
+        'the HTTP client was loaded with the page',
+      ).toBe(false);
       expect(requests).toEqual([]);
       expect(fake.calls).toEqual([]);
       expect(

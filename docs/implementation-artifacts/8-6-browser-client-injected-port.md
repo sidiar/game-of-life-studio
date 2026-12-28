@@ -4,7 +4,7 @@ baseline_commit: 5a3d5cb1f2b9d1094e11bb0bfaa8443cf701a561
 
 # Story 8.6: Browser Client & Injected Port
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -61,6 +61,28 @@ Epic context (epics.md, Epic 8): sixth of 18 stories, sixth of the names slice (
   - [x] 8.1 `.github/workflows/ci.yml`: the `quality` job's build step gets `NEXT_PUBLIC_DESIGNER_ENDPOINT: ${{ vars.DESIGNER_ENDPOINT }}` (FD13; Question 1).
   - [x] 8.2 Docs: `docs/project-context.md` (the read-point rule is now lint-enforced; `gol:visitor` beside the `clearAll()` rule), `apps/designer-endpoint/README.md` (how a local `next dev` points at the development Worker: `apps/web/.env.local`, gitignored), `deferred-work.md` annotations for the items this story settles or hands on (see "Deferred items this story owns").
   - [x] 8.3 `npm run ci:dev`, redirected to a file, exit code echoed (never piped). Then the four-browser e2e is CI's job on the pushed branch: check the real run with `gh run list`.
+
+### Review Findings
+
+Code review of 2026-12-28 (Fable, three layers: Blind Hunter, Edge Case Hunter, Acceptance Auditor). 3 `decision-needed`, 7 `patch`, 5 `defer`, 21 dismissed. All eight ACs have an implementation and a test that can fail; no high-severity finding.
+
+- [ ] [Review][Decision] A stalled or slow chunk load is outside the caller's abort and deadline, and reports no cause — `createLazyDesigner` awaits `import('@/lib/designer/httpDesigner')` before the client's timer and abort listener exist (`apps/web/lib/designerFactory.ts`, `client()`). An import that rejects is handled; one that never settles leaves the method pending for ever, against "every method resolves" and `STATUS_TIMEOUT_MS`, and a failed load calls no `onDiagnostic`. The dev recorded the slow case in `deferred-work.md` for Stories 8.7 / 8.8; the never-settles case is not there. Options: **(a)** bound it now in the factory: race the load against the caller's signal and `deadlineMs` (5 s for `status()`), which puts a timer and the two constants in first load (a few hundred bytes on three routes); **(b)** leave it to Story 8.7, whose `status()` on open is the first real caller and loads the chunk before any request (the dev's default, unchanged by this review); **(c)** as (b), and add the missing development diagnostic for a failed load now.
+- [ ] [Review][Decision] A release variable that is set but refused ships the features off, silently; and `http://localhost` is accepted in a release build — AC1 makes "malformed" mean "not configured" at run time, and `ci.yml` passes `vars.DESIGNER_ENDPOINT` straight to the build. A value with a path, a typo or plain `http:` gives a green `v*` tag with no ✨, and nothing tells "unset" from "set and refused". `parseEndpoint` also accepts `http://localhost:8787` in every build (FD1), so a release built with that value would send each visitor's text and token to their own machine. Options: **(a)** leave as is (the spec's letter); **(b)** a step in the `quality` job that fails when the variable is non-empty and `parseEndpoint` refuses it, or it is not `https:`; **(c)** the same check as a warning annotation only. Belongs with Question 1 (when the variable is created).
+- [ ] [Review][Decision] The body sent is the parsed request, not FD4's `JSON.stringify({ type, visitor, ...input })` — disclosed by the dev (Completion Notes). `httpDesigner.ts` sends `JSON.stringify(parsed.data)`, so a key the contract does not name is dropped; for a valid input the two are equal (the request schemas have no transform or default). Options: **(a)** keep the parsed body and amend FD4 / RFC-009 Decision 2's wording to say so; **(b)** send the raw spread as FD4 says (an unknown key then reaches the Worker, which ignores it).
+- [x] [Review][Patch] A refused request read, and so minted and stored, a visitor token although nothing is sent — the token was read before the parse; Testing standards ask that "a refused request made zero `fetch` calls and read no token", and AC7 says "when first needed". The input is now parsed first with a placeholder token, the real one read only for a request that will be sent [apps/web/lib/designer/httpDesigner.ts]
+- [x] [Review][Patch] A throwing `onDiagnostic` made a method reject, against "every method resolves" [apps/web/lib/designer/httpDesigner.ts]
+- [x] [Review][Patch] A redirect was followed with the body: `redirect: 'error'`, so the token and the text go to the endpoint only (Decision L.4) [apps/web/lib/designer/httpDesigner.ts]
+- [x] [Review][Patch] The refusal's comment called every `refused_request` "a bug in that caller"; a token that cannot be minted or read (no `crypto.randomUUID` outside a secure context) is not one, and FD3's "never throws" does not cover `mint` [apps/web/lib/designer/httpDesigner.ts, packages/persistence/src/visitorTokenStore.ts]
+- [x] [Review][Patch] The lint rule missed a template-literal destructuring key (``const { [`NEXT_PUBLIC_X`]: q } = process.env``), also inside a read-point; selector and probe added [eslint.config.mjs, scripts/check-engine-boundary.mjs]
+- [x] [Review][Patch] Nothing mechanical kept the HTTP client out of a page's load (FD9, AC8): the load tests now assert that no loaded script holds the client, so they can fail on behaviour [apps/web/e2e/designerPort.spec.ts]
+- [x] [Review][Patch] `routeDesigner` took the CORS origin from `page.url()`, which is `about:blank` or the previous page for a request made during navigation (Story 8.7's `status()` on open); it now echoes the request's `Origin` [apps/web/e2e/support/designerRoute.ts]
+- [x] [Review][Defer] A fractional `deadlineMs`, or one over 15,000, is a client-side refusal [apps/web/lib/designer/httpDesigner.ts] — deferred to Story 8.8, the first caller that computes the time left
+- [x] [Review][Defer] The client's timer equals the deadline it sends, with no headroom for the round trip [apps/web/lib/designer/httpDesigner.ts] — deferred, RFC-009 Decision 5's design
+- [x] [Review][Defer] A diagnostic's issue path can carry a record key of the request (`ruleFired`) [apps/web/lib/designer/httpDesigner.ts] — deferred, development console only
+- [x] [Review][Defer] `apps/web/.env.local` is not in Turborepo's hash for `build:standalone` (not verified) [turbo.json] — deferred, local builds only
+- [x] [Review][Defer] The `NEXT_PUBLIC_*` ban's globs leave Node-side files out (`apps/web/*.mts` configs, `scripts/*.mjs`, `packages/**/*.tsx`) [eslint.config.mjs] — deferred, FD2's scope as written
+
+Noted, no action: the baselines of `/`, `/settings` and `/about` moved (+858, +564, +68 bytes) although they get no designer; their chunks hold `gol:visitor`, so the growth is `@gol/persistence`'s token store and key, not the port.
 
 ## Dev Notes
 
@@ -306,6 +328,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Change Log
 
 - 2026-12-28: Story 8.6 implemented: the endpoint read-point and its lint rule, the visitor token store, the HTTP designer, the lazy factory, the port passed down to the Editor, e2e's designer route, the release variable's wiring.
+- 2026-12-28: Code review (Fable): 7 patches applied (a refused request reads no token, a throwing diagnostic writer, `redirect: 'error'`, the refusal comment, one more lint shape, the client-not-loaded e2e assertion, the route helper's CORS origin), 5 items deferred, 3 decisions left open for Sidiar under Review Findings. Status `in-progress` until they are answered.
 
 Dev Model: opus   # architecture-shaping: the first Epic 8 code in apps/web; the lazy injected port, the HTTP client's outcome mapping, the shared e2e route helper and the merged NEXT_PUBLIC lint rule are picked here, and Stories 8.7, 8.8, 8.13, 8.17 and 8.18 build on them
 Proposed lane gate: none

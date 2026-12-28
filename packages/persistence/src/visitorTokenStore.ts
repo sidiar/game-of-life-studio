@@ -3,7 +3,11 @@ import { readStoredValue, STORAGE_KEYS, writeVisitorKey } from './localStorageAc
 
 /** Holds the one visitor token every designer request carries (Decision L.4, RFC-009 Decision 2). */
 export interface VisitorTokenStore {
-  /** The stored token, minted and stored on first use. Never rejects over storage. */
+  /**
+   * The stored token, minted and stored on first use. Never rejects over storage; it rejects only
+   * if `mint` itself throws (no `crypto.randomUUID` outside a secure context), since there is then
+   * no token to return. The HTTP client reads that as a refused request.
+   */
   getOrCreate(): Promise<string>;
 }
 

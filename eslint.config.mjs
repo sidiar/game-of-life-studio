@@ -69,6 +69,7 @@ function nextPublicReadBans(allowed) {
     'MemberExpression[computed=true][property.quasis.0.value.raw=/^NEXT_PUBLIC_/]',
     'ObjectPattern > Property[key.name=/^NEXT_PUBLIC_/]',
     'ObjectPattern > Property[key.value=/^NEXT_PUBLIC_/]',
+    'ObjectPattern > Property[key.quasis.0.value.raw=/^NEXT_PUBLIC_/]',
   ].map((selector) => ({ selector, message }));
 }
 

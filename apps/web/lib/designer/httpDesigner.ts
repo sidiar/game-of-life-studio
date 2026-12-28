@@ -9,6 +9,7 @@ import {
   NamesOutputSchema,
   STATUS_PATH,
   utf8ByteLength,
+  VisitorTokenSchema,
   type DescribeInput,
   type DescribeResult,
   type DesignerAbortSignal,
@@ -83,6 +84,13 @@ const ExplainResponseSchema: z.ZodType<DesignerResult<ExplainOutput>> =
 const issuesOf = (error: z.ZodError) => error.issues.map(({ path, code }) => ({ path, code }));
 
 /**
+ * Stands in for the visitor token while a request is checked, so that a request the client refuses
+ * reads no token, and so mints and stores none (AC7: "when first needed"). Any v4 does: it is as
+ * long as the real one, so the byte count is the sent body's, and it is never sent.
+ */
+const PLACEHOLDER_VISITOR = '00000000-0000-4000-8000-000000000000';
+
+/**
  * The `OrganismDesigner` that talks to the endpoint (RFC-009 Decision 2). Loaded lazily by
  * `lib/designerFactory.ts` and imported by nothing else: it brings the contract's schemas with it.
  *
@@ -95,6 +103,15 @@ export function createHttpDesigner({
   onDiagnostic,
 }: HttpDesignerOptions): OrganismDesigner {
   const send: typeof fetch = injectedFetch ?? ((input, init) => globalThis.fetch(input, init));
+
+  /** A diagnostic is a side channel: a writer that throws must not turn an outcome into a rejection. */
+  const report = (diagnostic: DesignerDiagnostic) => {
+    try {
+      onDiagnostic?.(diagnostic);
+    } catch {
+      // Nothing to do with it: the outcome is what the caller asked for.
+    }
+  };
 
   /**
    * One request, up to its parsed JSON body. Settles as soon as the caller aborts or the time is up,
@@ -128,6 +145,9 @@ export function createHttpDesigner({
         response = await send(`${endpoint}${path}`, {
           ...init,
           credentials: 'omit',
+          // The endpoint never redirects. Followed, a redirect would hand the visitor token and the
+          // request's text to another address (Decision L.4); refused, it is a `network` failure.
+          redirect: 'error',
           signal: controller.signal,
         });
       } catch {
@@ -164,15 +184,17 @@ export function createHttpDesigner({
       cause: DesignerDiagnosticCause,
       issues?: DesignerDiagnostic['issues'],
     ): DesignerResult<T> => {
-      onDiagnostic?.({ method, cause, ...(issues ? { issues } : {}) });
+      report({ method, cause, ...(issues ? { issues } : {}) });
       return { outcome };
     };
     // ⚠️ This `unavailable` is a CLIENT-SIDE REFUSAL, not a connectivity error: nothing was sent,
     // the endpoint may be perfectly well, and a retry of the same request fails the same way. It
     // keeps the outcome id (no new id in the vocabulary) and differs only in this cause (owner
     // decision 2026-12-24, Story 8.2's review). It is a backstop: a caller disables its action with
-    // a reason before a request like this can be made (RFC-009 Decision 4), so reaching it is a bug
-    // in that caller.
+    // a reason before a request like this can be made (RFC-009 Decision 4), so a request the
+    // schema refuses is a bug in that caller. The one refusal that is not the caller's: no visitor
+    // token (it could not be minted or read, for example no `crypto.randomUUID` outside a secure
+    // context), reported without issues or with the path `visitor`.
     const refuse = (issues?: DesignerDiagnostic['issues']) =>
       fail('unavailable', 'refused_request', issues);
 
@@ -181,23 +203,30 @@ export function createHttpDesigner({
     if (input.deadlineMs < MIN_SEND_DEADLINE_MS) return fail('timeout', 'deadline_too_short');
     if (signal.aborted) return fail('unavailable', 'aborted');
 
-    let visitor: string;
+    // The Worker checks a request's structure only, so this parse is the only place the contract's
+    // bounds hold (RFC-009 Decision 4). Before the token is read: a refused request needs none.
+    const parsed = DesignerRequestSchema.safeParse({
+      ...input,
+      type,
+      visitor: PLACEHOLDER_VISITOR,
+    });
+    if (!parsed.success) return refuse(issuesOf(parsed.error));
+    if (utf8ByteLength(JSON.stringify(parsed.data)) > MAX_REQUEST_BODY_BYTES) {
+      return refuse([{ path: [], code: 'too_big' }]);
+    }
+
+    let visitor: z.ZodSafeParseResult<string>;
     try {
-      visitor = await visitorToken();
+      visitor = VisitorTokenSchema.safeParse(await visitorToken());
     } catch {
       return refuse();
     }
-
-    // The Worker checks a request's structure only, so this parse is the only place the contract's
-    // bounds hold (RFC-009 Decision 4).
-    const parsed = DesignerRequestSchema.safeParse({ ...input, type, visitor });
-    if (!parsed.success) return refuse(issuesOf(parsed.error));
+    if (!visitor.success) {
+      return refuse(visitor.error.issues.map(({ code }) => ({ path: ['visitor'], code })));
+    }
     // The PARSED request is what is sent: it carries the contract's fields and no others, so a
     // caller that passes a wider object does not send the rest of it (Decision L.4).
-    const body = JSON.stringify(parsed.data);
-    if (utf8ByteLength(body) > MAX_REQUEST_BODY_BYTES) {
-      return refuse([{ path: [], code: 'too_big' }]);
-    }
+    const body = JSON.stringify({ ...parsed.data, visitor: visitor.data });
 
     const exchanged = await exchange(
       DESIGN_PATH,
@@ -224,7 +253,7 @@ export function createHttpDesigner({
     explain: (input, signal) => request('explain', 'explain', ExplainResponseSchema, input, signal),
     async status(signal) {
       const fail = (cause: DesignerDiagnosticCause, issues?: DesignerDiagnostic['issues']) => {
-        onDiagnostic?.({ method: 'status', cause, ...(issues ? { issues } : {}) });
+        report({ method: 'status', cause, ...(issues ? { issues } : {}) });
         return { status: 'unavailable' } as const;
       };
       const exchanged = await exchange(STATUS_PATH, { method: 'GET' }, STATUS_TIMEOUT_MS, signal);

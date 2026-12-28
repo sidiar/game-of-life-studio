@@ -113,7 +113,7 @@ const BOUNDARIES = [
     file: 'apps/web/components/__boundary_probe__.tsx',
     block:
       'the `nextPublicReadBans` entries (and AR-46 colours) of every no-restricted-syntax list',
-    minReject: 35,
+    minReject: 37,
     minAccept: 13,
     mustReject: [
       ...NON_READ_POINTS.flatMap((path) =>
@@ -124,6 +124,15 @@ const BOUNDARIES = [
       [
         'renamed string-key destructuring',
         `export const { 'NEXT_PUBLIC_MODE': q } = process.env;\n`,
+      ],
+      [
+        'renamed template-literal-key destructuring',
+        'export const { [`NEXT_PUBLIC_MODE`]: q } = process.env;\n',
+      ],
+      [
+        'template-literal-key destructuring in a read-point',
+        'export const { [`NEXT_PUBLIC_MODE`]: q } = process.env;\n',
+        'apps/web/lib/mode.ts',
       ],
       ["the endpoint in the mode's read-point", READ_ENDPOINT, 'apps/web/lib/mode.ts'],
       ["the mode in the endpoint's read-point", READ_MODE, 'apps/web/lib/designerEndpoint.ts'],

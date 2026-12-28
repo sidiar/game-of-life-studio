@@ -31,10 +31,10 @@ export async function routeDesigner(page: Page, script: FakeDesignerScript): Pro
   const fake = createFakeDesigner(script);
   await page.route(`${E2E_DESIGNER_ENDPOINT}/**`, async (route) => {
     const request = route.request();
-    const cors = {
-      'Access-Control-Allow-Origin': new URL(page.url()).origin,
-      Vary: 'Origin',
-    };
+    // The request's own `Origin`, as the Worker echoes it: `page.url()` is still `about:blank`, or
+    // the previous page, for a request made while a navigation is under way.
+    const origin = (await request.headerValue('origin')) ?? new URL(page.url()).origin;
+    const cors = { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
     // Whether a preflight reaches a route differs by browser engine, so it is answered if it does.
     if (request.method() === 'OPTIONS') {
       await route.fulfill({
