@@ -1,0 +1,83 @@
+# Runs the LLM designer's eval suite (apps/designer-endpoint/eval; RFC-009 Decision 8) against the
+# real model.
+#
+# Its own workflow, started by hand, and never a job in ci.yml: it spends money on every run, and CI
+# never calls the real model. It is not a gate either. A pull request that changes the active
+# prompt version carries its eval reports as files.
+#
+# `workflow_dispatch` only. GitHub offers a manually started workflow only once this file is on the
+# default branch, so its first run is an operator step after the PR that adds it is merged.
+#
+# It calls the provider directly, never a Worker: no spend ledger, no visitor limit. What bounds a
+# run is the suite's own limit on model calls and the workspace's spend limit.
+#
+# Secret: ANTHROPIC_API_KEY, on the GitHub environment `development`. It is the DEVELOPMENT
+# workspace's key, never production's, and Sidiar sets it. Setup: apps/designer-endpoint/README.md.
+#
+# The job commits nothing: the report is in the job summary and in the artifact, and reaches the
+# repository through a pull request like everything else.
+
+name: Eval designer
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Group letters, separated by commas.
+        type: string
+        default: N
+      prompt_version:
+        description: A released version, for example names@1. Empty runs the active one.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-designer
+  # Never cancel a run half-way: its calls are already paid for. The next run waits instead.
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # The inputs are text someone typed: they reach the script as quoted variables, never
+      # interpolated into it.
+      - name: Eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CASES: ${{ inputs.cases }}
+          PROMPT_VERSION: ${{ inputs.prompt_version }}
+        run: |
+          args=(--cases "$CASES")
+          if [ -n "$PROMPT_VERSION" ]; then
+            args+=(--prompt-version "$PROMPT_VERSION")
+          fi
+          npm run eval -w @gol/designer-endpoint -- "${args[@]}"
+
+      # Only this run's report: the checkout holds the committed ones too. A failing run has one as
+      # well, hence `always()`.
+      - name: Report in the job summary
+        if: always()
+        run: |
+          git ls-files -z --others --exclude-standard -- docs/implementation-artifacts/eval-reports |
+            xargs -0 -r cat >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports
+          path: docs/implementation-artifacts/eval-reports/

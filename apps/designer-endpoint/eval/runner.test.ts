@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createScriptedFetch,
+  FIVE_NAMES,
+  message,
+  namesAnswer,
+  providerError,
+  thrown,
+  USAGE,
+  type Step,
+} from '../test/scriptedFetch';
+import { actualMicroUsd } from '../src/ledger/cost';
+import { NAMES_1 } from '../src/prompts/names1';
+import { RELEASED } from '../src/prompts/released';
+import { NAMES_GROUP } from './cases/names';
+import type { EvalGroup } from './cases/group';
+import { N1_INPUT } from './fixtures/names';
+import { maxModelCalls, runGroups, verdictOf, type EvalPlan } from './runner';
+
+const version = RELEASED['names@1'];
+const PLAN: EvalPlan = [{ group: NAMES_GROUP, version }];
+
+const OTHER_NAMES = ['Slow Lantern', 'Pebble Choir', 'Mint Drift', 'Paper Reef', 'Dawn Lattice'];
+const good = namesAnswer();
+/** Good for every case but N3, whose first set is N1's. */
+const PASSING: Step[] = [good, good, namesAnswer(OTHER_NAMES), good];
+
+/** A run against scripted answers, through the real SDK. The clock moves only by `advance`. */
+async function run(script: Step | Step[], plan: EvalPlan = PLAN) {
+  const { fetch, requests } = createScriptedFetch(script);
+  const seen: string[] = [];
+  const result = await runGroups(
+    { apiKey: 'test-key', now: clock.now, fetch, onCase: ({ id }) => seen.push(id) },
+    plan,
+  );
+  const cases = result.groups.flatMap((group) => group.cases);
+  return {
+    run: result,
+    requests,
+    seen,
+    outcomes: cases.map(({ result: { outcome } }) => outcome),
+    modelCalls: cases.map(({ result: { requests: sent } }) => sent.map((each) => each.modelCalls)),
+    cases,
+  };
+}
+
+const clock = {
+  at: 0,
+  now: () => clock.at,
+  /** The answer, after this much of the request's time. */
+  after: (ms: number, step: Step): Step => {
+    return () => {
+      clock.at += ms;
+      return step();
+    };
+  },
+};
+
+const cost = actualMicroUsd(
+  { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  NAMES_1.prices,
+);
+
+describe('runGroups', () => {
+  it('passes a run of four valid answers, one model call each', async () => {
+    const { run: result, requests, seen, modelCalls, cases } = await run(PASSING);
+    expect(verdictOf(result)).toBe('PASS');
+    expect(seen).toEqual(['N1', 'N2', 'N3', 'N4']);
+    expect(requests).toHaveLength(4);
+    expect(modelCalls).toEqual([[1], [1], [1], [1]]);
+    expect(cases[0]?.result.requests[0]?.calls).toEqual([
+      {
+        usage: { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 },
+        costMicroUsd: cost,
+        worstCaseMicroUsd: expect.any(Number),
+      },
+    ]);
+    expect(requests.every(({ body }) => body.model === NAMES_1.model)).toBe(true);
+  });
+
+  it("sends N1's input again for N3, with N1's names excluded", async () => {
+    const { requests } = await run(PASSING);
+    const sent = (index: number) =>
+      (requests[index]?.body.messages as { content: string }[])[0]?.content;
+    const input = { ...N1_INPUT, deadlineMs: 15_000 };
+    expect(sent(0)).toBe(NAMES_1.buildMessage(input));
+    expect(sent(2)).toBe(NAMES_1.buildMessage({ ...input, exclude: FIVE_NAMES }));
+  });
+
+  it('fails N3 when it can only repeat the first set', async () => {
+    const { run: result, outcomes, modelCalls } = await run(good);
+    expect(verdictOf(result)).toBe('FAIL');
+    expect(outcomes).toEqual(['ok', 'ok', 'invalid_output', 'ok']);
+    expect(modelCalls).toEqual([[1], [1], [2], [1]]);
+  });
+
+  it('counts a schema repair as a second call of the same request', async () => {
+    const { run: result, requests, modelCalls } = await run([namesAnswer(['Alone']), ...PASSING]);
+    expect(verdictOf(result)).toBe('PASS');
+    expect(requests).toHaveLength(5);
+    expect(modelCalls).toEqual([[2], [1], [1], [1]]);
+  });
+
+  it('fails when N1 has no valid answer, and sends nothing for N3', async () => {
+    const bad = namesAnswer(['Alone']);
+    const { run: result, requests, outcomes, modelCalls } = await run([bad, bad, good, good]);
+    expect(verdictOf(result)).toBe('FAIL');
+    expect(outcomes).toEqual(['invalid_output', 'ok', 'not_run', 'ok']);
+    expect(modelCalls).toEqual([[2], [1], [], [1]]);
+    expect(requests).toHaveLength(4);
+  });
+
+  it('fails on a timeout: no time was left for the repair', async () => {
+    const slow = clock.after(11_500, namesAnswer(['Alone']));
+    const {
+      run: result,
+      outcomes,
+      cases,
+    } = await run([good, slow, namesAnswer(OTHER_NAMES), good]);
+    expect(verdictOf(result)).toBe('FAIL');
+    expect(outcomes).toEqual(['ok', 'timeout', 'ok', 'ok']);
+    expect(cases[1]?.result.requests).toMatchObject([{ modelCalls: 1, latencyMs: 11_500 }]);
+  });
+
+  it.each([
+    ['an error status', providerError(529, 'overloaded_error')],
+    ['a network failure', thrown(new TypeError('network'))],
+  ])(
+    'is incomplete, not failed, after %s, and does not know the cost of that call',
+    async (_w, step) => {
+      const {
+        run: result,
+        outcomes,
+        cases,
+      } = await run([good, step, namesAnswer(OTHER_NAMES), good]);
+      expect(verdictOf(result)).toBe('INCOMPLETE');
+      expect(outcomes).toEqual(['ok', 'unavailable', 'ok', 'ok']);
+      const [call] = cases[1]?.result.requests[0]?.calls ?? [];
+      expect(call).toMatchObject({ usage: null, costMicroUsd: null });
+      expect(call?.worstCaseMicroUsd).toBeGreaterThan(20_000);
+    },
+  );
+
+  it.each([
+    ['missing', { output_tokens: null }],
+    ['fractional', { input_tokens: 1.5 }],
+    ['negative', { input_tokens: -1 }],
+  ])('does not price a call with a %s count', async (_what, counts) => {
+    const odd = message(JSON.stringify({ names: FIVE_NAMES }), { usage: { ...USAGE, ...counts } });
+    const { run: result, cases } = await run([odd, ...PASSING.slice(1)]);
+    expect(verdictOf(result)).toBe('PASS');
+    expect(cases[0]?.result.requests[0]?.calls).toMatchObject([
+      { usage: null, costMicroUsd: null },
+    ]);
+  });
+});
+
+/** One case that asks more often than it says it will. */
+const greedy = (requests: number): EvalGroup => ({
+  ...NAMES_GROUP,
+  cases: [
+    {
+      id: 'loop',
+      review: '',
+      maxRequests: 1,
+      run: async ({ designer, signal }) => {
+        for (let sent = 0; sent < requests; sent++) {
+          await designer.suggestNames({ ...N1_INPUT, deadlineMs: 15_000 }, signal);
+        }
+        return { outcome: 'ok', passed: true, failures: [], output: null };
+      },
+    },
+    ...NAMES_GROUP.cases,
+  ],
+});
+
+describe('a fault of the suite', () => {
+  it('bounds the calls by the plan, two per request', () => {
+    expect(maxModelCalls(PLAN)).toBe(8);
+    expect(maxModelCalls([...PLAN, ...PLAN])).toBe(16);
+  });
+
+  it("stops at the gate's bound, sends no more and fails the run", async () => {
+    const { run: result, requests, seen } = await run(good, [{ group: greedy(50), version }]);
+    expect(requests).toHaveLength(10);
+    expect(seen).toEqual(['loop']);
+    expect(result.aborted).toBe("loop went past the run's bound on model calls");
+    expect(verdictOf(result)).toBe('FAIL');
+  });
+
+  it('keeps what was already paid for when a case throws', async () => {
+    const group: EvalGroup = {
+      ...NAMES_GROUP,
+      cases: [
+        {
+          id: 'T',
+          review: '',
+          maxRequests: 1,
+          run: async ({ designer, signal }) => {
+            await designer.suggestNames({ ...N1_INPUT, deadlineMs: 15_000 }, signal);
+            throw new Error('a bug');
+          },
+        },
+      ],
+    };
+    const { run: result, cases } = await run(good, [{ group, version }, ...PLAN]);
+    expect(result.aborted).toBe('T threw: a bug');
+    expect(verdictOf(result)).toBe('FAIL');
+    expect(cases).toHaveLength(1);
+    expect(cases[0]?.result.requests).toHaveLength(1);
+  });
+});

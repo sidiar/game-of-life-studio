@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { importGraph as walkImports } from './importWalk';
 
 // ⚠️ Every model call is reserved in the ledger first (Decision L.5), and what keeps that true is
 // that one module makes them: the provider designer, whose spend gate is a required option. ESLint
@@ -11,31 +11,11 @@ import { describe, expect, it } from 'vitest';
 // the CPU measurement's entry, the scripts and the test doubles out of the committed Worker.
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g;
 
-/** Every module `src/index.ts` reaches through relative imports, and which of them import the SDK. */
+/** The walk, with its paths relative to `src/`. */
 function importGraph(entry: string): { files: string[]; sdkImporters: string[] } {
-  const files = new Set<string>();
-  const sdkImporters = new Set<string>();
-  const queue = [entry];
-  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
-    if (files.has(file)) continue;
-    files.add(file);
-    for (const [, specifier = ''] of readFileSync(file, 'utf8').matchAll(SPECIFIER)) {
-      if (!specifier.startsWith('.')) {
-        if (specifier.startsWith('@anthropic-ai')) sdkImporters.add(file);
-        continue;
-      }
-      const base = resolve(dirname(file), specifier);
-      const target = [`${base}.ts`, resolve(base, 'index.ts'), base].find((path) =>
-        existsSync(path),
-      );
-      // An import this walk cannot follow must fail the pin, not shrink the graph it checks.
-      if (target === undefined) throw new Error(`Unresolved import ${specifier} in ${file}`);
-      queue.push(target);
-    }
-  }
-  const named = (paths: Set<string>) => [...paths].map((file) => relative(SRC, file));
+  const { files, sdkImporters } = walkImports(entry);
+  const named = (paths: string[]) => paths.map((file) => relative(SRC, file));
   return { files: named(files), sdkImporters: named(sdkImporters) };
 }
 
@@ -53,6 +33,12 @@ describe('the import graph of the Worker entry point', () => {
 
   it('stays inside src/: no measurement entry, eval, script or test double', () => {
     expect(files.filter((file) => file.startsWith('..'))).toEqual([]);
+  });
+
+  // The registry holds every version ever released: the Worker bundles the active one only.
+  it('does not reach the registry of released versions', () => {
+    expect(files).toContain('prompts/active.ts');
+    expect(files).not.toContain('prompts/released.ts');
   });
 
   it('gives the pipeline and the cores no path to a provider or prompt module', () => {

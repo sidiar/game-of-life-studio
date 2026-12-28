@@ -2,11 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
-    // The scripts and the file-reading pins run in Node, never on the Workers runtime. `types` is
+    // The scripts, the eval suite and the file-reading pins run in Node, never on the Workers runtime. `types` is
     // explicit for the same reason as in tsconfig.json: only the types this program means to have.
     "types": ["node"]
   },
-  "include": ["scripts", "test"],
+  "include": ["scripts", "test", "eval"],
   // The runtime suite is its own program (test/runtime/tsconfig.json): Worker types, not Node's.
   "exclude": ["test/runtime"]
 }

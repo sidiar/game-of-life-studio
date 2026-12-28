@@ -309,6 +309,59 @@ describe('the deploy workflows', () => {
   });
 });
 
+// Story 8.5, AC2: the suite spends money, so it runs when a person starts it and at no other time.
+describe('the eval workflow', () => {
+  const evalWorkflow = readRepoFile('.github/workflows/eval-designer.yml');
+  // Comments left out: a pin must not be satisfied, or broken, by prose.
+  const code = evalWorkflow
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
+
+  it('starts by hand only', () => {
+    const triggers = topLevelBlock(evalWorkflow, 'on')
+      .filter((line) => /^ {2}\S/.test(line))
+      .map((line) => line.trim());
+    expect(triggers).toEqual(['workflow_dispatch:']);
+    expect(code).toContain('npm run eval -w @gol/designer-endpoint --');
+  });
+
+  it('is the only one that runs the suite: no other workflow, script or task does', () => {
+    for (const other of ['ci.yml', 'deploy-designer-endpoint.yml']) {
+      expect(readRepoFile(`.github/workflows/${other}`)).not.toMatch(/npm run eval|eval\/run/);
+    }
+    const root = JSON.parse(readRepoFile('package.json')) as { scripts: Record<string, string> };
+    for (const script of ['ci', 'ci:dev']) expect(root.scripts[script]).not.toMatch(/\beval\b/);
+    for (const file of ['turbo.json', 'apps/web/turbo.json', 'apps/designer-endpoint/turbo.json']) {
+      const { tasks } = parseJsonc(readRepoFile(file)) as { tasks: Record<string, unknown> };
+      expect(Object.keys(tasks).filter((task) => /(^|#)eval$/.test(task))).toEqual([]);
+    }
+  });
+
+  it('takes the key from the development environment, and nothing else secret', () => {
+    expect(code).toMatch(/^ {4}environment: development$/m);
+    expect(code.match(/ANTHROPIC_API_KEY.*/g)).toEqual([
+      'ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}',
+    ]);
+    expect(code.match(/secrets\.\w+/g)).toEqual(['secrets.ANTHROPIC_API_KEY']);
+  });
+
+  it('passes what was typed through the environment, never into a script', () => {
+    const inputs = code.split('\n').filter((line) => line.includes('inputs.'));
+    expect(inputs.map((line) => line.trim())).toEqual([
+      'CASES: ${{ inputs.cases }}',
+      'PROMPT_VERSION: ${{ inputs.prompt_version }}',
+    ]);
+  });
+
+  it('writes nothing to the repository', () => {
+    expect(topLevelBlock(evalWorkflow, 'permissions').filter((line) => line !== '')).toEqual([
+      '  contents: read',
+    ]);
+    expect(code).not.toMatch(/git (push|commit)/);
+  });
+});
+
 /** The lines of a top-level YAML key's block, up to the next top-level key. */
 function topLevelBlock(yaml: string, key: string): string[] {
   const lines = yaml.split('\n');
