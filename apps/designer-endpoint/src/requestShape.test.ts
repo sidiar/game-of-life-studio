@@ -676,17 +676,27 @@ describe('an own __proto__ key on a walked object', () => {
     ],
   ];
 
-  it.each(everyRequest)('on every object node of %s, none is left', (_, make) => {
-    const count = objectNodes(clone(make())).length;
-    expect(count).toBeGreaterThan(1);
-    for (let index = 0; index < count; index += 1) {
-      const text = wire(make, (b) => objectNodes(b)[index] as Body, { type: 'names' });
-      expect(DesignerRequestSchema.safeParse(JSON.parse(text)).success).toBe(true);
-      const body = JSON.parse(text) as Body;
-      expect(checkRequestShape(body)).toBe(body);
-      expect(objectNodes(body).filter((node) => Object.hasOwn(node, '__proto__'))).toEqual([]);
-    }
-  });
+  // ⚠️ Quadratic on purpose (one full request built, parsed and walked per object node), and so
+  // 2 to 4 seconds under coverage on a quiet CI runner and over Vitest's 5 on a busy one: three
+  // runs in a row failed here on 2026-12-28, `main`'s among them. The time is the test's own, not a
+  // regression's, so it gets room; the assertions are unchanged.
+  const WALK_TIMEOUT_MS = 30_000;
+
+  it.each(everyRequest)(
+    'on every object node of %s, none is left',
+    (_, make) => {
+      const count = objectNodes(clone(make())).length;
+      expect(count).toBeGreaterThan(1);
+      for (let index = 0; index < count; index += 1) {
+        const text = wire(make, (b) => objectNodes(b)[index] as Body, { type: 'names' });
+        expect(DesignerRequestSchema.safeParse(JSON.parse(text)).success).toBe(true);
+        const body = JSON.parse(text) as Body;
+        expect(checkRequestShape(body)).toBe(body);
+        expect(objectNodes(body).filter((node) => Object.hasOwn(node, '__proto__'))).toEqual([]);
+      }
+    },
+    WALK_TIMEOUT_MS,
+  );
 
   it('is not counted against the ruleFired limit, as z.record drops it uncounted', () => {
     const counts = Object.fromEntries(
