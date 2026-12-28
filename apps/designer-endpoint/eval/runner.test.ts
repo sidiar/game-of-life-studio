@@ -188,6 +188,14 @@ describe('a fault of the suite', () => {
     expect(verdictOf(result)).toBe('FAIL');
   });
 
+  it('stops at a case that sends more requests than it declares, inside the bound', async () => {
+    const { run: result, requests, seen } = await run(good, [{ group: greedy(3), version }]);
+    expect(requests).toHaveLength(3);
+    expect(seen).toEqual(['loop']);
+    expect(result.aborted).toBe('loop sent 3 requests and declares at most 1');
+    expect(verdictOf(result)).toBe('FAIL');
+  });
+
   it('keeps what was already paid for when a case throws', async () => {
     const group: EvalGroup = {
       ...NAMES_GROUP,

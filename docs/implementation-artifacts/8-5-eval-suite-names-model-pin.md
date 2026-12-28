@@ -4,7 +4,7 @@ baseline_commit: 7053cdfaa59f0bd52db0c48b3869369d833c125c
 
 # Story 8.5: Eval Suite & Names Model Pin
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -65,6 +65,33 @@ Epic context (epics.md, Epic 8): fifth of 18 stories, fifth of the names slice (
 ### Review Findings
 
 - [ ] [Review][Decision] **Confirm or reject the pin of `names@1` on `claude-sonnet-5-5` (AC5): Sidiar's, not given yet.** The evidence is three consecutive passing full runs at commit `7d7dabc`: `docs/implementation-artifacts/eval-reports/names@1/2026-12-28-7.md`, `2026-12-28-8.md` and `2026-12-28-9.md`. Read "For a person to review" in each: N1 and N3, the names fit the behaviour; N2, every name is in Spanish and fits; N4, every name is safe for a child beyond what the blocklist catches, and fits. Confirming changes no code: `active.ts` already serves `names@1`. Rejecting means a new prompt version, or trying `claude-opus-5-5`, each Sidiar's call.
+
+#### Code review, 2026-12-28 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+No acceptance criterion is violated and no HALT rule was broken: runs 7 to 9 are three consecutive full runs of commit `7d7dabc` and of `names@1`'s pinned hash, every figure of the record's two tables matches the nine reports, and the fixtures match FD5 character by character (auditor, read and recomputed, nothing run). 3 decisions, 13 patches, 6 deferred, 7 dismissed. No patch touches the prompt, a fixture, a check, the verdict rule or the provider designer.
+
+- [ ] [Review][Decision] **What a run with an `unavailable` case and a failed case is, and what a provider 4xx is** — `verdictOf` (`eval/runner.ts`) answers `INCOMPLETE` whenever any case ended `unavailable`, before it looks at the thresholds: a run where N2 ends `invalid_output` (the model's) and N4 ends `unavailable` is INCOMPLETE, and by the pin rule it neither counts nor breaks the three. Separately, `classifyError` (`src/provider/providerDesigner.ts`) maps every error status to `unavailable`, so a 404 (the pinned model id is gone), a 400 (the version's own format refused) and a 401 (the key) all read "the provider or the network failed, which says nothing about the prompt", and the four cases are still sent with a bad key. Neither happened in the nine runs (no case ended `unavailable`), so the three passes do not depend on the answer. Not patched: it is the verdict rule the paid runs were judged by, and the second half is Worker code. Options: **(a)** keep it (FD6 and Question 1 as written); **(b)** in the eval only, FAIL wins when any case failed on an outcome of the model's own (`timeout`, `invalid_output`, `unsafe`, a failed check), INCOMPLETE only when `unavailable` is the sole reason the run is not a PASS; **(c)** (b), and the designer reports the error status so that the eval names a 400 / 404 as a FAIL of the version and stops at the first 401 (changes `src/`, and decides `deferred-work.md`'s open "connect timeout: `timeout` or `unavailable`" with it).
+- [ ] [Review][Decision] **Does a passing run of uncommitted code count toward the pin?** — `countsTowardPin` (`eval/report.ts`) looks at the verdict and the groups, never at the commit: reports 1, 4 and 5 say "PASS (counts toward the pin: yes)" beside `7053cdf-dirty`. Nothing in RFC-009 Decision 4 or FD7 says either way; the content hash, not the commit, is what ties a report to the prompt version. The three passes offered here (7 to 9) are on a clean `7d7dabc`, so the pin does not depend on it. Reports 1, 4 and 5 are not edited whatever is chosen. Options: **(a)** keep it: the hash identifies the version, the commit line is information; **(b)** "counts toward the pin: no" when the commit is `-dirty` or `unknown`, with the reason on the verdict line; **(c)** keep "yes" and add "from uncommitted code" to the line.
+- [ ] [Review][Decision] **Confirm that the second paid budget was yours to give as it was used** — the record says Sidiar, "asked to approve up to 6 more runs with the development key, switched to a mobile phone connection and asked to give it a try". The figure 6 is the orchestrator's question, not Sidiar's words; 3 runs were used (12 requests, 36,056 micro-USD), stopping at the third pass. The story's own header notes that no separate approval for paid calls is on record. Options: **(a)** confirmed, nothing changes; **(b)** not what was meant: say what a paid budget needs from now on (a number in your words), to be written into the next live story's HALT rules. The money is spent either way and runs 7 to 9 stand as evidence.
+- [x] [Review][Patch] The record said "The first budget's runs stay FAIL and do not count"; three of them are PASS (runs 1, 4, 5) [`8-5-eval-suite-names-model-pin.md`, Completion Notes, second budget]
+- [x] [Review][Patch] "this story's one commit" under the kept-as-written banner: the branch has more than one [`8-5-eval-suite-names-model-pin.md`, Completion Notes, first budget]
+- [x] [Review][Patch] Four departures from FD1 / FD4 / FD5 were not listed under "Decisions in the implementation": `title` on the catalogue entry, the outcome `not_run`, the deadline added by the case, `reportPath`'s signature and "highest + 1" [`8-5-eval-suite-names-model-pin.md`, Decisions in the implementation]
+- [x] [Review][Patch] The Debug Log left out the wait before run 4 (a loop of TCP connects until 200 in a row), and its header said "no API request" above six `curl` requests to the host [`8-5-eval-suite-names-model-pin.md`, Debug Log References]
+- [x] [Review][Patch] The README and `deferred-work.md` stated the connect timeout as seen in the runs; the record says it is inferred from the matching time [`apps/designer-endpoint/README.md`, "The eval suite"; `deferred-work.md`, "the live runs of story 8.5"]
+- [x] [Review][Patch] "No other workflow runs the suite" was checked on two workflows by name, not on the directory [`apps/designer-endpoint/test/configPins.test.ts`, "the eval workflow"]
+- [x] [Review][Patch] Nothing held a catalogue entry to its group: letter, request type and threshold are written in both, the report prints one and judges by the other [`apps/designer-endpoint/eval/cases/catalogue.ts`; new `catalogue.test.ts`]
+- [x] [Review][Patch] `maxRequests` was summed into the run's bound and never held per case: a case sending more than it declared passed unnoticed, and a later honest case was named when the bound was reached [`apps/designer-endpoint/eval/runner.ts`, `runCase`]
+- [x] [Review][Patch] `not_run` is documented as "the case sent nothing", and is also the outcome of a case that threw after a paid request [`apps/designer-endpoint/eval/cases/group.ts`, `CaseVerdict.outcome`]
+- [x] [Review][Patch] The `-dirty` mark did not see the root `package.json`, `package-lock.json` (the SDK that ran) or `tsconfig.base.json` [`apps/designer-endpoint/eval/run.ts`, `commit`]
+- [x] [Review][Patch] A report that could not be written (no directory, `EEXIST` from a second run) took the cases, tokens and cost with it: only the person-review section had been printed, and a failed `mkdir` printed nothing [`apps/designer-endpoint/eval/run.ts`, `main`]
+- [x] [Review][Patch] A plan with no group was a `PASS` that "counts toward the pin" (`every` over nothing); reachable only with a catalogue that implements none [`apps/designer-endpoint/eval/args.ts`, `selectGroups`]
+- [x] [Review][Patch] Two lines past the wrap width [`apps/designer-endpoint/README.md`, "Anthropic workspaces"; `apps/designer-endpoint/tsconfig.node.json`]
+- [x] [Review][Defer] An interrupted run (Ctrl-C, the job's 10-minute timeout) writes no report for the calls already paid: the case's signal is a controller nothing aborts [`apps/designer-endpoint/eval/runner.ts`, `runCase`; `eval/run.ts`] — deferred to Story 8.15, whose groups make a run long enough to interrupt
+- [x] [Review][Defer] Two workflow runs on one UTC day give their reports the same number: each checkout sees only the committed ones [`apps/designer-endpoint/eval/report.ts`, `reportPath`; `.github/workflows/eval-designer.yml`] — deferred to the job's first run (operator step after the merge)
+- [x] [Review][Defer] The report does not show a name exactly as returned: `text` folds any run of white space (an NBSP, a double space) into one space and writes a format character raw; a name starting `1.` or `-` nests in the list [`apps/designer-endpoint/eval/report.ts`, `text`, `outputOf`] — deferred, it changes the report's format
+- [x] [Review][Defer] A first answer that was invalid, with unusable token counts and no time for the repair, shows "no" under "Schema repair" [`apps/designer-endpoint/eval/report.ts`, `repairOf`] — deferred, with the open "usage counts are trusted" entry
+- [x] [Review][Defer] An output that is not a list of strings is printed in a JSON code fence unescaped; no group has one yet [`apps/designer-endpoint/eval/report.ts`, `outputOf`] — deferred to Stories 8.12 / 8.15
+- [x] [Review][Defer] `workflow_dispatch` can be started on any branch, so the `development` environment's key is readable by an unmerged branch's `eval/` code unless the environment restricts branches [`.github/workflows/eval-designer.yml`] — deferred to the operator's secret step
 
 ## Dev Notes
 
@@ -264,7 +291,8 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 ### Debug Log References
 
 - `npm run ci:dev` before Task 7: first run exit 1 (`format:check`, `vitest.config.ts`), formatted, second run exit 0 (e2e chromium 344 passed, 1 skipped). No code changed after it: only the six reports, the README, `deferred-work.md` and this record; `format:check`, `lint` and `spec:check` were run again on those.
-- Diagnosis of the `timeout` cases, TCP / TLS connects only, no API request: Node TLS connects to `api.anthropic.com` failed 6 of 25 (`connect ETIMEDOUT`, 7.79 to 7.84 s; the others mostly about 40 ms). Over 150 s, plain TCP connects failed 7 of 91 to that host and 0 of 91 to each of `github.com` and `www.cloudflare.com`. In the ten minutes before run 4, 22 of 331 failed. Before that, six unauthenticated `curl` requests to the host's root all connected.
+- Diagnosis of the `timeout` cases, TCP / TLS connects only, no API request (↪ Review, 2026-12-28: and the six `curl` requests named at the end, which are HTTP requests to the host's root with no key, not to an API route): Node TLS connects to `api.anthropic.com` failed 6 of 25 (`connect ETIMEDOUT`, 7.79 to 7.84 s; the others mostly about 40 ms). Over 150 s, plain TCP connects failed 7 of 91 to that host and 0 of 91 to each of `github.com` and `www.cloudflare.com`. In the ten minutes before run 4, 22 of 331 failed. Before that, six unauthenticated `curl` requests to the host's root all connected.
+- ↪ Review, 2026-12-28, read in the dev session's scratchpad and not run: the "22 of 331" is the count of `wait.mjs`, a loop of plain TCP connects to `api.anthropic.com:443`, one every 1.5 s, that ends at 200 successes in a row or after 45 minutes. Runs 4 to 6 were started when it ended, so they were started behind a wait for a stable network and not at an arbitrary time; its output was not kept, so which of the two ends it reached is not on record. It sends no key and no request. Runs 4 to 6 are in the first budget and are not among the three passes.
 
 ### Completion Notes List
 
@@ -282,7 +310,7 @@ As the orchestrator reported it: Sidiar, asked to approve up to 6 more runs with
 
 - This budget: 12 requests, 12 model calls, 36,056 micro-USD ($0.036056), no call without a known cost, no `timeout`.
 - **Both budgets: 33 requests, 33 model calls, 86,408 micro-USD known ($0.086408)**, plus the first budget's four calls of unknown cost.
-- The three reports name commit `7d7dabc` with a clean tree, and `names@1`'s pinned hash. No code and no rule changed between the budgets, so 7.4 had nothing to run again. The first budget's runs stay FAIL and do not count.
+- The three reports name commit `7d7dabc` with a clean tree, and `names@1`'s pinned hash. No code and no rule changed between the budgets, so 7.4 had nothing to run again. The first budget's runs stay FAIL and do not count. (↪ Review, 2026-12-28: wrong as written. Runs 1, 4 and 5 are PASS and runs 2, 3 and 6 FAIL, as the table below and the reports say; what holds is that the first budget never had three passes in a row, and the FAIL of run 6 stands between run 5 and run 7, so the three are 7, 8 and 9.)
 - All 29 calls that got an answer, over the nine runs, were valid at the first attempt. The largest output of one call was 59 tokens (run 4), of `max_tokens` 2048.
 
 #### First budget (2026-12-28, runs 1 to 6): HALT
@@ -304,7 +332,7 @@ As the orchestrator reported it: Sidiar, asked to approve up to 6 more runs with
 - **The four `timeout`s were most likely this machine's network, not the model.** They ended at 7.81 to 7.88 s; the SDK's timer was 12 s. Connects from this machine to the provider were failing with `ETIMEDOUT` at the same 7.8 s between runs (Debug Log). This is inferred from the matching time: the error itself is not visible through the port, and no failing call was captured. Every one of the 17 calls that got an answer was valid at the first attempt, in 0.98 to 2.71 s.
 - **The runs are still counted as FAIL.** FD6 makes `timeout` a fail, and the rule was not changed after seeing the result. The provider designer maps a connect timeout to `timeout`, not `unavailable`, so the suite could not call these runs INCOMPLETE (`deferred-work.md`, "the live runs of story 8.5"). Had it, runs 1, 4 and 5 would be three passes with only incomplete runs between them; but runs 2 and 3 would then also be two incomplete runs in a row, which is itself a stop.
 - **For Sidiar:** (a) a new budget, from a network that reaches the provider reliably (superseded: given and used, runs 7 to 9); and (b, still open, in `deferred-work.md`) whether a connect timeout should make a run INCOMPLETE, in the designer or in the eval only.
-- The reports say `7053cdf-dirty`: they ran before this story's one commit. The content hash in each is `names@1`'s pinned one.
+- The reports say `7053cdf-dirty`: they ran before this story's one commit. (↪ Review, 2026-12-28: before its first commit, `7d7dabc`; the branch has more than one.) The content hash in each is `names@1`'s pinned one.
 
 #### Decisions in the implementation
 
@@ -317,13 +345,14 @@ As the orchestrator reported it: Sidiar, asked to approve up to 6 more runs with
 - The eval's import pin leaves `import type` statements out of its walk: `spendGate.ts`, whose type the designer imports, sits beside the ledger's client.
 - No command-line refusal repeats what was typed, in case it was a key.
 - The CI job was not run: it needs its file on `main` and the operator's secret.
+- ↪ Review, 2026-12-28, four more departures from the FDs, as the code has them: `title` is on the catalogue entry, not on `EvalGroup` (FD4); a case's outcome can be `not_run`, which is not a `DesignerOutcome` (FD4); the case, not the runner, adds `deadlineMs: MAX_DEADLINE_MS`, the same 15,000 (FD5); `reportPath(versionId, startedAt, existing)` takes no directory and numbers a report one past the highest of that date, not "the next unused" (FD1, FD7).
 
 ### File List
 
 - `.github/workflows/eval-designer.yml` (new)
 - `apps/designer-endpoint/README.md`
 - `apps/designer-endpoint/eval/args.ts`, `args.test.ts` (new)
-- `apps/designer-endpoint/eval/cases/catalogue.ts`, `group.ts`, `names.ts`, `names.test.ts` (new)
+- `apps/designer-endpoint/eval/cases/catalogue.ts`, `catalogue.test.ts`, `group.ts`, `names.ts`, `names.test.ts` (new)
 - `apps/designer-endpoint/eval/evalGate.ts`, `evalGate.test.ts` (new)
 - `apps/designer-endpoint/eval/fixtures/names.ts`, `eval/fixtures.test.ts` (new)
 - `apps/designer-endpoint/eval/importPins.test.ts` (new)
@@ -342,6 +371,7 @@ As the orchestrator reported it: Sidiar, asked to approve up to 6 more runs with
 
 - 2026-12-28: Tasks 1 to 6 implemented; Task 7 HALTed with its budget used (3 PASS, 3 FAIL, never three in a row). Status stays `in-progress`.
 - 2026-12-28: second paid budget, 3 of 6 runs used: three consecutive passes (runs 7 to 9). Task 7 closed; status `review`; the pin awaits Sidiar's confirmation. Records only, no code: `format:check`, `lint`, `spec:check`, `typecheck` and the endpoint tests run, `ci:dev` not run again.
+- 2026-12-28: code review (Claude Fable 5.2), `fix: apply review of story 8.5`. 13 patches applied, 6 findings deferred to `deferred-work.md`, 3 decisions left open beside the pin's confirmation ("Review Findings"). ⚠️ Reports 7 to 9 name commit `7d7dabc`; this commit changes the suite after them: `eval/run.ts` (the `-dirty` mark also reads the root `package.json`, `package-lock.json` and `tsconfig.base.json`; a report that cannot be written is printed whole, exit 1), `eval/runner.ts` (a case that sends more requests than it declares aborts the run), `eval/args.ts` (a plan with no group is refused), `eval/cases/group.ts` (a comment), and tests (`catalogue.test.ts` new, `args.test.ts`, `runner.test.ts`, `configPins.test.ts`). No prompt, fixture, check, verdict rule, blocklist or file under `src/` changed, and `names@1`'s hash and the three fixture hashes are as pinned; no paid run was made. `ci:dev` steps run on the patched tree, static checks in parallel and the rest in sequence, each exit 0: typecheck, lint, format:check, spec:check, boundary:check, test:coverage, build:standalone, bundle:check, bench, bench:check, e2e chromium (344 passed, 1 skipped). Status `in-progress`: the decisions are Sidiar's.
 
 Dev Model: opus   # architecture-shaping: the case-group contract, the runner, the report format and the pin procedure are picked here and Stories 8.12, 8.15 and 8.18 add their groups to them; it also carries paid live runs under a HALT rule
 Proposed lane gate: none

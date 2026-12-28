@@ -98,7 +98,8 @@ function selectGroups(
     const groups = catalogue.flatMap(({ implemented }) =>
       'story' in implemented ? [] : [implemented],
     );
-    return { ok: true, groups };
+    // A run of nothing would be a `PASS`: every group of none met its threshold.
+    return groups.length === 0 ? refuse('No group is implemented.') : { ok: true, groups };
   }
   const groups: EvalGroup[] = [];
   for (const letter of letters.split(',')) {

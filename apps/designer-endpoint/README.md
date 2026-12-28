@@ -100,8 +100,8 @@ faster path than the Workers runtime allows.
   Sidiar; production's is still to be set.
 - **Anthropic workspaces:** the development key lives in its own Console workspace (`gol-dev`, $5
   spend limit); it is the development Worker's secret and is also used by `npm run check:schemas`
-  and the eval suite from a dev machine. Production gets its own workspace and key (below). Every workspace of the
-  organization draws on one balance, and the organization has its own spend limit on top of each
+  and the eval suite from a dev machine. Production gets its own workspace and key (below). Every
+  workspace of the organization draws on one balance, and the organization has its own spend limit on top of each
   workspace's: raising the endpoint's monthly cap (Story 8.3) means raising the production
   workspace's limit **and** the organization's, or the provider refuses first.
 
@@ -281,14 +281,16 @@ nothing if N1 gave none.
 
 **Verdict.** `PASS`: every group met its threshold. `INCOMPLETE`: a case ended `unavailable`, the provider
 or the network failing, which says nothing about the prompt. `FAIL`: anything else. The exit code is 0
-for `PASS`, 1 for the other two, and 2 when the command line or the key is refused, before anything is
-sent.
+for `PASS`, 1 for the other two and for a report that could not be written (it is then printed whole),
+and 2 when the command line or the key is refused, before anything is sent.
 
 ⚠️ A connection that could not be opened can read as `FAIL`. The SDK reports the runtime's own connect
 timeout with the class it uses for a deadline, so the designer answers `timeout`, which the suite counts
-against the version. Seen in three of the first six runs: the case ended near 7.8 s, below the version's
-12 s call timeout, with no tokens (`deferred-work.md`, Story 8.5). Check the latency before blaming a
-version for a `timeout`.
+against the version. Most likely what happened in three of the first six runs, inferred and not seen:
+four cases ended `timeout` near 7.8 s, below the version's 12 s call timeout, with no tokens, while
+connects from the same machine were failing with `ETIMEDOUT` at the same 7.8 s; the error of a failing
+call itself was not captured (`deferred-work.md`, Story 8.5). Check the latency before blaming a version
+for a `timeout`.
 
 **Report.** `docs/implementation-artifacts/eval-reports/<version>/<UTC date>-<run>.md`, one per prompt
 version in the run, never overwritten and never edited by hand: thresholds, each case, schema repairs,

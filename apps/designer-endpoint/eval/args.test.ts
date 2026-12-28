@@ -87,6 +87,11 @@ describe('parseArgs', () => {
       error: 'The active version names@7 is not a released one.',
     });
   });
+
+  it('refuses to run nothing: an empty run would be a pass', () => {
+    const none = CATALOGUE.map((entry) => ({ ...entry, implemented: { story: 'Story 8.5' } }));
+    expect(parseArgs([], none)).toEqual({ ok: false, error: 'No group is implemented.' });
+  });
 });
 
 describe('readApiKey', () => {

@@ -5,8 +5,9 @@
 //
 //   npm run eval -w @gol/designer-endpoint -- [--prompt-version names@1] [--cases N]
 //
-// ⚠️ It spends money: README, "The eval suite". Exit code 0 for a passing run, 1 for any other,
-// 2 when the command line or the key is refused, before anything is sent.
+// ⚠️ It spends money: README, "The eval suite". Exit code 0 for a passing run, 1 for any other
+// and for a report that could not be written, 2 when the command line or the key is refused,
+// before anything is sent.
 //
 // Wiring only, and the one file here without a unit test: `run.test.ts` starts it as a process, for
 // the refusals alone.
@@ -22,6 +23,14 @@ import { maxModelCalls, runGroups, verdictOf, type CaseRun, type EvalPlan } from
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const REPORTS = 'docs/implementation-artifacts/eval-reports';
+/** What a run executes: the suite and the Worker's code, the packages, and what resolves the SDK. */
+const RAN = [
+  'apps/designer-endpoint',
+  'packages',
+  'package.json',
+  'package-lock.json',
+  'tsconfig.base.json',
+];
 
 /** The commit a report is about, marked when the code that ran is not that commit's. */
 function commit(): string {
@@ -29,7 +38,7 @@ function commit(): string {
     execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   try {
     const head = git('rev-parse', '--short', 'HEAD').trim();
-    const changed = git('status', '--porcelain', '--', 'apps/designer-endpoint', 'packages').trim();
+    const changed = git('status', '--porcelain', '--', ...RAN).trim();
     return changed === '' ? head : `${head}-dirty`;
   } catch {
     return 'unknown';
@@ -51,6 +60,7 @@ async function main(apiKey: string, plan: EvalPlan): Promise<number> {
   const run = await runGroups({ apiKey, now: Date.now, onCase: printCase }, plan);
 
   const versions = [...new Set(plan.map(({ version }) => version))];
+  let unwritten = false;
   for (const version of versions) {
     const { id, type } = version.version;
     const part = runOfVersion(run, version);
@@ -60,18 +70,26 @@ async function main(apiKey: string, plan: EvalPlan): Promise<number> {
       startedAt,
       commit: builtFrom,
     });
-    const directory = join(ROOT, REPORTS, id);
-    mkdirSync(directory, { recursive: true });
-    const path = join(REPORTS, reportPath(id, startedAt, readdirSync(directory)));
-
     console.log(`\n${id}: ${verdictOf(part)}, ${costOf(part)} micro-USD (${usd(costOf(part))})`);
     if (run.aborted !== null) console.log(`Aborted: ${run.aborted}`);
     console.log(report.slice(report.indexOf('## For a person to review')));
-    // Last, so that a failed write does not take the paid answers with it. `wx`: never overwritten.
-    writeFileSync(join(ROOT, path), report, { flag: 'wx' });
-    console.log(`Report: ${path}`);
+    // Last, and caught: the answers are paid for, so a report that cannot be written (no directory,
+    // a second run that took the number) is printed whole instead, and the other versions' reports
+    // are still written.
+    try {
+      const directory = join(ROOT, REPORTS, id);
+      mkdirSync(directory, { recursive: true });
+      const path = join(REPORTS, reportPath(id, startedAt, readdirSync(directory)));
+      // `wx`: never overwritten.
+      writeFileSync(join(ROOT, path), report, { flag: 'wx' });
+      console.log(`Report: ${path}`);
+    } catch (error) {
+      unwritten = true;
+      console.error(`The report of ${id} was not written: ${String(error)}\nIt follows.\n`);
+      console.log(report);
+    }
   }
-  return verdictOf(run) === 'PASS' ? 0 : 1;
+  return verdictOf(run) === 'PASS' && !unwritten ? 0 : 1;
 }
 
 const args = parseArgs(process.argv.slice(2));

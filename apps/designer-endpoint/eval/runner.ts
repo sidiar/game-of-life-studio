@@ -95,10 +95,7 @@ async function runCase(
     const verdict = await evalCase.run({ designer, signal, earlier });
     // Only the eval gate answers so here: the run asked for more calls than its plan can need.
     const overBound = requests.some(({ outcome }) => outcome === 'budget_exhausted');
-    return {
-      result: { ...verdict, requests },
-      fault: overBound ? `${evalCase.id} went past the run's bound on model calls` : null,
-    };
+    return { result: { ...verdict, requests }, fault: faultOf(evalCase, requests, overBound) };
   } catch (error) {
     // The port never rejects, so this is the case's own code. The report is still written: calls
     // may have been paid for.
@@ -109,6 +106,22 @@ async function runCase(
       fault,
     };
   }
+}
+
+/**
+ * The run's bound is the sum of what the cases declare, so one that sends more than its own share
+ * is stopped here: left alone, it would use up a later case's calls and that case would be named.
+ */
+function faultOf(
+  { id, maxRequests }: EvalCase,
+  requests: readonly RequestMetrics[],
+  overBound: boolean,
+): string | null {
+  if (overBound) return `${id} went past the run's bound on model calls`;
+  if (requests.length > maxRequests) {
+    return `${id} sent ${requests.length} requests and declares at most ${maxRequests}`;
+  }
+  return null;
 }
 
 /** The port over the provider designer, a new one per request, each request measured. */

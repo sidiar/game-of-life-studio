@@ -28,7 +28,10 @@ export interface RequestMetrics {
 
 /** What a case says of its own answer. */
 export interface CaseVerdict {
-  /** `not_run`: the case sent nothing, because an earlier one gave it nothing to start from. */
+  /**
+   * `not_run`: the case reached no verdict. It sent nothing, because an earlier one gave it nothing
+   * to start from; or its own code threw, and the requests it had sent by then are still listed.
+   */
   outcome: DesignerOutcome | 'not_run';
   passed: boolean;
   /** Why it did not pass. */

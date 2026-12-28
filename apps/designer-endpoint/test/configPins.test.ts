@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isAllowedOrigin, parseAllowedOrigins, parseOriginPolicy } from '../src/cors';
 import { DesignerStatusResponseSchema } from '@gol/designer';
@@ -327,8 +328,15 @@ describe('the eval workflow', () => {
   });
 
   it('is the only one that runs the suite: no other workflow, script or task does', () => {
-    for (const other of ['ci.yml', 'deploy-designer-endpoint.yml']) {
-      expect(readRepoFile(`.github/workflows/${other}`)).not.toMatch(/npm run eval|eval\/run/);
+    // Read from the directory: a workflow added later is held to it without an edit here.
+    const others = readdirSync(new URL('../../../.github/workflows/', import.meta.url)).filter(
+      (file) => file !== 'eval-designer.yml',
+    );
+    expect(others).toEqual(expect.arrayContaining(['ci.yml', 'deploy-designer-endpoint.yml']));
+    for (const other of others) {
+      expect(readRepoFile(`.github/workflows/${other}`), other).not.toMatch(
+        /npm run eval|eval\/run/,
+      );
     }
     const root = JSON.parse(readRepoFile('package.json')) as { scripts: Record<string, string> };
     for (const script of ['ci', 'ci:dev']) expect(root.scripts[script]).not.toMatch(/\beval\b/);
