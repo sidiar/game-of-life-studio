@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createFakeLedger, createFakeThrottle, TEST_SALT } from '../test/fakePorts';
+import {
+  createFakeLedger,
+  createFakeThrottle,
+  TEST_KEY,
+  TEST_OPS_TOKEN,
+  TEST_SALT,
+} from '../test/fakePorts';
 import {
   ALLOWED,
   assertEveryResponse,
@@ -7,6 +13,7 @@ import {
   postDesign,
   URL_BASE,
 } from '../test/requests';
+import { createScriptedFetch, namesAnswer } from '../test/scriptedFetch';
 import { createEndpointDeps, MIN_SALT_LENGTH } from './endpointDeps';
 import type { Env } from './env';
 import { handleRequest } from './handleRequest';
@@ -21,6 +28,8 @@ function env(overrides: Record<string, unknown> = {}): Env {
     VISITOR_LIMIT_10_MIN: '10',
     VISITOR_LIMIT_DAY: '60',
     VISITOR_SALT: TEST_SALT,
+    ANTHROPIC_API_KEY: TEST_KEY,
+    OPS_TOKEN: TEST_OPS_TOKEN,
     LEDGER: createFakeLedger(),
     IP_THROTTLE: createFakeThrottle(),
     ...overrides,
@@ -28,12 +37,16 @@ function env(overrides: Record<string, unknown> = {}): Env {
   return value as Env;
 }
 
+/** ⚠️ Always with a `fetch` of its own: with a key and without one, the SDK would call out. */
+const depsOf = (e: Env, provider = createScriptedFetch(namesAnswer())) => ({
+  ...createEndpointDeps(e, NOW, provider.fetch),
+  // Not to the test's output; `requestLog.test.ts` covers the writer.
+  log: () => {},
+});
+
 async function designOutcome(e: Env) {
   const response = assertEveryResponse(
-    await handleRequest(
-      postDesign(JSON.stringify(minimalRequests().names)),
-      createEndpointDeps(e, NOW),
-    ),
+    await handleRequest(postDesign(JSON.stringify(minimalRequests().names)), depsOf(e)),
   );
   expect(response.status).toBe(200);
   return ((await response.json()) as { outcome: string }).outcome;
@@ -43,7 +56,7 @@ async function statusValue(e: Env) {
   const response = assertEveryResponse(
     await handleRequest(
       new Request(`${URL_BASE}/v1/status`, { headers: { Origin: ALLOWED } }),
-      createEndpointDeps(e, NOW),
+      depsOf(e),
     ),
   );
   return ((await response.json()) as { status: string }).status;
@@ -83,5 +96,35 @@ describe('createEndpointDeps', () => {
 
   it('accepts a salt of exactly the minimum length', async () => {
     expect(await designOutcome(env({ VISITOR_SALT: 'x'.repeat(MIN_SALT_LENGTH) }))).toBe('ok');
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['empty', ''],
+    ['too short to be one', 'sk-short'],
+    ['pasted with a line break', `${TEST_KEY}\n`],
+    ['pasted with a space', `${TEST_KEY} x`],
+    ['not a string', 12345],
+  ])(
+    'fails closed when the provider key is %s: design and status are unavailable',
+    async (_label, ANTHROPIC_API_KEY) => {
+      expect(await designOutcome(env({ ANTHROPIC_API_KEY }))).toBe('unavailable');
+      expect(await statusValue(env({ ANTHROPIC_API_KEY }))).toBe('unavailable');
+      expect(depsOf(env({ ANTHROPIC_API_KEY })).designer).toBeNull();
+    },
+  );
+
+  it('meters the designer it builds, one meter per call', async () => {
+    const e = env();
+    const first = depsOf(e);
+    await handleRequest(postDesign(JSON.stringify(minimalRequests().names)), first);
+    expect(first.meter.snapshot()).toMatchObject({ promptVersion: 'names@1', modelCalls: 1 });
+    expect(depsOf(e).meter.snapshot()).toMatchObject({ promptVersion: null, modelCalls: 0 });
+  });
+
+  it('has an operator token only when the secret is long enough', () => {
+    expect(depsOf(env()).opsToken).toBe(TEST_OPS_TOKEN);
+    expect(depsOf(env({ OPS_TOKEN: undefined })).opsToken).toBeNull();
+    expect(depsOf(env({ OPS_TOKEN: 'x'.repeat(31) })).opsToken).toBeNull();
   });
 });

@@ -2,10 +2,10 @@
 // Worker and `env.production` the production one, so a bare `wrangler deploy` can only ever land on
 // development: production needs an explicit `--env production`, which is Sidiar's call.
 //
-// ⚠️ What this file must NOT declare: a secret value or a provider key (`VISITOR_SALT` is set with
-// `wrangler secret put`, never here; the provider key is Story 8.4's), `secrets.required` in
+// ⚠️ What this file must NOT declare: a secret value (`VISITOR_SALT`, the provider key
+// `ANTHROPIC_API_KEY` and `OPS_TOKEN` are set with `wrangler secret put`, never here), `secrets.required` in
 // either environment (wrangler 4.177.0 refuses to deploy while a listed secret is unset, measured:
-// the development Worker must deploy without its salt to show it answers `unavailable`; and, read
+// the development Worker must deploy without its secrets to show it answers `unavailable`; and, read
 // in wrangler's code and not run, a Worker that does not exist yet can have its salt set before
 // its first deploy only through a placeholder Worker outside this file or a secrets file;
 // production is checked after each deploy by a `GET /v1/status` smoke instead, owner decision

@@ -113,8 +113,38 @@ describe('the visitor windows, through RPC', () => {
   });
 });
 
+describe("the month's counts, through RPC", () => {
+  const entry = {
+    promptVersion: 'names@1',
+    outcome: 'ok',
+    modelCalls: 1,
+    tokens: { inputTokens: 10, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  } as const;
+
+  it('counts every one of 50 concurrent requests, beside the spend', async () => {
+    const stub = ledger('ledger:2025-07');
+    const now = at('2025-07-10T12:00:00Z');
+    const open = await stub.reserve({ now, amountMicroUsd: 7000, ...CAPS });
+    expect(open.granted).toBe(true);
+    await Promise.all(Array.from({ length: 50 }, () => stub.recordRequest(entry)));
+    await stub.recordRequest({ ...entry, promptVersion: null, outcome: 'unavailable' });
+    expect(await stub.summary('2025-07')).toEqual({
+      month: '2025-07',
+      spentMicroUsd: 0,
+      reservedMicroUsd: 7000,
+      days: { '2025-07-10': { spentMicroUsd: 0, reservedMicroUsd: 7000 } },
+      requests: { 'names@1': { ok: 50 }, none: { unavailable: 1 } },
+      modelCalls: 51,
+      tokens: { input: 510, output: 102, cacheRead: 0, cacheWrite: 0 },
+    });
+  });
+});
+
 describe('the Worker, through its default export', () => {
-  it('answers POST /v1/design ok and stores no trace of the visitor token', async () => {
+  it('answers POST /v1/design unavailable without a provider key, before any object', async () => {
+    // Checked before the request is made: the config's empty binding is what keeps a developer's
+    // `.dev.vars` key out of this suite, and a usable key here would make the request a paid call.
+    expect((env as { ANTHROPIC_API_KEY?: unknown }).ANTHROPIC_API_KEY).toBe('');
     const response = await exports.default.fetch('https://endpoint.example/v1/design', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
@@ -138,25 +168,40 @@ describe('the Worker, through its default export', () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
-    expect(await response.json()).toMatchObject({ outcome: 'ok', promptVersion: 'canned@0' });
-
-    const visitors = await storedEntries('visitors');
-    expect(visitors).toHaveLength(1);
-    const stored = JSON.stringify(visitors);
-    expect(stored).not.toContain(TOKEN);
-    expect(stored).not.toContain(TOKEN.replaceAll('-', ''));
-    expect(visitors[0]?.[0]).toMatch(/^v:[0-9a-f]{64}$/);
-    // The canned call settled to zero in the current month's ledger.
-    const month = new Date().toISOString().slice(0, 7);
-    const days = await storedEntries(`ledger:${month}`);
-    expect(days.map(([, value]) => value)).toEqual([{ spentMicroUsd: 0, open: {} }]);
+    // The proof that this suite cannot reach the provider: it has no key, on purpose.
+    expect(await response.json()).toEqual({ outcome: 'unavailable' });
+    expect(await storedEntries('visitors')).toEqual([]);
   });
 
-  it('answers GET /v1/status available', async () => {
+  it('answers GET /v1/ops/summary to the operator token only', async () => {
+    const get = (headers: Record<string, string>) =>
+      exports.default.fetch('https://endpoint.example/v1/ops/summary?month=2025-08', { headers });
+    await ledger('ledger:2025-08').recordRequest({
+      promptVersion: null,
+      outcome: 'unavailable',
+      modelCalls: 0,
+      tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    });
+    const wrong: Record<string, string>[] = [{}, { Authorization: 'Bearer wrong' }];
+    for (const headers of wrong) {
+      const refused = await get(headers);
+      expect(refused.status).toBe(401);
+      expect(await refused.json()).toEqual({ error: 'unauthorized' });
+    }
+    const answered = await get({ Authorization: `Bearer ${env.OPS_TOKEN}` });
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toMatchObject({
+      month: '2025-08',
+      spentMicroUsd: 0,
+      requests: { none: { unavailable: 1 } },
+    });
+  });
+
+  it('answers GET /v1/status unavailable without a provider key', async () => {
     const response = await exports.default.fetch('https://endpoint.example/v1/status', {
       headers: { Origin: ORIGIN },
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: 'available' });
+    expect(await response.json()).toEqual({ status: 'unavailable' });
   });
 });

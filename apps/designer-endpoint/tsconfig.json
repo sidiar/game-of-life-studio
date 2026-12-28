@@ -12,5 +12,5 @@
     // bans them as globals in src/ for that reason.
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["src"]
+  "include": ["src", "measure"]
 }

@@ -58,12 +58,13 @@ export type ReserveResult =
 /**
  * How a reservation ends. Which one applies is the provider designer's call (Story 8.4):
  * `usage` when the provider reported it, `rejected` when it refused the call with an error
- * response, `no_usage` when the call ended any other way (a timeout, a dropped connection).
+ * response or the call was never sent, `no_usage` when the call ended any other way (a timeout, a
+ * dropped connection).
  */
 export type SettleEnd =
   { kind: 'usage'; actualMicroUsd: number } | { kind: 'rejected' } | { kind: 'no_usage' };
 
-const DAY_PREFIX = 'day:';
+export const DAY_PREFIX = 'day:';
 
 /** `reserve`'s verdict without the write. `GET /v1/status` asks it with its probe amount. */
 export function peek(storage: LedgerStorage, request: ReserveRequest): Verdict {
@@ -152,7 +153,7 @@ function writeDay(storage: LedgerStorage, day: string, record: DayRecord): void 
  * A stored value that is not a day record THROWS: the caller answers `unavailable`, which spends
  * nothing. Reading it as zero would let calls through past whatever it held.
  */
-function asDayRecord(value: unknown): DayRecord {
+export function asDayRecord(value: unknown): DayRecord {
   if (typeof value === 'object' && value !== null && 'spentMicroUsd' in value && 'open' in value) {
     const { spentMicroUsd, open } = value;
     if (
@@ -168,7 +169,7 @@ function asDayRecord(value: unknown): DayRecord {
   throw new Error('ledger: a stored day record is malformed');
 }
 
-function isAmount(value: unknown): value is number {
+export function isAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
