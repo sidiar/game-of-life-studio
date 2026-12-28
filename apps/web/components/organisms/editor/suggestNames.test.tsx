@@ -81,7 +81,7 @@ describe('✨ Suggest names in the Editor', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('the empty tab’s shortcut is the same action, blocked by the same reason', async () => {
+  it('the empty tab’s shortcut is the same action', async () => {
     const user = userEvent.setup();
     const designer = scripted(ok(FIRST));
     mount(designer);

@@ -130,6 +130,9 @@ function createChecker(
       // Asked before the request ended, so its answer is older than this one.
       inFlight?.abort();
       inFlight = null;
+      // A check that was waiting behind that one would be "another check" (RFC-009 Decision 10), and
+      // its answer could undo this one. The cap's own timer asks next.
+      checkAgain = false;
       clearTimeout(retryTimer);
       settle(answer);
     },

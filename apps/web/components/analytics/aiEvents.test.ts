@@ -30,6 +30,16 @@ describe('countAiEvent', () => {
     expect(count).not.toHaveBeenCalled();
   });
 
+  it('a count that throws does not reach the action that asked for it', () => {
+    onHost('game-of-life-studio.com');
+    const count = vi.fn(() => {
+      throw new Error('blocked');
+    });
+    window.goatcounter = { count };
+    expect(() => countAiEvent('ai/use/names')).not.toThrow();
+    expect(count).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing before count.js has loaded', () => {
     onHost('game-of-life-studio.com');
     expect(() => countAiEvent('ai/use/names')).not.toThrow();

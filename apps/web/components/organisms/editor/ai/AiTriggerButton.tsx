@@ -85,6 +85,9 @@ export default function AiTriggerButton({
       <Tooltip
         title={title}
         enterDelay={0}
+        // A tap on a disabled ✨ shows why. MUI's default waits for a long press, and a tap moves no
+        // keyboard focus, so the reason would not reach a touch user.
+        enterTouchDelay={blocked ? 0 : undefined}
         open={open && title !== ''}
         onOpen={() => setOpen(true)}
         onClose={() => setOpen(false)}
@@ -100,8 +103,9 @@ export default function AiTriggerButton({
           aria-disabled={blocked || undefined}
           aria-describedby={blocked ? reasonId : undefined}
           onClick={blocked ? undefined : onTrigger}
-          // Escape closes the tooltip, and only that: the Editor's dialog would take the same key
-          // as its own close (SC 1.4.13).
+          // With the focus here, Escape closes the tooltip, and only that: the Editor's dialog would
+          // take the same key as its own close (SC 1.4.13). A tooltip opened by the pointer while
+          // the focus is elsewhere is not covered: that Escape reaches the dialog as well.
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || !open || title === '') return;
             event.stopPropagation();

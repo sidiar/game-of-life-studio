@@ -519,6 +519,23 @@ describe('useDesignerAvailability: a request that ended in budget_exhausted (Sto
     expect(result.current.status).toEqual(exhausted(120));
   });
 
+  it('drops a check that was waiting behind the one in flight', async () => {
+    const { designer, answers, status } = heldDesigner();
+    const { result } = mount(designer, EDITOR);
+    // Waits behind the check in flight: one at a time.
+    goOnline();
+    expect(status).toHaveBeenCalledTimes(1);
+    act(() => result.current.reportBudgetExhausted(120));
+    answers[0](available);
+    await settle();
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toEqual(exhausted(120));
+    // The cap's timer, and nothing else, asks next.
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(120_000);
+    expect(status).toHaveBeenCalledTimes(2);
+  });
+
   it('replaces the timer of an `unavailable`, and does not allow that one again', async () => {
     const unavailable: DesignerStatus = { status: 'unavailable' };
     const designer = createFakeDesigner({ statusFallback: unavailable });

@@ -8,8 +8,15 @@ export type AiEvent = 'ai/use/names' | 'ai/kept/names';
  *
  * ⚠️ `title` is required. Without one count.js sends `document.title`, which on a battle page is the
  * battle's name (`lib/useDocumentTitle.ts`): text the user wrote.
+ *
+ * Never throws: it is called in the middle of a ✨ action, and a count that fails (a blocker's stub
+ * of count.js, say) must not stop the request it counts.
  */
 export function countAiEvent(path: AiEvent): void {
   if (!isProductionHost(window.location.hostname)) return;
-  window.goatcounter?.count?.({ path, title: path, event: true });
+  try {
+    window.goatcounter?.count?.({ path, title: path, event: true });
+  } catch {
+    // Uncounted.
+  }
 }

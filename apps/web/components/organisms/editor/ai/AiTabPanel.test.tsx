@@ -140,15 +140,19 @@ describe('AiTabPanel', () => {
     rerender(panel({ turns: [namesTurn(['Reef'])] }));
     expect(scroller.scrollTop).toBe(500);
 
-    // Further back: a turn that settles does not move them, not even after a switch of tabs.
+    // Further back: a turn that settles does not move them, not even after a switch of tabs. The
+    // same turns each time, as the session's state is: a new content object is a turn that settled.
     rerender(panel({ turns: [progress('n')] }));
     scrollTo(391);
-    rerender(panel({ turns: [namesTurn(['Reef'])] }));
+    const seen = [namesTurn(['Reef'])];
+    rerender(panel({ turns: seen }));
     expect(scroller.scrollTop).toBe(391);
-    rerender(panel({ turns: [namesTurn(['Reef'])], active: false }));
+    rerender(panel({ turns: seen, active: false }));
+    rerender(panel({ turns: seen }));
     expect(scroller.scrollTop).toBe(391);
 
     // One that settles while the tab is hidden is the new result the tab is opened for.
+    rerender(panel({ turns: seen, active: false }));
     const settled = [namesTurn(['Fan'])];
     rerender(panel({ turns: settled, active: false }));
     expect(scroller.scrollTop).toBe(391);

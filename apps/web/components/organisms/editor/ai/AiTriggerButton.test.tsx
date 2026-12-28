@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
@@ -54,6 +54,12 @@ describe('AiTriggerButton', () => {
       expect(onTrigger).not.toHaveBeenCalled();
     },
   );
+
+  it('blocked: a tap shows the reason, without a long press', async () => {
+    render(button({ block: BLOCK }));
+    fireEvent.touchStart(screen.getByRole('button'));
+    expect(await screen.findByRole('tooltip', {}, { timeout: 300 })).toHaveTextContent(TOO_MANY);
+  });
 
   it('names the icon in a tooltip; the labelled one needs none', async () => {
     const user = userEvent.setup();
