@@ -4,7 +4,7 @@ baseline_commit: 5a3d5cb1f2b9d1094e11bb0bfaa8443cf701a561
 
 # Story 8.6: Browser Client & Injected Port
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -49,7 +49,7 @@ Epic context (epics.md, Epic 8): sixth of 18 stories, sixth of the names slice (
   - [x] 4.2 `apps/web/package.json`: `"@gol/designer": "*"`. Run `npm install` and confirm `npm ls zod` still shows 4.4.3 at the root (`deferred-work.md`, "a red `bundle:check` most likely means `zod` was re-hoisted").
   - [x] 4.3 `apps/web/lib/designer/httpDesigner.ts`: `createHttpDesigner({ endpoint, visitorToken, fetch?, onDiagnostic? })`. `httpDesigner.test.ts`: FD4–FD7's cases, with an injected `fetch` and Vitest fake timers.
 - [x] **Task 5: the factory and the lazy port** (AC: 2, 4, 8) — FD9
-  - [x] 5.1 `apps/web/lib/designerFactory.ts`: `createDesigner()`. `designerFactory.test.ts`: not configured (no import, no storage read, no network); configured (the client module is not loaded until the first method call, loaded once, a failed chunk load resolves `unavailable` and is retried on the next call).
+  - [x] 5.1 `apps/web/lib/designerFactory.ts`: `createDesigner()`. `designerFactory.test.ts`: not configured (no import, no storage read, no network); configured (the client module is not loaded until the first method call, loaded once, a failed chunk load resolves `unavailable` and the next call asks for the import again; the factory's half only, see FD9: in the shipped build the failure lasts until a reload).
 - [x] **Task 6: the page boundaries** (AC: 2) — FD10
   - [x] 6.1 `/organisms`, `/battle`, `/battle/new`: `useMemo(() => createDesigner(), [])` beside the repositories, passed as `designer` to `<OrganismLibrary>` / `<BattlePage>`, and on to `<OrganismEditorModal>`.
   - [x] 6.2 Tests: each component hands the modal the same instance it was given; the existing render call sites get `designer={createFakeDesigner({})}`.
@@ -101,6 +101,14 @@ Second code review of 2026-12-28 (Fable, the same three layers), of the first re
 - [x] [Review][Defer] A key wrapped in a cast (`process.env['NEXT_PUBLIC_X' as string]`) and a `.cjs` file slip the `NEXT_PUBLIC_*` ban [eslint.config.mjs] — deferred, with the first review's item on the ban's scope
 
 Dismissed, for the record: a token kept in memory is per page instance and two tabs can each mint one (FD3's design; the token is a soft identity); the gate reads `DESIGNER_ENDPOINT` and the build `NEXT_PUBLIC_DESIGNER_ENDPOINT` (deliberate, the script says why); `status()` sets no cache mode (the Worker answers `no-store` on every response); the bundle baselines were not refreshed after the decisions' commit (`bundle:check` measures +0.0 KB on every route).
+
+#### Closing review
+
+Closing code review of 2026-12-28 (Fable; the three layers done by the reviewer, the diff being comments, a test title and docs), of `332b8ff..e24e9db`: the owner's decision (a) on the second review as written down. 0 `decision-needed`, 1 `patch`, 0 `defer`, 3 dismissed. Option (a) is delivered in full: the two comments in `designerFactory.ts`, the test's title and comment, FD9 and the new `deferred-work.md` entry agree with the code and with the built runtime (`loadChunkCached` in `apps/web/out/_next/static/chunks/turbopack-*.js` returns the stored promise once `loadingStarted` is set, and the file removes no entry; read again, still not exercised in a browser). No statement was added or removed in either `.ts` file, so no behaviour changed. No other place in `apps/web`, `packages`, the planning artifacts, `project-context.md` or the READMEs claims that a failed load recovers on the next call.
+
+- [x] [Review][Patch] Task 5.1 still said a failed chunk load "is retried on the next call", with no qualifier: the one place left that read as a recovery. It now says what FD9 says [docs/implementation-artifacts/8-6-browser-client-injected-port.md]
+
+Dismissed, for the record: the Completion Notes' "the retry after a failed chunk load is tested with a mocked module, not against the real bundler's chunk loader" (already the caveat, and the dev's record of the time); a code comment that names Turbopack (the bundler is the reason, and the comment says "expect", not "always"); the development server's loader was not read (the comment claims the shipped build only).
 
 ## Dev Notes
 
@@ -357,6 +365,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - 2026-12-28: Addressed code review findings, the 3 owner decisions resolved: the development warning for a failed client load, the `endpoint:check` gate on the release variable, FD4 and RFC-009 Decision 2 reworded. Status `review`.
 - 2026-12-28: Second code review (Fable): 7 patches applied (a control for the client-not-loaded assertion, loopback hosts refused by `endpoint:check`, no `page.url()` fallback in the route helper, an unread answer is cancelled, the plain-Node constraint on the read-point, FD3 / FD5 wording, RFC-009 Decision 3 and the README), 3 items deferred, 1 decision left open for Sidiar under Review Findings (a failed client load is not retried by the bundler's runtime). Status `in-progress` until it is answered.
 - 2026-12-28: The second review's one owner decision resolved, (a): a failed client load lasts until a reload in the shipped build. Wording only; recovery is Story 8.7's. Status `review`.
+- 2026-12-28: Closing code review (Fable) of the decision's commit (`e24e9db`): 1 patch applied (Task 5.1's wording), nothing deferred, no decision open. Status `done`.
 
 Dev Model: opus   # architecture-shaping: the first Epic 8 code in apps/web; the lazy injected port, the HTTP client's outcome mapping, the shared e2e route helper and the merged NEXT_PUBLIC lint rule are picked here, and Stories 8.7, 8.8, 8.13, 8.17 and 8.18 build on them
 Proposed lane gate: none
