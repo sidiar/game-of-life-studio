@@ -59,7 +59,7 @@ const PAUSED_WHILE_HIDDEN_NOTE = 'Paused while hidden: pattern and cycle kept.';
  *     <SimulationSection>                   (4.15)
  *       <TransportControls compact disabled={startBlocked} .../>
  *       {startBlocked && <RunHint/>}
- *       {pausedWhileHidden && <RunHint/>}   (8.7)
+ *       {pausedWhileHidden && !atRest && <RunHint/>}   (8.7)
  *       <SpeedControl .../>
  *       <CycleBlock><CycleDigits/></CycleBlock>
  *
@@ -370,7 +370,9 @@ export default function PreviewPanel({
           disabled={startBlocked}
         />
         {startBlocked && <RunHint>{PREVIEW_BLOCKED_HINT}</RunHint>}
-        {pausedWhileHidden && <RunHint>{PAUSED_WHILE_HIDDEN_NOTE}</RunHint>}
+        {/* Not at rest: a run hidden before its first cycle is paused at cycle 0, which is the sketch,
+            and there is no cycle to have kept. */}
+        {pausedWhileHidden && !atRest && <RunHint>{PAUSED_WHILE_HIDDEN_NOTE}</RunHint>}
         <SpeedControl genPerSec={sim.genPerSec} onChange={sim.setSpeed} />
         <CycleBlock data-preview-cycle>
           <CycleLabel>Cycle</CycleLabel>

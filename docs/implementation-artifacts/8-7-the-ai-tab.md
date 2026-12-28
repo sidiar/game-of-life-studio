@@ -4,7 +4,7 @@ baseline_commit: 826190c884a4ea325c6c3ecba16468020fce9531
 
 # Story 8.7: The ✨ AI Tab
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -56,6 +56,19 @@ Epic context (epics.md, Epic 8): seventh of 18 stories, seventh of the names sli
   - [x] 7.2 `npm run build:standalone`, `npm run bundle:check`; if a route grew, `npm run bundle:baseline` and commit the JSON diff. Record each route's before and after, and the gzipped size of the AI panel's chunk.
   - [x] 7.3 Docs: `deferred-work.md` annotations (the four 8.6 items, and anything this story hands on); `docs/specs/spec-describe-an-organism/entry-points.md`'s "fixed 350px" (FD10, a one-line correction); the `designer` prop's doc comment in `OrganismEditorModal.tsx` (its first reader is now Story 8.8).
   - [x] 7.4 `npm run ci:dev`, redirected to a file, exit code echoed (never piped). The four-browser e2e is CI's job on the pull request.
+
+### Review Findings
+
+Code review of 2026-12-28 (Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor). 3 `decision-needed`, 5 `patch`, 0 `defer`, 15 dismissed. The decisions are the owner's and are left open.
+
+- [ ] [Review][Decision] A slow client load leaves `unavailable` showing after the client has arrived — FD1's bound makes `status()` answer `unavailable` when the client's chunk takes more than `STATUS_TIMEOUT_MS` (5 s) to load, and keeps the load shared "so a later call uses it". Nothing makes that later call: `useDesignerAvailability` re-checks only when a surface opens, on `online`, on `visibilitychange` and after a `budget_exhausted` retry time (RFC-009 Decision 10's list; `useDesignerAvailability.ts:64-70`). On a slow connection the ✨ AI tab therefore says "resting right now … reloading the page can help" for as long as the Editor stays open, although the designer is reachable; on `/battle` the Editor's open is the only check there is. Not a coding slip: the trigger list is the RFC's. Options: **(a)** accept it, since the next Editor open or tab switch-back re-checks; **(b)** one more check, once, some time after an `unavailable` (a fifth trigger, so a line in RFC-009 Decision 10; the delay could reuse `MIN_RECHECK_MS`); **(c)** have the factory tell a load that timed out from an endpoint that is down, which needs a field `DesignerStatus` does not have (FD2 ruled that out). Story 8.8 inherits the answer: its triggers are disabled on this status.
+- [ ] [Review][Decision] The `unavailable` message advises a reload from inside an Editor that may hold an unsaved draft — `designerCopy.ts:45` says "If it stays this way, reloading the page can help." for every `unavailable` (Question 2's default, FD8's wording). The only place it is shown today is the ✨ AI tab, inside the Editor, and nothing in the Editor or the Library guards a reload (`beforeunload` exists only on the battle pages). The panel's own failure line, written in the same story, does say it: "Your organism is safe; save it, then reload the page." (`LazyAiTabPanel.tsx:51`). Offline is the commonest `unavailable`, and a reload then loses the draft and the page. Options: **(a)** keep the sentence as it is; **(b)** reword it to put saving first (for example "If it stays this way, save your organism, then reload the page."), knowing Story 8.17 will show the same message in the Library, where there is no draft; **(c)** drop the reload sentence and accept that a failed client chunk has no hint; **(d)** give `availabilityMessage` the surface, so the Editor's wording and the Library's can differ. The wording is the owner's (FD8), so none is applied.
+- [ ] [Review][Decision] The ✨ AI panel's own chunk has no bound: a load that stalls shows "Loading ✨ AI…" for the whole session — `LazyAiTabPanel.tsx:33-44` handles a rejection (FD12) and not an `import()` that settles neither way, which is the case FD1 bounded for the client's chunk on the owner's ruling. The Editor keeps working and nothing is lost; the tab just never says anything else. Options: **(a)** accept it: the line is true, and the Editor is unaffected; **(b)** a timer that turns the line into the failure message, with a late arrival still replacing it (needs a number, and that message tells the user to reload when the chunk may be seconds away); **(c)** a third line for a slow load ("Still loading …"), which is new copy.
+- [x] [Review][Patch] The "paused while hidden" note shows over a sketch at rest: Play, then ✨ AI before the first cycle, pauses the run at cycle 0, which is the at-rest state, and the note then stays through Draw, Erase and Clear [apps/web/components/organisms/editor/PreviewPanel.tsx:373]
+- [x] [Review][Patch] A unit assertion claims a proof it cannot give: `not.toBeVisible()` is already true of any element with the `hidden` attribute, so it does not show that a styled `display` leaves the panel hidden; the comment now says where that is proven (e2e), and a stray `async` goes [apps/web/components/organisms/editor/OrganismEditorLayout.test.tsx:138]
+- [x] [Review][Patch] `aiTab.spec.ts` asserts less than it says: the designer requests were compared as a `Set`, which cannot tell the Library's check and the Editor's from one; nothing observed that the panel's chunk is fetched on demand, which the file's header claims (AC7); and the hidden ✨ AI panel, the one with `tabIndex={0}`, had no browser assertion while Preview & Test shows [apps/web/e2e/aiTab.spec.ts:105]
+- [x] [Review][Patch] Stale labels in the Story 4.4 geometry tests: the column's box is still called "Preview & Test" in the thrown message, and the region is now "Preview and AI" [apps/web/e2e/organisms.spec.ts:593]
+- [x] [Review][Patch] Task 7.3's "anything this story hands on" was not done: what Story 8.8 inherits was written only in this file. Recorded in `deferred-work.md` under "Deferred from: Story 8-7": AC3 and AC4 through real UI, a settled turn that is not scrolled to, a result that arrives while the tab is hidden and is not announced, the two sentences of `designerCopy.ts` that are the dev agent's and not the spec's, and the default e2e route's reach (the `page` fixture only) [docs/implementation-artifacts/deferred-work.md]
 
 ## Dev Notes
 
@@ -381,6 +394,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Change Log
 
 - 2026-12-28: Story 8.7 implemented; status → review.
+- 2026-12-28: Code review (Fable 5.2): 5 patches applied, 3 decisions left open for the owner; status → in-progress.
 
 Dev Model: opus   # architecture-shaping: the first ✨ UI; the session and turn model, the availability hook and its owner, the tabbed layout, the fake's status fallback and the shared e2e fixture are picked here, and Stories 8.8, 8.13 and 8.16–8.18 build on them
 Proposed lane gate: none

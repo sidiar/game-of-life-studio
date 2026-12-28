@@ -14,6 +14,21 @@ import { expect, test } from './support/test';
  * dot are unit-tested; nothing here produces a turn until Story 8.8.
  */
 
+/**
+ * A sentence only the ✨ AI panel's chunk holds (`AiTabPanel.tsx`, the head line): the Editor's own
+ * chunk imports the panel's type and nothing else of it.
+ */
+const PANEL_MARKER = 'This history is cleared when you close the editor.';
+
+/** Whether any script this page loaded holds `text` (`designerPort.spec.ts`'s helper, copied). */
+function loadedScriptsHold(page: Page, text: string): Promise<boolean> {
+  return page.evaluate(async (needle) => {
+    const sources = [...document.scripts].map((script) => script.src).filter((src) => src !== '');
+    const texts = await Promise.all(sources.map(async (src) => (await fetch(src)).text()));
+    return texts.some((source) => source.includes(needle));
+  }, text);
+}
+
 // An empty browser with the Conway-only seed (`organisms.spec.ts`'s `forcePresetFallback`, copied
 // per the house convention for e2e helpers): Conway's Classic is in no battle, so ✎ opens the Editor
 // with no gate, and its rules keep a blinker running for ever.
@@ -115,10 +130,18 @@ test('the Editor opens on Preview & Test; ✨ AI says what it does; axe on both 
   await expect(dialog.getByRole('tab')).toHaveText(['Preview & Test', '✨ AI']);
   await expect(tab(dialog, 'Preview & Test')).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByText(EMPTY)).toHaveCount(0);
+  // The ✨ AI panel is there, and really hidden: it is the one with a tab stop of its own.
+  const panels = dialog.getByRole('tabpanel', { includeHidden: true });
+  await expect(panels).toHaveCount(2);
+  await expect(panels.nth(1)).toBeHidden();
+  // On demand (AC7): the Editor is open and the panel's code has not been fetched.
+  expect(await loadedScriptsHold(page, PANEL_MARKER)).toBe(false);
   await expectNoViolations(page);
 
   await tab(dialog, '✨ AI').click();
   await expect(panel(dialog, '✨ AI').getByText(EMPTY)).toBeVisible();
+  // The control of the `false` above: the marker is in a script once the tab has been opened.
+  expect(await loadedScriptsHold(page, PANEL_MARKER)).toBe(true);
   // The preview is still there, and really hidden: no box, no role, no tab stop.
   await expect(dish(dialog)).toHaveCount(0);
   await expect(dishBox(dialog)).toBeAttached();
@@ -128,8 +151,8 @@ test('the Editor opens on Preview & Test; ✨ AI says what it does; axe on both 
   await expect(panel(dialog, '✨ AI')).toBeFocused();
   await expectNoViolations(page);
 
-  // The Library's check and the Editor's. No request, and so no visitor token.
-  expect(new Set(requests)).toEqual(new Set(['GET']));
+  // The Library's check and the Editor's, and nothing since. No request, and so no visitor token.
+  await expect.poll(() => requests).toEqual(['GET', 'GET']);
   expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEYS.visitor)).toBeNull();
   expect(errors).toEqual([]);
 });

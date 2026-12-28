@@ -135,7 +135,7 @@ describe('OrganismEditorLayout', () => {
     };
     const panels = () => screen.getAllByRole('tabpanel', { hidden: true });
 
-    it('shows Preview & Test, and keeps the ✨ AI panel mounted, hidden and out of reach', async () => {
+    it('shows Preview & Test, and keeps the ✨ AI panel mounted, hidden and out of reach', () => {
       render(layout(probes));
 
       expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-selected'))).toEqual([
@@ -145,7 +145,8 @@ describe('OrganismEditorLayout', () => {
       expect(panels()).toHaveLength(2);
       expect(panels()[0]).not.toHaveAttribute('hidden');
       expect(panels()[1]).toHaveAttribute('hidden');
-      // Really hidden, not only marked: a `display` in the panel's own style would undo it.
+      // ⚠️ True of any element with the attribute, whatever its style: that a styled `display` does
+      // not undo the hiding is proven in a browser (`e2e/aiTab.spec.ts`, `toBeHidden()`).
       expect(panels()[1]).not.toBeVisible();
       expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Preview & Test');
       expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();

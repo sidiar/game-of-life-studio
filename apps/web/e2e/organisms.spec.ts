@@ -590,7 +590,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(basicBox.width).toBeCloseTo(320, 0);
     expect(previewBox.width).toBeCloseTo(400, 0);
@@ -624,7 +624,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const basicBefore = await boxOf(basic, 'Basic Information');
     const rulesBefore = await boxOf(rules, 'Survival Rules');
-    const previewBefore = await boxOf(preview, 'Preview & Test');
+    const previewBefore = await boxOf(preview, 'Preview and AI');
 
     const rulesSize = await probeIn(rules);
     expect(rulesSize.clientHeight).toBeGreaterThan(0);
@@ -637,7 +637,7 @@ test.describe('three-column layout (Story 4.4)', () => {
     expect(scrollTop).toBeGreaterThan(0);
 
     expect(await boxOf(basic, 'Basic Information')).toEqual(basicBefore);
-    expect(await boxOf(preview, 'Preview & Test')).toEqual(previewBefore);
+    expect(await boxOf(preview, 'Preview and AI')).toEqual(previewBefore);
     const dialogBox = await boxOf(dialog, 'dialog');
     expect(Math.round(dialogBox.height)).toBe(viewport.height);
     await expectNoOverflow(dialog, basic);
@@ -653,7 +653,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const previewSize = await probeIn(previewPanel);
     expect(previewSize.scrollHeight).toBeGreaterThan(previewSize.clientHeight);
-    expect(await boxOf(preview, 'Preview & Test')).toEqual(previewBefore);
+    expect(await boxOf(preview, 'Preview and AI')).toEqual(previewBefore);
     expect(await boxOf(rules, 'Survival Rules')).toEqual(rulesBefore);
     await removeProbe(page);
   });
@@ -668,7 +668,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(rulesBox.width).toBeCloseTo(800, 0);
     // 1600 − 320 − 400 − 800 = 80px of free space, split by `margin: 0 auto` into two 40px gutters.
@@ -724,7 +724,7 @@ test.describe('three-column layout (Story 4.4)', () => {
     const { dialog, basic, rules, preview } = await openLayout(page);
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(basicBox.width).toBeCloseTo(280, 0);
     expect(previewBox.width).toBeCloseTo(350, 0);
@@ -755,7 +755,7 @@ test.describe('three-column layout (Story 4.4)', () => {
 
     const basicBox = await boxOf(basic, 'Basic Information');
     const rulesBox = await boxOf(rules, 'Survival Rules');
-    const previewBox = await boxOf(preview, 'Preview & Test');
+    const previewBox = await boxOf(preview, 'Preview and AI');
 
     expect(previewBox.width).toBeCloseTo(350, 0);
     expect(previewBox.x + previewBox.width).toBeCloseTo(viewport.width, 0);
@@ -780,7 +780,7 @@ test.describe('three-column layout (Story 4.4)', () => {
     const mainGroup = basic.locator('..');
 
     const basicBefore = await boxOf(basic, 'Basic Information');
-    const previewBefore = await boxOf(preview, 'Preview & Test');
+    const previewBefore = await boxOf(preview, 'Preview and AI');
 
     const basicSize = await probeIn(basic);
     // The column grew by the probe's height rather than scrolling inside itself...
@@ -798,7 +798,7 @@ test.describe('three-column layout (Story 4.4)', () => {
       return el.scrollTop;
     });
     expect(scrollTop).toBeGreaterThan(0);
-    expect(await boxOf(preview, 'Preview & Test')).toEqual(previewBefore);
+    expect(await boxOf(preview, 'Preview and AI')).toEqual(previewBefore);
     await removeProbe(page);
   });
 

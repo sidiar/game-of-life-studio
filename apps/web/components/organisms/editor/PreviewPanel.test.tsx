@@ -797,6 +797,22 @@ describe('PreviewPanel — simulation (Story 4.15)', () => {
       expect(screen.queryByText(NOTE)).toBeNull();
     });
 
+    it('shows no note over a sketch: a run hidden before its first cycle is at rest', () => {
+      installFrameDriver();
+      const view = mount({ survivalRules: conwayRules() });
+      if (view.canvas === null) throw new Error('canvas did not mount');
+      drawBlinker(view.canvas);
+      click(view.container, 'Play');
+      expect(box(view.container)).toHaveAttribute('data-status', 'playing');
+
+      view.rerender(<PreviewPanel {...view.props} active={false} />);
+      view.rerender(<PreviewPanel {...view.props} active />);
+      expect(box(view.container)).toHaveAttribute('data-status', 'paused');
+      expect(box(view.container)).toHaveAttribute('data-cycle', '0');
+      expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled();
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
+
     it('leaves a run the user paused as it was, with no note', () => {
       const { container, show } = playing();
       click(container, 'Pause');
