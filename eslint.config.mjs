@@ -178,6 +178,41 @@ const runnerModuleBan = (regex) => ({
     'of every route. `facts/types` and `facts/canonicalFactValue` are the two exceptions.',
 });
 
+// @gol/designer's import bans (RFC-009 Decision 2), shared by the two blocks that cover its files:
+// `no-restricted-imports` does not merge across flat-config blocks.
+const DESIGNER_IMPORT_BANS = [
+  {
+    group: ['@gol/*', '!@gol/domain', '!@gol/simulation'],
+    message:
+      '@gol/designer may depend on @gol/domain and @gol/simulation only (RFC-009 ' +
+      'Decision 2). @gol/test-utils depends on this package, so importing it back is a ' +
+      'dependency cycle; build test fixtures locally.',
+  },
+  {
+    group: ['@anthropic-ai/*', 'openai', 'openai/*'],
+    message:
+      'No provider SDK in @gol/designer (RFC-009 Decision 2): this package is in the ' +
+      "browser's dependency tree. The provider client lives in apps/designer-endpoint.",
+  },
+  {
+    // Any `..` path segment, wherever it appears (see the engine block's comment on
+    // './../' specifiers). The package keeps its sources flat in src/, so no legitimate
+    // import needs one.
+    regex: '(^|/)\\.\\.($|/)',
+    message:
+      'A relative path out of packages/designer/src reaches code this package may not ' +
+      'depend on without tripping the package-name bans above. Import by package name.',
+  },
+];
+// Source files only. The `!@gol/simulation` exception above lets the subpath through as well.
+const DESIGNER_RUNNER_BAN = {
+  group: ['@gol/simulation/facts', '@gol/simulation/facts/**'],
+  message:
+    '@gol/designer source never imports the fact runner (RFC-009 Decision 10): apps/web imports ' +
+    "this package statically, so the runner would land in a route's first-load JS. Take the " +
+    'measurement as a parameter; types and `canonicalFactValue` are on `@gol/simulation`.',
+};
+
 export default tseslint.config(
   {
     // Build artefacts, caches, and generated files are never linted. next-env.d.ts
@@ -463,7 +498,8 @@ export default tseslint.config(
   // relative-path ban below keeps this package from reaching into apps/.
   //
   // Test files are NOT exempt (unlike the apps/web blocks): a test that imports @gol/test-utils
-  // creates the same package edge as source does.
+  // creates the same package edge as source does. The one exception is the fact runner, in the
+  // block after this one.
   //
   // ⚠️ A FOURTH, independent block. Do not merge it into the engine block above: that one bans
   // every @gol/* import, this one allows two, and their failure messages cite different rules.
@@ -473,30 +509,7 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              group: ['@gol/*', '!@gol/domain', '!@gol/simulation'],
-              message:
-                '@gol/designer may depend on @gol/domain and @gol/simulation only (RFC-009 ' +
-                'Decision 2). @gol/test-utils depends on this package, so importing it back is a ' +
-                'dependency cycle; build test fixtures locally.',
-            },
-            {
-              group: ['@anthropic-ai/*', 'openai', 'openai/*'],
-              message:
-                'No provider SDK in @gol/designer (RFC-009 Decision 2): this package is in the ' +
-                "browser's dependency tree. The provider client lives in apps/designer-endpoint.",
-            },
-            {
-              // Any `..` path segment, wherever it appears (see the engine block's comment on
-              // './../' specifiers). The package keeps its sources flat in src/, so no legitimate
-              // import needs one.
-              regex: '(^|/)\\.\\.($|/)',
-              message:
-                'A relative path out of packages/designer/src reaches code this package may not ' +
-                'depend on without tripping the package-name bans above. Import by package name.',
-            },
-          ],
+          patterns: [...DESIGNER_IMPORT_BANS, DESIGNER_RUNNER_BAN],
         },
       ],
       // no-restricted-imports cannot see `import()` (see the engine block above). The contract is
@@ -538,6 +551,16 @@ export default tseslint.config(
         })),
       ],
     },
+  },
+
+  // The designer's tests may import the fact runner: `factRunProtocol.test.ts` runs the real one
+  // under the real protocol, and a test reaches no bundle. Only `no-restricted-imports` is set here,
+  // so the block above keeps its other rules on them.
+  //
+  // ⚠️ After that block and carrying its other import bans: this list replaces that one.
+  {
+    files: ['packages/designer/src/**/*.test.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: DESIGNER_IMPORT_BANS }] },
   },
 
   // apps/designer-endpoint (RFC-009, Decision L.2): a Cloudflare Worker, pure TS, no React. Without
