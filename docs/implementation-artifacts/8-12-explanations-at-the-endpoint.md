@@ -361,10 +361,11 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Completion Notes List
 
 - Ultimate context engine analysis completed - comprehensive developer guide created
-- **State: Tasks 1–6 done. Tasks 7 and 8 not started: no approval for this story's paid calls or live deploys is on record (Question 1).** No provider call, deploy, secret change or live request was made.
+- **Approval (Question 1):** the orchestrator relayed Sidiar's approval of Tasks 7 and 8 on 2026-12-29, for FD12's and FD13's budgets on the development Worker only.
 - FD5's properties, each deliberate break seen caught, then restored: canonical comparison replaced by `===` ("a faithful answer is ok"); comparison always true ("a changed value", "a swapped run"); the run check on list facts removed ("a run on a list fact"); `needsTarget` taken off the required lists ("a dropped required tag"); the unmeasured-run check removed ("a swapped run"); the rule-id check removed ("an unknown rule id").
 - FD7: the provider's pricing page was re-read on 2026-12-29 and matches `names@1`'s table. `escapeControls` is a shared module that `explain1.ts` uses; `names1.ts` keeps its own copy, since it is on the "Not touched" list. `names@1`'s hash is unchanged.
-- FD10: every precondition of the table holds on this tree. The fixtures keep the names of the test fixtures they copy (`Shadowed`, `Misread` among them); E3 is named `Mayfly` and has no description, like every hand-built one.
+- FD10: every precondition of the table holds on this tree. No hand-built organism has a description.
+- **Owner-approved change to the fixtures (relayed by the orchestrator, 2026-12-29, before any paid run):** the hand-built organisms got neutral names, because the model reads the name and "Shadowed" or "Misread" gives the answer away: E2 Marble (was Seeds), E3 Amber (Mayfly), E4 Velvet (Shadowed), E5 Juniper (Surrounded Conway), E8 Copper (Misread), E10 Harbor (Targeting Conway), E11 Walnut (Thinned). E1 and E6 keep "Conway's Classic", which their cases are about, and so does the rival, which the request never names. The seven hashes were re-pinned; ids, rules and Dominance did not change and every FD10 precondition was run again and holds.
 - FD13, reading 7 as implemented: the extra `neverFired` tags are added first, with one-character texts, then the texts are filled in order with what is left. Filling the texts first would leave no room for a second list tag, and a list tag looked like the heavier one to check (a judgement, not measured).
 - Addition to the listed files: `scripts/check-engine-boundary.mjs` probes FD9's ban in its five scopes, and that `eval/` may import both entries.
 - `npm run ci:dev` exit 0. Every `apps/web` route ±0.0 KB, baseline not refreshed.
@@ -423,6 +424,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Change Log
 
 - 2026-12-29: Tasks 1–6 implemented (validator, `explain@1`, eval group E, measurement build, docs). Tasks 7–9 open.
+- 2026-12-29: group E's hand-built organisms renamed to neutral names, seven hashes re-pinned (owner-approved).
 
 Dev Model: opus   # architecture-shaping: the tag-validation semantics Story 8.13 renders, the first engine-measured eval group (the pattern Stories 8.15 and 8.18 build on) and the per-type measurement stub are picked here; it also carries paid live runs and a live CPU stop rule
 Proposed lane gate: none

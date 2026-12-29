@@ -18,6 +18,9 @@ export interface ExplainFixture {
 // (`eval-cases.md`). Literals, not imports from @gol/domain or @gol/test-utils: an edit to the app's
 // own Conway must not change what a case asks. Every rule id is a UUID, as the app mints them:
 // copying 36 characters exactly is what production asks of the model.
+//
+// The model reads the name, so a hand-built organism's says nothing of what it does: "Shadowed" would
+// give the answer away.
 
 const EMPTY: Condition = { property: 'cellState', operator: 'eq', pattern: 'empty' };
 const ALIVE: Condition = { property: 'cellState', operator: 'eq', pattern: 'alive' };
@@ -50,10 +53,10 @@ export const E1: ExplainFixture = {
   rules: [CONWAY_BORN, CONWAY_SURVIVE],
 };
 
-/** Nothing outlives the generation it was born in. */
+/** Brian Silverman's Seeds, B2/S∅: nothing outlives the generation it was born in. */
 export const E2: ExplainFixture = {
   id: '31215234-37c4-44d7-8909-06448395c89c',
-  name: 'Seeds',
+  name: 'Marble',
   dominance: 50,
   rules: [
     {
@@ -68,7 +71,7 @@ export const E2: ExplainFixture = {
 /** Dies out within ten generations. */
 export const E3: ExplainFixture = {
   id: '03ef84ab-2ef1-4520-94e4-8706a2233371',
-  name: 'Mayfly',
+  name: 'Amber',
   dominance: 50,
   rules: [
     {
@@ -109,7 +112,7 @@ export const E4_SURVIVE: Rule = {
 
 export const E4: ExplainFixture = {
   id: '41bcf9be-fdde-4e5a-a085-666f2d9f8a7b',
-  name: 'Shadowed',
+  name: 'Velvet',
   dominance: 50,
   rules: [
     E4_DIE,
@@ -133,7 +136,7 @@ export const E5_DIE: Rule = {
 
 export const E5: ExplainFixture = {
   id: '4549a293-6063-4e90-a58d-d97f80e74f65',
-  name: 'Surrounded Conway',
+  name: 'Juniper',
   dominance: 50,
   rules: [CONWAY_BORN, CONWAY_SURVIVE, E5_DIE],
 };
@@ -167,7 +170,7 @@ export const E8_SURVIVE: Rule = {
 
 export const E8: ExplainFixture = {
   id: 'e89b79a7-3917-456d-bddd-0912c8d6379f',
-  name: 'Misread',
+  name: 'Copper',
   dominance: 50,
   rules: [E8_BORN, E8_SURVIVE],
 };
@@ -184,7 +187,7 @@ export const E10_BORN: Rule = {
 
 export const E10: ExplainFixture = {
   id: 'fb7a4ff2-2754-4c20-a007-450d25e3a528',
-  name: 'Targeting Conway',
+  name: 'Harbor',
   dominance: 50,
   rules: [CONWAY_BORN, CONWAY_SURVIVE, E10_BORN],
 };
@@ -202,7 +205,7 @@ export const E11_SURVIVE: Rule = {
 
 export const E11: ExplainFixture = {
   id: 'e2558401-c501-48a2-a8ec-8762e27a2592',
-  name: 'Thinned',
+  name: 'Walnut',
   dominance: 50,
   rules: [
     {
