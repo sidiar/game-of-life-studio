@@ -63,6 +63,7 @@ export {
   createForeignSurvivorConway,
   createLateRebornConway,
   createLongLivedConway,
+  createMoldOrganism,
   createPhoenixOrganism,
   createRebornConway,
   createRulelessOrganism,

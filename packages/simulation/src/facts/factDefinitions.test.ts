@@ -5,7 +5,7 @@ import {
   classifyTrend,
   detectOscillation,
   FACT_HORIZON,
-  firstExtinction,
+  finalExtinction,
   majorityTrend,
   maxAgeValue,
   OSCILLATION_FROM,
@@ -19,21 +19,33 @@ const series = (at: (generation: number) => number) =>
 const around100 = (exceptions: Record<number, number>) =>
   series((generation) => exceptions[generation] ?? 100);
 
-describe('firstExtinction', () => {
+describe('finalExtinction', () => {
   it.each([
     ['never', series(() => 1), 'none'],
     ['in the starting grid', series(() => 0), 0],
-    ['at the horizon', series((g) => (g === 200 ? 0 : 5)), 200],
-    ['first of several', series((g) => (g === 7 || g === 9 ? 0 : 5)), 7],
+    ['for good at generation 7', series((g) => (g < 7 ? 5 : 0)), 7],
+    ['gone twice, the second time for good', series((g) => (g === 7 || g > 20 ? 0 : 5)), 21],
+    ['gone and back', series((g) => (g === 7 ? 0 : 5)), 'none'],
+    ['gone for exactly the last 10 generations', series((g) => (g < 191 ? 5 : 0)), 191],
+    ['gone for only the last 9', series((g) => (g < 192 ? 5 : 0)), 'none'],
+    // Period 10, alive one generation in ten: the run ends on its longest empty stretch.
+    ['blinking at the longest period', series((g) => (g % 10 === 1 ? 5 : 0)), 'none'],
   ])('%s', (_, populations, expected) => {
-    expect(firstExtinction(populations)).toBe(expected);
+    expect(finalExtinction(populations)).toBe(expected);
   });
 });
 
 describe('classifyTrend', () => {
   it.each([
-    ['extinct at generation 200, stable until then', around100({ 200: 0 }), 'dies_out'],
-    ['extinct, then repopulated', around100({ 5: 0 }), 'dies_out'],
+    ['stable, then gone for good', series((g) => (g < 191 ? 100 : 0)), 'dies_out'],
+    ['gone too late to tell', around100({ 200: 0 }), 'stable'],
+    ['gone and back before the window', around100({ 5: 0 }), 'stable'],
+    ['gone and back inside the window', around100({ 60: 0 }), 'wanders'],
+    [
+      'gone all through the window, then back',
+      series((g) => (g < 20 || g > 100 ? 100 : 0)),
+      'shrinks',
+    ],
     // The window's mean is 100 in each of the next two.
     ['exactly ±10% of the mean', around100({ 20: 110, 100: 90 }), 'stable'],
     ['one past ±10%', around100({ 20: 111, 60: 89 }), 'wanders'],

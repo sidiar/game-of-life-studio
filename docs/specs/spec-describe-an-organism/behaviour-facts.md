@@ -8,8 +8,8 @@ These are the measured facts about an organism's behaviour. They are produced by
 
 | Fact id | Value | Definition |
 |---|---|---|
-| `extinction` | generation number or `none` | First generation with population 0. One value per seed. |
-| `trend` | `dies_out` · `stable` · `grows` · `shrinks` · `wanders` | First match wins: `dies_out`: extinct by gen 200. `stable`: gens 20–100 stay within ±10% of their mean and above 0. `grows`: gen-100 population ≥ 1.5× initial. `shrinks`: gen-100 population ≤ 0.5× initial. `wanders`: alive, and none of the above. Majority across seeds. |
+| `extinction` | generation number or `none` | The generation the organism disappears for good: its population is 0 from there through gen 200, for at least the last 10 generations (the longest period `oscillation` looks for). An organism that reaches 0 and comes back is not extinct: one born away from its own kind and beside others can vanish and regrow while a rival holds the grid. One value per seed. |
+| `trend` | `dies_out` · `stable` · `grows` · `shrinks` · `wanders` | First match wins: `dies_out`: `extinction` is not `none`. `stable`: gens 20–100 stay within ±10% of their mean and above 0. `grows`: gen-100 population ≥ 1.5× initial. `shrinks`: gen-100 population ≤ 0.5× initial. `wanders`: alive, and none of the above. Majority across seeds. |
 | `oscillation` | period or `none` | Smallest period from 2 to 10 that repeats the whole grid state over gens 150–200. A grid that has stopped changing repeats at every period, so it is reported as `none`, not as period 2. One value per seed. |
 | `maxAge` | integer, or `≥ N` when saturated | Highest cell age reached on any seed, in the engine's own age: 0 at birth, +1 per survived cycle, saturating at `max(7, highest age literal in the rules + 1)` (RFC-004 §3.3, `maxRelevantAge.ts`). A cell that reaches the saturation value is reported as `≥ N`: it outlived the counter, it did not die at N. So Seeds measures 0, and Conway measures `≥ 7` on every soup. |
 | `ruleFired` | per rule id: count | How many times each rule's action applied, summed across seeds. |
