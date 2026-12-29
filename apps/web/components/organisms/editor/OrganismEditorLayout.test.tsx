@@ -216,7 +216,8 @@ describe('OrganismEditorLayout', () => {
     rerender(layout({ aiHasNew: true }));
     expect(screen.getByRole('status')).toBe(region);
     expect(region).toHaveTextContent('New result in the ✨ AI tab.');
-    rerender(layout({ sideTab: 'ai' }));
+    // Opening the tab is what clears `aiHasNew` (`aiSession.ts`); the layout reads the prop alone.
+    rerender(layout({ sideTab: 'ai', aiHasNew: false }));
     expect(region).toBeEmptyDOMElement();
   });
 

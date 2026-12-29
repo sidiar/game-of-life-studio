@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const EMPTY = /AI can explain how this organism behaves/;
@@ -58,6 +58,8 @@ describe('LazyAiTabPanel', () => {
       ),
     ).toBeInTheDocument();
     rerender(element(true));
+    // A second load would reject a task later: wait for it before counting.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(loads).toHaveBeenCalledTimes(1);
     expect(onLoadFailed).toHaveBeenCalledTimes(1);
   });

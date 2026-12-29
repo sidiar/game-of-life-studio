@@ -1,6 +1,11 @@
 import { StrictMode } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { MAX_RULES_PER_ORGANISM, type DesignerResult, type NamesOutput } from '@gol/designer';
+import {
+  MAX_CONDITIONS_PER_RULE,
+  MAX_RULES_PER_ORGANISM,
+  type DesignerResult,
+  type NamesOutput,
+} from '@gol/designer';
 import { createFakeDesigner, type FakeDesigner } from '@gol/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { countAiEvent } from '@/components/analytics/aiEvents';
@@ -246,6 +251,26 @@ describe('useNameSuggestions: request', () => {
           survivalRules: Array.from({ length: MAX_RULES_PER_ORGANISM + 1 }, (_, i) =>
             createNewRuleDraft(`r${i}`),
           ),
+        },
+      },
+      'size',
+    ],
+    [
+      'a rule with too many conditions',
+      {
+        draft: {
+          ...NEW,
+          survivalRules: [
+            {
+              ...createNewRuleDraft('r0'),
+              conditions: Array.from({ length: MAX_CONDITIONS_PER_RULE + 1 }, (_unused, j) => ({
+                id: `c${j}`,
+                property: 'organismType' as const,
+                operator: 'eq' as const,
+                pattern: 'x',
+              })),
+            },
+          ],
         },
       },
       'size',

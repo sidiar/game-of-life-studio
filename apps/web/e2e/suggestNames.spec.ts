@@ -228,10 +228,14 @@ test('a failure is a turn and leaves the name; only a reached cap disables both 
   );
   await expect(tooltip.locator('.MuiTooltip-tooltip')).toHaveCSS('opacity', '1');
   await expectNoViolations(page);
-  // Escape is the tooltip's first, and only then the Editor's.
+  // Escape is the tooltip's first, and only then the Editor's. The draft is unsaved, so an Escape
+  // that reached the Editor would show its prompt, with the dialog still visible behind it.
   await page.keyboard.press('Escape');
   await expect(tooltip).toHaveCount(0);
   await expect(dialog).toBeVisible();
+  await expect(page.getByRole('dialog', { name: /unsaved/i })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: /unsaved/i })).toBeVisible();
 });
 
 test('with the cap already reached, both controls are off from the start', async ({ page }) => {

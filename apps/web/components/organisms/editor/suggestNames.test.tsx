@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  MAX_CONDITIONS_PER_RULE,
   WIRE_FAILURE_OUTCOMES,
   type DesignerFailureOutcome,
   type DesignerResult,
@@ -91,6 +92,78 @@ describe('✨ Suggest names in the Editor', () => {
     expect(designer.calls.filter(({ method }) => method === 'suggestNames')).toHaveLength(1);
   });
 
+  it('while the request runs the Name ✨ is off, with its reason (AC1)', async () => {
+    const user = userEvent.setup();
+    const designer = scripted();
+    let answer: (result: DesignerResult<NamesOutput>) => void = () => {};
+    vi.spyOn(designer, 'suggestNames').mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    mount(designer);
+    await user.click(nameTrigger());
+    // The shortcut is the empty state's, and a turn exists by now: the Name ✨ is the one left.
+    expect(await within(await log()).findByText('Thinking of names…')).toBeInTheDocument();
+    expect(nameTrigger()).toHaveAttribute('aria-disabled', 'true');
+    expect(nameTrigger()).toHaveAccessibleDescription('✨ AI is working…');
+    answer(ok(FIRST));
+    await screen.findByRole('button', { name: 'Reef' });
+    expect(nameTrigger()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('a rule with too many conditions turns it off with that reason (AC5)', () => {
+    const [rule] = CONWAYS_CLASSIC.survivalRules;
+    if (rule === undefined || rule.conditions[0] === undefined) throw new Error('fixture');
+    const crowded: Organism = {
+      ...CONWAYS_CLASSIC,
+      id: 'crowded',
+      survivalRules: [
+        {
+          ...rule,
+          conditions: Array.from(
+            { length: MAX_CONDITIONS_PER_RULE + 1 },
+            () => rule.conditions[0]!,
+          ),
+        },
+      ],
+    };
+    mount(scripted(), crowded, [crowded]);
+    expect(nameTrigger()).toHaveAttribute('aria-disabled', 'true');
+    expect(nameTrigger()).toHaveAccessibleDescription(
+      "One of this organism's rules has too many conditions for the AI designer",
+    );
+  });
+
+  // Through the real dialog (owner decision, 2026-12-29): Escape is the tooltip's only while the
+  // control is disabled.
+  it('Escape on the enabled Name ✨ closes the Editor at once', async () => {
+    const user = userEvent.setup();
+    const { onClose } = mount(scripted());
+    // By keyboard, as the tooltip opens on a visible focus: the Name ✨ is the stop after Name.
+    nameField().focus();
+    await user.tab();
+    expect(nameTrigger()).toHaveFocus();
+    await screen.findByRole('tooltip');
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape on a disabled Name ✨ closes its tooltip first, and the Editor after', async () => {
+    const user = userEvent.setup();
+    const designer = createFakeDesigner({ statusFallback: { status: 'unavailable' } });
+    const { onClose } = mount(designer);
+    await waitFor(() => expect(nameTrigger()).toHaveAttribute('aria-disabled', 'true'));
+    // By keyboard, as the tooltip opens on a visible focus: the Name ✨ is the stop after Name.
+    nameField().focus();
+    await user.tab();
+    expect(nameTrigger()).toHaveFocus();
+    await screen.findByRole('tooltip');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('its own saved name is not a library duplicate; another organism’s is (AC4)', async () => {
     const user = userEvent.setup();
     const own: Organism = { ...CONWAYS_CLASSIC, id: 'own', name: 'Reef' };
@@ -128,7 +201,11 @@ describe('✨ Suggest names in the Editor', () => {
         expect(
           screen
             .getAllByRole('status')
-            .some((region) => /features are off until it's back/.test(region.textContent)),
+            .some((region) =>
+              region.textContent.includes(
+                "The ✨ features are off until it's back. You can still build and edit organisms by hand.",
+              ),
+            ),
         ).toBe(true);
       } else {
         expect(nameTrigger()).not.toHaveAttribute('aria-disabled');

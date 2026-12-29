@@ -19,7 +19,7 @@ describe('availabilityMessage', () => {
     [
       exhausted(0),
       '✨ AI has reached its limit for today and is resting until tomorrow.',
-      /^The ✨ features are off until it's back\. .*by hand\.$/,
+      /^The ✨ features are off until it's back\. You can still build and edit organisms by hand\.$/,
     ],
     [
       exhausted(86_400),

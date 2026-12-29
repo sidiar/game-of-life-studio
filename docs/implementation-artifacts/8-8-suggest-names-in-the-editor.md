@@ -4,7 +4,7 @@ baseline_commit: 3ce52deaf8df7bddbddc8eabf50711463829d605
 
 # Story 8.8: Suggest Names in the Editor
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -20,7 +20,7 @@ so that my organism gets a name that suits how it behaves.
 2. **Given** suggestions, **When** one is picked, **Then** only the unsaved name changes, through the normal validation and dirty tracking, and nothing is saved
 3. **And** asking again excludes the names already shown this session
 4. **Given** a large library, **When** names are requested, **Then** the request stays within the schema limits and any returned duplicate of a library name is hidden, even if fewer than 5 remain
-5. **Given** an organism over 50 rules, or 8 conditions in a rule, **When** shown, **Then** the action is disabled with the "too many rules" reason
+5. **Given** an organism over 50 rules, or 8 conditions in a rule, **When** shown, **Then** the action is disabled with the "too many rules" reason, or "too many conditions" for the second (owner decision 2026-12-29)
 6. **And** the client measures each request body with `utf8ByteLength` before sending: a names request sends as many library names as fit under `MAX_REQUEST_BODY_BYTES`, and an organism whose body is still over the cap, or that has a rule id or `organismType` pattern over 128 characters, disables the action with its reason in the same way, never sent (Story 8.1 review, owner decision 2026-12-21)
 7. **Given** each `failure-modes.md` outcome that applies to names, **When** returned, **Then** a test shows its message as a turn, the name unchanged, and the Editor still usable (CAP-6); only `budget_exhausted` disables the triggers at once
 8. **And** GoatCounter counts `ai/use/names` and `ai/kept/names` on the production host only, with no user text or visitor id (CAP-7)
@@ -79,6 +79,26 @@ Code review of 2026-12-28 (Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance
 - [x] [Review][Defer] `--gol-ai-hover` has no contrast gate: `--gol-ai` as text on the hover fill is not measured, where the other ✨ tokens are [apps/web/app/themes.css:182] — deferred
 
 Dismissed, for the record of what was looked at: findings that follow the story's own text (the "too many rules" sentence for too many conditions, FD1; the user turn quoting the draft's name, FD7; `aria-pressed` on a pick, FD11; the 14,999 ms deadline, FD4; the scroll on opening the tab with an arrival pending, FD11), findings that are one of the open Questions (2, 3, 5, 6), and findings the code already handles (the byte accounting, the re-entrancy guard, an empty block reason). A first pick of the name the field already holds counts `ai/kept/names`: part of Question 5. Three of the record's five unrequested additions were read and left as they are, each forced by an accessibility rule with no second option found: the tooltip rendered inside the dialog (axe's `region`), the shortcut moving the focus to the panel (the focus would fall to the page), and "✓ in Name" hidden from assistive technology (`aria-pressed` says it). The other two are the second and third decisions above.
+
+Closing code review of 2026-12-29 (Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor, on the whole diff, with the commit that implemented the owner's answers, `b7be6ef`, read first). The code does what each of the thirteen answers says, every quoted sentence character for character; no old sentence is left in the app, its tests or the specs. 1 `decision-needed`, 12 `patch` (all applied), 2 `defer`, 15 dismissed.
+
+- [ ] [Review][Decision] A monthly cap reached on the last day of a month is called "its limit for today" — Question 1's answer gives the sentence for a cap that ends within a day as "✨ AI has reached its limit for today and is resting until tomorrow." The client tells the two caps apart by `retryAfterSeconds` alone (`restingUntil`, `designerCopy.ts`), and on a month's last UTC day the monthly cap also ends within a day, so it gets that sentence: "until tomorrow" is true, "for today" names the wrong limit. Before the answer the sentence promised only the day, and was true both ways; the comment that said so is corrected and points here. Not a reopening of the answer: a case its rule does not cover. Reached only when the monthly cap is hit on the last day of the month. Options: (a) keep, accepted as rare; (b) the within-a-day sentence names no period: "✨ AI has reached its limit and is resting until tomorrow."; (c) the endpoint says which cap was reached, and the client words it from that (a change to `@gol/designer` and the Worker, so a story of its own; (a) or (b) holds until then).
+- [x] [Review][Patch] Escape on a blocked ✨ whose reason is empty was swallowed with no tooltip showing — the answer's change dropped the `title === ''` guard; reachable by type only, no block built today has an empty reason [apps/web/components/organisms/editor/ai/AiTriggerButton.tsx:113]
+- [x] [Review][Patch] `restingUntil`'s comment said the rule "is true both ways", which the new sentences made false (the decision above) [apps/web/lib/designer/designerCopy.ts:15]
+- [x] [Review][Patch] The e2e check "Escape is the tooltip's first" could not fail — the draft is unsaved there, so an Escape that reached the Editor would open its prompt and leave the dialog visible, and MUI's Tooltip closes on Escape by itself. It now asserts that no prompt shows after the first Escape and that it does after the second [apps/web/e2e/suggestNames.spec.ts:227]
+- [x] [Review][Patch] The Escape decision was tested against a stand-in `<div>` only; two tests through the real dialog added (enabled: the Editor closes at once; disabled: the tooltip first), each failing under the matching mutation [apps/web/components/organisms/editor/suggestNames.test.tsx]
+- [x] [Review][Patch] The reached cap's body ("The ✨ features are off until it's back. You can still build and edit organisms by hand.") was asserted by fragments in both of its tests; whole now [apps/web/lib/designer/designerCopy.test.ts:22, apps/web/components/organisms/editor/suggestNames.test.tsx]
+- [x] [Review][Patch] "One of this organism's rules has too many conditions for the AI designer" was never shown on a control in a test, and the hook's block table had no such row (AC5) [apps/web/components/organisms/editor/suggestNames.test.tsx, apps/web/lib/designer/useNameSuggestions.test.ts:238]
+- [x] [Review][Patch] AC1's "disabled while the request runs" was asserted on the hook's block only, and "✨ AI is working…" on no control; a test holds the request and reads the Name ✨ (the shortcut is the empty state's and is gone by then) [apps/web/components/organisms/editor/suggestNames.test.tsx]
+- [x] [Review][Patch] The layout test emptied its region by dropping `aiHasNew` while its line read as if `sideTab` did it [apps/web/components/organisms/editor/OrganismEditorLayout.test.tsx:219]
+- [x] [Review][Patch] "reports it once" counted before a second load's rejection could have been reported [apps/web/components/organisms/editor/ai/LazyAiTabPanel.test.tsx:60]
+- [x] [Review][Patch] This file had not followed the answers: AC5 (the second reason, as `epics.md` has it), FD7 (the failure's `action`; the rejection rule Stories 8.13 and 8.18 copy), FD8 (`FailedAction`), FD9 (the Escape rule), two Completion Notes and one Dev Note that still said the questions were open, four files missing from the File List, no Change Log entry [docs/implementation-artifacts/8-8-suggest-names-in-the-editor.md]
+- [x] [Review][Patch] Three spec lines behind the answers: Story 8.18's AC named only the "too many rules" reason for the predicate it shares; `entry-points.md` said "an id over 128 characters" where the rule is an id or a pattern; `failure-modes.md` lacked the sentence for a reached cap with no time [docs/planning-artifacts/epics.md:2035, docs/specs/spec-describe-an-organism/entry-points.md:29, docs/specs/spec-describe-an-organism/failure-modes.md:14]
+- [x] [Review][Patch] The rule "a rejecting port settles the turn as `unavailable` and is thrown on", which Stories 8.13 and 8.18 follow by decision, was written nowhere those stories read; handed on in `deferred-work.md` [docs/implementation-artifacts/deferred-work.md]
+- [x] [Review][Defer] A `budget_exhausted` failure with no `retryAfterSeconds` says "resting for now" in its turn and "for today … until tomorrow" on the triggers and in the tab's box, until the 30 s re-check answers [apps/web/lib/designer/useNameSuggestions.ts:159] — deferred, FD5's own rule (absent → 0); the Worker always sends the time
+- [x] [Review][Defer] `FailedAction` is `'names' | 'describe'`: a failed ✨ Explain or follow-up would get the "Try describing…" sentences, which Question 1's answer kept for the actions where the user describes an organism [apps/web/lib/designer/aiSession.ts:8] — deferred to Story 8.13, which adds the first such action
+
+Dismissed, for the record: findings that are one of the owner's answers at work (Escape on the enabled ✨ also reaching the Editor; a rejection thrown on after an abort or an unmount too; `rate_limited` keeping "You've designed a lot." for names, which Question 1's answer did not list; "New result in the ✨ AI tab." said for a failure, Question 7), findings the story's text decides (unfinished rows counted by the size predicate, FD1; the size memo run on a Name keystroke, FD7; a reached cap said in the log and in the tab's box), findings the code already handles (a deadline at or under zero after a slow load: the client answers `timeout` before its parse; a port that resolves with a value outside its type: both shipped ports parse or build their answers), and four of low weight (too many rules reported before too many conditions when both hold; the mock's older resting sentences; the reason present twice in the dialog while its tooltip is open; the listener swap in the rejection test). The 0.6 opacity has no test: already in `deferred-work.md` with the ring's contrast.
 
 ## Dev Notes
 
@@ -190,17 +210,18 @@ Dismissed, for the record of what was looked at: findings that follow the story'
     2. `countAiEvent('ai/use/names')`.
     3. Two turns, added in the click's own handler, before anything is awaited (this is AC1's "progress within 1 s", and a test asserts that the progress turn exists before the port answers): a user turn, label "You · ✨ Suggest names", text `Names for “<the draft's name, or New Organism when blank>”`; an AI turn, label "✨ AI", content `{ kind: 'progress', text: 'Thinking of names…' }`. Ids from `crypto.randomUUID()`, minted in the handler.
     4. `designer.suggestNames(input, controller.signal)`, the input built at click time from the draft as it stands.
-    5. `ok` → append the five to the shown list (FD3); settle the AI turn to `{ kind: 'names', names: visibleSuggestions(...) }` with the label "✨ AI · names". Any failure → settle to `{ kind: 'failure', outcome, retryAfterSeconds }`; if the outcome is `budget_exhausted`, `availability.reportBudgetExhausted(retryAfterSeconds)`.
+    5. `ok` → append the five to the shown list (FD3); settle the AI turn to `{ kind: 'names', names: visibleSuggestions(...) }` with the label "✨ AI · names". Any failure → settle to `{ kind: 'failure', action: 'names', outcome, retryAfterSeconds }`; if the outcome is `budget_exhausted`, `availability.reportBudgetExhausted(retryAfterSeconds)`.
     6. `busy` ends. No automatic retry: a retry is a click (and a new use).
+    7. A port call that rejects or throws (a bug: every port method resolves, RFC-009 Decision 2) settles the AI turn as `unavailable`, so that `busy` ends, and is then thrown on as an unhandled rejection (owner decision, 2026-12-29). Stories 8.13 and 8.18 do the same.
   - A ref guards against a second `request()` before the first render after the click (a double click must not send two requests or count two uses).
   - **Unmount:** the effect's cleanup aborts the controller, and nothing is set after it. The port resolves `unavailable` for an abort; ignore any answer once aborted.
   - **`pick(turnId, name)`:** `onPick(name)`, and `countAiEvent('ai/kept/names')` the first time for that `turnId` (a `Set` in a ref). Nothing else: no save, no tab switch, no focus move.
   - The draft's other fields are never written. The hook receives `onPick`, not `setDraft`.
   - Value imports from `@gol/designer` are fine here (the limits, `utf8ByteLength`, `nameKey`): this code is in the Editor's lazy chunk. ❌ None of the new modules may be imported from `OrganismLibrary.tsx`, `BattlePage.tsx` or `useOrganismEditorModal.ts`.
-- **FD8 — The session model gains one content kind and a label on settle.** In `aiSession.ts`: `| { kind: 'names'; names: readonly string[] }` joins `AiTurnContent`, and `settleTurn(id, content, label?)` replaces the label too when given. The reducer stays pure. The dot's rule is unchanged (a `names` turn from the AI is an outcome). The panel's `switch` has no `default`, so the new kind is a compile error until it is rendered.
+- **FD8 — The session model gains one content kind and a label on settle.** In `aiSession.ts`: `| { kind: 'names'; names: readonly string[] }` joins `AiTurnContent`, and `settleTurn(id, content, label?)` replaces the label too when given. A `failure` carries its `action` (`FailedAction`: `'names' | 'describe'`), by which `failureMessage` words it (owner decision on Question 1, 2026-12-29). The reducer stays pure. The dot's rule is unchanged (a `names` turn from the AI is an outcome). The panel's `switch` has no `default`, so the new kind is a compile error until it is rendered.
 - **FD9 — A disabled ✨ control keeps its reason within a keyboard's reach.** `entry-points.md`: "triggers stay visible but disabled, with the reason as a tooltip". The house rule from Story 4.22 (FD6): a natively `disabled` button is out of the tab order, so a tooltip on it reaches neither a keyboard nor a touch user. Both hold with this shape, in `ai/AiTriggerButton.tsx`, used for the Name ✨ and for the shortcut:
   - A `<button type="button">` that is **never natively disabled**. When blocked: `aria-disabled="true"`, the click handler does nothing, and `aria-describedby` points at a `<VisuallyHidden>` span holding the reason (`components/VisuallyHidden.tsx`), mounted only while blocked.
-  - MUI `Tooltip` around it (`@mui/material/Tooltip`, the `BattleTile.tsx` precedent: hover and focus, dismissible with Escape, `enterDelay={0}`), whose title is the reason when blocked, and "✨ Suggest names" on the icon button when not. The shortcut has a visible label and needs no tooltip when enabled. `theme.ts` already styles `MuiTooltip`.
+  - MUI `Tooltip` around it (`@mui/material/Tooltip`, the `BattleTile.tsx` precedent: hover and focus, dismissible with Escape, `enterDelay={0}`; while the control is disabled, that Escape closes the tooltip only and does not reach the Editor's dialog, and on an enabled control it is the dialog's: owner decision, 2026-12-29), whose title is the reason when blocked, and "✨ Suggest names" on the icon button when not. The shortcut has a visible label and needs no tooltip when enabled. `theme.ts` already styles `MuiTooltip`.
   - Styling: the mock's `.icon-ai` (44px wide, the input's height) and `.btn-ai`, with `--gol-ai`, `--gol-ai-soft`, `--gol-ai-border`; `&[aria-disabled="true"]` → `opacity: 0.4; cursor: not-allowed`, and 0.6 while it has the keyboard focus, or its focus ring is under 3:1 (owner decision, 2026-12-29). The mock's hover fill is `rgba(199,146,255,0.16)`: that is a raw colour (AR-46) and needs a token, `--gol-ai-hover`, on bare `:root` in `themes.css`. No transition (the house's axe-mid-fade rule). A visible `:focus-visible` outline as on the other Editor buttons.
   - Accessible names: the icon button `aria-label="Suggest names"`; the shortcut's text "✨ Suggest names".
   - The reason's words, from one function in `designerCopy.ts`, `triggerBlockReason(block: AiTriggerBlock): string`: `busy` → "✨ AI is working…"; `panel_failed` → "✨ AI could not be loaded. Save your organism, then reload the page."; `availability` → `availabilityMessage(status).title`; `size` → FD1's sentence.
@@ -316,7 +337,7 @@ Chromium only locally (`npm run ci:dev`). `reuseExistingServer` is on locally: s
 ### Deferred items this story owns (`deferred-work.md`)
 
 - **Settled here** (annotate each with the date and what was done): the time to load the client outside the deadline, and the fractional `deadlineMs` (FD4); a library name with a control character blocking a `names` request (FD2); Story 8.7's AC3 and AC4 through the app (e2e 4 and 5); a settled turn that is not scrolled to (FD11); a result that arrives behind Preview & Test announced to nobody (FD13); a failed panel chunk hiding a turn (FD12).
-- **The owner's to read, not the dev agent's to change:** the two sentences of `designerCopy.ts` that came from no spec, `unsafe` and "✨ AI is resting for now." This story is the first that can show them (Question 1).
+- **The owner's to read, not the dev agent's to change:** the two sentences of `designerCopy.ts` that came from no spec, `unsafe` and "✨ AI is resting for now." This story is the first that can show them (Question 1). Answered 2026-12-29: both were changed, as recorded under Question 1.
 - **Still open, do not touch:** the client timer's headroom, the diagnostic's issue path, `.env.local` in Turborepo's hash, the lint ban's scope, the Library's own `unavailable` wording (Story 8.17), the default e2e route's reach.
 
 ### Previous story intelligence (Stories 8.1–8.7)
@@ -412,10 +433,10 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 
 ### Completion Notes List
 
-- Implemented as FD1–FD13 describe. The questions for Sidiar are open: each default was applied, and none is an owner decision.
+- Implemented as FD1–FD13 describe. The questions for Sidiar were open when this was written, each with its default applied; they were answered on 2026-12-29 (last item of this list).
 - **Variance from `entry-points.md`** (FD9): a disabled ✨ control is `aria-disabled`, not natively disabled, so that its tooltip opens on keyboard focus.
 - **Additions the story did not ask for:**
-  - Escape on a ✨ control with its tooltip open closes the tooltip only; without this the Editor's dialog took the same key as its close (SC 1.4.13).
+  - Escape on a ✨ control with its tooltip open closes the tooltip only; without this the Editor's dialog took the same key as its close (SC 1.4.13). Since 2026-12-29 only while the control is disabled (owner decision).
   - The tooltip renders inside the dialog, not in a portal beside it: axe's `region` rule failed on the portal.
   - The shortcut moves the focus to the ✨ AI panel, because the first turn removes the shortcut and the focus fell out of the tab.
   - A focused disabled ✨ fades to 0.6 instead of 0.4, so that its focus ring stays visible.
@@ -477,12 +498,18 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 - `docs/implementation-artifacts/8-8-suggest-names-in-the-editor.md` (new)
 - `docs/implementation-artifacts/deferred-work.md`
 - `docs/implementation-artifacts/sprint-status.yaml`
+- `docs/planning-artifacts/epics.md`
+- `docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md`
+- `docs/specs/spec-describe-an-organism/entry-points.md`
+- `docs/specs/spec-describe-an-organism/failure-modes.md`
 - `scripts/bundle-baselines.json`
 
 ### Change Log
 
 - 2026-12-28: Story 8.8 implemented: ✨ Suggest names in the Editor, its size rules, turns, picks and events.
 - 2026-12-28: Code review (Fable 5.2): 8 patches applied, 5 items deferred, 4 decisions left open for the owner. Status `in-progress` until they are answered.
+- 2026-12-29: The owner answered the nine questions and the review's four decisions; implemented (copy, `too_many_conditions`, settle and rethrow, Escape only while disabled). Status `review`.
+- 2026-12-29: Closing code review (Fable 5.2): 12 patches applied, 2 items deferred, 1 decision left open for the owner. Status `in-progress` until it is answered.
 
 Dev Model: opus   # architecture-shaping: the first ✨ action through the UI; the action-hook shape, the shared "too large to send" predicate, the trigger-block order, the disabled-with-reason control and the events helper are picked here, and Stories 8.13, 8.17 and 8.18 build on them
 Proposed lane gate: none

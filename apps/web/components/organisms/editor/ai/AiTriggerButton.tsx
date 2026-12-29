@@ -109,7 +109,8 @@ export default function AiTriggerButton({
           // (owner decision, 2026-12-29). A tooltip opened by the pointer while the focus is elsewhere
           // is not covered: that Escape reaches the dialog as well.
           onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !blocked || !open) return;
+            // `title`: a tooltip with nothing to say is not showing, and must not take the key.
+            if (event.key !== 'Escape' || !blocked || !open || title === '') return;
             event.stopPropagation();
             setOpen(false);
           }}
