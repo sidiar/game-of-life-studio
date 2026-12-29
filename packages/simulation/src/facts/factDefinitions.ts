@@ -23,13 +23,27 @@ export const OSCILLATION_FROM = 150;
 const MIN_PERIOD = 2;
 const MAX_PERIOD = 10;
 
+/**
+ * An organism counts as extinct only if it is gone for at least this many generations up to the
+ * horizon. The longest period `oscillation` looks for, so one that blinks is never read as dead
+ * because the run happened to stop on an empty generation.
+ */
+const GONE_FOR = MAX_PERIOD;
+
 /** The table's order: the per-seed "first match wins", and the winner of a tie between seeds. */
 const TREND_ORDER: readonly TrendValue[] = ['dies_out', 'stable', 'grows', 'shrinks', 'wanders'];
 
-/** The first generation with population 0. `populations[g]` is generation g's population. */
-export function firstExtinction(populations: readonly number[]): ExtinctionValue {
-  const generation = populations.indexOf(0);
-  return generation === -1 ? 'none' : generation;
+/**
+ * The generation the organism disappeared for good: population 0 from there to the end of the run.
+ * `populations[g]` is generation g's population.
+ *
+ * ⚠️ Not the first empty generation. An organism born beside others and away from its own kind can
+ * vanish and come back while a rival holds the grid (owner decision, 2026-12-29).
+ */
+export function finalExtinction(populations: readonly number[]): ExtinctionValue {
+  let generation = populations.length;
+  while (generation > 0 && populations[generation - 1] === 0) generation--;
+  return populations.length - generation >= GONE_FOR ? generation : 'none';
 }
 
 /**
@@ -37,16 +51,18 @@ export function firstExtinction(populations: readonly number[]): ExtinctionValue
  * floating point would make the exact boundaries (±10%, 1.5x, 0.5x) depend on rounding.
  */
 export function classifyTrend(populations: readonly number[]): TrendValue {
-  // Extinct at ANY generation, even if a Born rule that matches 0 neighbours refills the grid later.
-  if (firstExtinction(populations) !== 'none') return 'dies_out';
+  if (finalExtinction(populations) !== 'none') return 'dies_out';
 
-  // "Above 0" needs no test of its own here: an extinct run has already returned.
   const window = populations.slice(STABLE_FROM, TREND_GENERATION + 1);
   const sum = window.reduce((total, population) => total + population, 0);
-  const isStable = window.every(
-    (population) =>
-      100 * Math.abs(population * window.length - sum) <= STABLE_TOLERANCE_PERCENT * sum,
-  );
+  // "Above 0" is a test of its own: an organism that comes back after the window was 0 all through it,
+  // which is within any tolerance of its mean.
+  const isStable =
+    sum > 0 &&
+    window.every(
+      (population) =>
+        100 * Math.abs(population * window.length - sum) <= STABLE_TOLERANCE_PERCENT * sum,
+    );
   if (isStable) return 'stable';
 
   const initial = populations[0];

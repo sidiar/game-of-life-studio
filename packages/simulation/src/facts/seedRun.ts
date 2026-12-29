@@ -6,7 +6,7 @@ import {
   classifyTrend,
   detectOscillation,
   FACT_HORIZON,
-  firstExtinction,
+  finalExtinction,
   OSCILLATION_FROM,
 } from './factDefinitions';
 import type { ExtinctionValue, FactRunStep, OscillationValue, TrendValue } from './types';
@@ -40,8 +40,9 @@ export interface SeedRun {
  * not a soup, so a hand-placed pattern and the rival run's split soup (Story 8.10) measure through
  * the same code.
  *
- * ⚠️ It never stops at an empty grid. Extinction is not absorbing: a Born rule that matches an empty
- * cell with 0 neighbours refills it, and `oscillation` and `maxAge` are read from what follows.
+ * ⚠️ It never stops at an empty generation. A Born rule that matches an empty cell with 0 neighbours
+ * of its own kind brings the organism back, and every fact, `extinction` included, is read from what
+ * follows.
  */
 export function createSeedRun({ initial, step, subject }: SeedRunInput): SeedRun {
   let buffers = createGridBuffers(cloneGrid(initial));
@@ -80,7 +81,7 @@ export function createSeedRun({ initial, step, subject }: SeedRunInput): SeedRun
       }
       if (facts === null && last === FACT_HORIZON) {
         facts = {
-          extinction: firstExtinction(populations),
+          extinction: finalExtinction(populations),
           trend: classifyTrend(populations),
           oscillation: detectOscillation(lateStates),
           highestAge,

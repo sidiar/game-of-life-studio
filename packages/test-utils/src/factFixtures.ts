@@ -78,12 +78,26 @@ export function createSparseOrganism(): Organism {
   ]);
 }
 
-/** Born where it has no neighbour at all, so it refills a grid it has died out of. */
+/** Born where it has no neighbour at all, so it refills a grid it has left empty. */
 export function createPhoenixOrganism(): Organism {
   return organism('fact-phoenix', 'Phoenix', [
     rule('phoenix-born', 'born', [
       EMPTY,
       { property: 'neighborCount', operator: 'eq', pattern: 0 },
+    ]),
+  ]);
+}
+
+/**
+ * Born away from its own kind, on a spot five cells of another organism surround, as mold grows on
+ * something else. Nothing survives a cycle, so beside a rival it keeps vanishing and coming back.
+ */
+export function createMoldOrganism(): Organism {
+  return organism('fact-mold', 'Mold', [
+    rule('mold-born', 'born', [
+      EMPTY,
+      { property: 'neighborCount', operator: 'eq', pattern: 0 },
+      { property: 'occupantNeighborCount', operator: 'eq', pattern: 5 },
     ]),
   ]);
 }

@@ -158,13 +158,13 @@ describe('every trend, measured', () => {
 });
 
 describe('what a run observes', () => {
-  it('goes on after an extinction, which is not absorbing', () => {
+  it('goes on after an empty generation, which is not an extinction', () => {
     // A full grid leaves nothing to survive or be born beside, then refills from empty: 16, 0, 16...
     const full = createGrid(4, 4);
     full.occupant.fill(1);
     expect(measureGrid(createPhoenixOrganism(), full)).toEqual({
-      extinction: 1,
-      trend: 'dies_out',
+      extinction: 'none',
+      trend: 'wanders',
       oscillation: 2,
       maxAge: 0,
     });

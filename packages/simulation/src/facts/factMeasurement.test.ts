@@ -4,6 +4,7 @@ import {
   createEditedConway,
   createForeignSurvivorConway,
   createLateRebornConway,
+  createMoldOrganism,
   createRebornConway,
   createRulelessOrganism,
   createShadowedOrganism,
@@ -211,6 +212,23 @@ describe('with a rival run', () => {
     const organism = createSurroundedConway();
     const { withRival } = measure({ ...organism, survivalRules: organism.survivalRules.slice(2) });
     expect(withRival).toMatchObject({ extinction: [1, 1, 1], trend: 'dies_out', maxAge: 0 });
+  });
+
+  it('an organism that vanishes and comes back beside a rival has not died out', () => {
+    // The real protocol's grid and seeds: no mold is left at generation 1 on any of them, and some
+    // is alive at generation 200 on all three.
+    const facts = measure(createMoldOrganism(), {
+      width: 50,
+      height: 30,
+      seeds: [1970, 1010, 2718],
+      tieBreakSeed: 3141,
+      rivalSplitSeed: 1618,
+    });
+    expect(facts.solo).toMatchObject({ extinction: [1, 1, 1], trend: 'dies_out' });
+    const beside = rivalRunOf(facts);
+    expect(beside.extinction).toEqual(['none', 'none', 'none']);
+    expect(beside.trend).toBe('shrinks');
+    expect(lists(facts)).toEqual({ ...NONE, needsRival: ['fact-rule-mold-born'] });
   });
 });
 
