@@ -4,7 +4,7 @@ baseline_commit: 5bf1a1281bcf9a6a4d59314f708a1626760bcd5e
 
 # Story 8.9: Fact Runner
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -54,6 +54,22 @@ so that explanations and claims rest on facts instead of guesses.
   - [x] 6.3 `npm run ci:dev` green. `bundle:check` must show **no route moved**; do not refresh `scripts/bundle-baselines.json`. `bench:check` must pass with `packages/simulation/src/strategy/*` and `session/*` hot-path files unchanged.
   - [x] 6.4 Add two rules to `docs/project-context.md` (canonical form is the only comparison; `@gol/simulation/facts` is reached by `import()` only in `apps/web`).
   - [x] 6.5 List the readings this story adds (FD5–FD9, and question 1) in the Completion Notes, for the PR (RFC-009 Risk 6).
+
+### Review Findings
+
+Code review of 2026-12-29 (Blind Hunter, Edge Case Hunter, Acceptance Auditor; reviewer model Fable, dev model Opus). 1 `decision-needed`, 8 `patch` (all applied), 2 `defer`, 14 dismissed. The dev record's verifiable claims hold: `npm run ci:dev` exit 0 on `6de6181` (re-run in the review), `bundle:check` ±0.0 KB on all six routes, 365 e2e passed and 1 skipped, the file list equal to the commit, no existing file under `strategy/` or `session/` changed. Not re-measured: the lazy-chunk probe (6.1) and the wall time (6.2).
+
+- [ ] [Review][Decision] `packages/designer` source may import the fact runner statically, and a probe pins it as accepted — AC6 says the runner is "reachable only through a dynamic import in `apps/web`". FD11 had `scripts/check-engine-boundary.mjs` add `import … from '@gol/simulation/facts'` to the designer boundary's **accept** cases, on a non-test probe path. `apps/web` imports `@gol/designer` statically, so one such import in a designer source file (a validator of Story 8.12, `describeWithTraitCheck` of Story 8.14) puts the runner in the first-load JS of every route that loads the designer, with lint and `boundary:check` green; `bundle:check` would not object either, the runner chunk measured 5.2 KB against an 8 KB allowance. Nothing does it today: the one static importer is `packages/designer/src/factRunProtocol.test.ts` (FD13). Left as written because the fix reverses a sentence of FD11. Options: **(a)** ban the subpath in designer **non-test** files and move the accept probe to a `*.test.ts` path (RFC-009 Decision 5 has `describeWithTraitCheck(designer, measure, request)` receive `measure`, so no designer source needs the runner; the designer block has no test exemption today, so it gets one for this pattern only); **(b)** keep it accepted and leave it to the review of Stories 8.12 and 8.14; **(c)** keep it accepted and note in RFC-009 Decision 10 that `@gol/designer` may carry the runner, if the eval suite is meant to reach it through that package.
+- [x] [Review][Patch] `canonicalFactValue('trend', …)` wrote anything it was given: `undefined` came back as `undefined` from a function typed `string`, and two missing trends compared equal, the failure the Completion Notes say is closed. A trend outside the five values and a fact id that is not an own key (`'toString'` wrote every value as one string) now throw; `maxAge: null` throws the function's own error [packages/simulation/src/facts/canonicalFactValue.ts:26]
+- [x] [Review][Patch] The `-0` test could not fail: `JSON.stringify(-0)` is already `0`, and the line that claimed to do it was dead. The line is gone and the comment says whose doing it is [packages/simulation/src/facts/canonicalFactValue.ts:14]
+- [x] [Review][Patch] The facts lint block let the barrel through as `'../.'`, `'.././index'`, `'../../src'` and `'../../src/index'`, and could not see `import('../strategy/threePhaseStep')`. The barrel pattern now covers a `.` segment and two levels up, the block bans `ImportExpression` (with `...nextPublicReadBans()`, FD14), and seven reject probes pin them [eslint.config.mjs:362]
+- [x] [Review][Patch] "The main barrel never re-exports the runner" and "`canonicalFactValue.ts` imports nothing from the runner" were comments only, and the bundle gate cannot see a 5 KB runner inside an 8 KB allowance. Two lint blocks now enforce both (the package outside `facts/`, and the two facts modules the barrel exports from), probed as a sixth boundary; `project-context.md`'s "lint-enforced and probed" is now true of the whole rule [eslint.config.mjs:362, scripts/check-engine-boundary.mjs]
+- [x] [Review][Patch] `createSoup` is exported from the subpath and checked its size only: a `NaN` fill returned an empty soup, which measures as "extinct at generation 0". It now refuses a fill outside 0–100 itself, through the one check `assertProtocol` also uses [packages/simulation/src/facts/soup.ts:13]
+- [x] [Review][Patch] The step kept the caller's roster: rules were compiled once, but Phase 3 read `dominance` off the caller's objects at every step, so "edited between two slices cannot mix" held for rules only. No effect on a solo run; it would have reached Story 8.10's rival run. The step now copies what Phase 3 reads, with a test that fails without the copy [packages/simulation/src/strategy/factRunStep.ts:24]
+- [x] [Review][Patch] No test told one shared tie-break generator from one per seed: a solo run never draws from it. A test now checks that every seed's step gets a generator of its own, seeded alike [packages/simulation/src/facts/behaviourRun.test.ts:206]
+- [x] [Review][Patch] The app boundary had no probe under `apps/web/app/`, the files the rule is about. Two added (a page, the root layout) [scripts/check-engine-boundary.mjs]
+- [x] [Review][Defer] ↪ Stories 8.13 and 8.14: a cell that lives through the whole run under an age literal of 200 or more measures a plain `maxAge` of 200 [packages/simulation/src/facts/factDefinitions.ts:98] — deferred, a reading for the stories that word and compare it
+- [x] [Review][Defer] ↪ Story 8.13: the three-phase code stays out of the battle routes' first-load JS only because `createActiveFactRunStep` is a function declaration, and nothing gates it [packages/simulation/src/strategy/factRunStep.ts:19] — deferred, no mechanical guard fits inside the bundle gate's allowance
 
 ## Dev Notes
 
@@ -340,6 +356,7 @@ Modified:
 ### Change Log
 
 - 2026-12-29: Story 8.9 implemented: the fact runner, its protocol, the canonical form and two lint boundaries. Status: review.
+- 2026-12-29: Code review: 8 patches applied (canonical form refuses a broken trend and an unknown fact; the facts lint block's barrel and `import()` escapes closed; the runner kept off the main barrel by lint; `createSoup` checks its fill; the step copies its roster; two tests and two probes added). 2 items deferred, 1 decision left to the owner (Review Findings). `npm run ci:dev` exit 0 after the patches, `bundle:check` ±0.0 KB on all six routes. Status: in-progress.
 
 Dev Model: opus   # architecture-shaping: picks the runner's step seam, the `GridFacts`/protocol split, the canonical form and the repo's first subpath export, which Stories 8.10, 8.11, 8.13 and 8.14 build on
 Proposed lane gate: none

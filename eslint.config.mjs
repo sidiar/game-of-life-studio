@@ -142,6 +142,42 @@ const endpointImportBoundary = [
   rules: { 'no-restricted-imports': ['error', { patterns: endpointImportBans(bans) }] },
 }));
 
+// The facts layer's import bans (RFC-009 Decision 6), shared by the two blocks that cover its files:
+// `no-restricted-imports` does not merge across flat-config blocks.
+const FACTS_LAYER_BANS = [
+  {
+    // The directory as a path SEGMENT, wherever it appears, so `./../strategy/x` and
+    // `../grid/../strategy/x` are caught like the plain form.
+    regex: '(^|/)(strategy(?!/rng$)|session|loop)(/|$)',
+    message:
+      'src/facts/ never imports strategy, session or loop code (RFC-009 Decision 6): the ' +
+      'runner receives its step as `CreateFactRunStep`. Only ../strategy/rng is allowed.',
+  },
+  {
+    // The barrel under every spelling: `..` and `../index`, a path that ends on a `..` segment, a
+    // `.` segment after the first (`../.`, `.././index`), two levels up (`../../src`, which leaves
+    // the layer's package directory and comes back), and the package's own name.
+    regex:
+      '(^|/)\\.\\.(/|/index(\\.[a-z]+)?)?$|/\\.(/|$)|(^|/)\\.\\./\\.\\.(/|$)|^@gol/simulation(/|$)',
+    message:
+      "src/facts/ never imports the package's own barrel: it re-exports the strategy " +
+      '(RFC-009 Decision 6), and it would pull the engine into the facts chunk.',
+  },
+];
+
+// The fact runner's modules: everything under `facts/` but the two files the main barrel exports
+// from. Matches `./facts`, `./facts/index`, `../facts/behaviourRun` and `@gol/simulation/facts`.
+const RUNNER_MODULE_PATH = '(^|/)facts(/(?!(types|canonicalFactValue)$)[^/]*)?$';
+// From inside the layer the runner is a sibling (`./soup`): any but those two.
+const RUNNER_SIBLING_PATH = '^\\./(?!(types|canonicalFactValue)$)';
+const runnerModuleBan = (regex) => ({
+  regex,
+  message:
+    'The fact runner ships from `@gol/simulation/facts` only (RFC-009 Decision 10): the main ' +
+    'barrel, and the modules it exports from, never import it, or it lands in the first-load JS ' +
+    'of every route. `facts/types` and `facts/canonicalFactValue` are the two exceptions.',
+});
+
 export default tseslint.config(
   {
     // Build artefacts, caches, and generated files are never linted. next-env.d.ts
@@ -363,27 +399,58 @@ export default tseslint.config(
     files: ['packages/simulation/src/facts/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {
+      'no-restricted-imports': ['error', { patterns: FACTS_LAYER_BANS }],
+      // no-restricted-imports cannot see `import()` (see the engine block above), and the layer is
+      // synchronous: there is no legitimate dynamic import here, so the syntax is banned outright.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression',
+          message:
+            'No dynamic import() in src/facts/: no-restricted-imports cannot see it, so it would ' +
+            'reach the strategy past the ban above (RFC-009 Decision 6).',
+        },
+        ...nextPublicReadBans(),
+      ],
+    },
+  },
+
+  // The two facts modules the main barrel exports from (types, and the canonical form the
+  // designer's validators compare with) import no other module of the layer: one import of the
+  // runner here puts it on the barrel every route imports statically (RFC-009 Decision 10).
+  //
+  // ⚠️ After the facts block and carrying its bans: `no-restricted-imports` does not merge.
+  {
+    files: [
+      'packages/simulation/src/facts/types.ts',
+      'packages/simulation/src/facts/canonicalFactValue.ts',
+    ],
+    rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
-            {
-              // The directory as a path SEGMENT, wherever it appears, so `./../strategy/x` and
-              // `../grid/../strategy/x` are caught like the plain form.
-              regex: '(^|/)(strategy(?!/rng$)|session|loop)(/|$)',
-              message:
-                'src/facts/ never imports strategy, session or loop code (RFC-009 Decision 6): the ' +
-                'runner receives its step as `CreateFactRunStep`. Only ../strategy/rng is allowed.',
-            },
-            {
-              regex: '(^|/)\\.\\.(/|/index(\\.[a-z]+)?)?$|^@gol/simulation(/|$)',
-              message:
-                "src/facts/ never imports the package's own barrel: it re-exports the strategy " +
-                '(RFC-009 Decision 6), and it would pull the engine into the facts chunk.',
-            },
+            ...FACTS_LAYER_BANS,
+            runnerModuleBan(`${RUNNER_MODULE_PATH}|${RUNNER_SIBLING_PATH}`),
           ],
         },
       ],
+    },
+  },
+
+  // The same rule from the other side: nothing else in the package imports the runner, the main
+  // barrel first of all. Only `@gol/simulation/facts` exports it, and `apps/web` reaches that entry
+  // by `import()` (the apps/web block above). The bundle gate would not notice: the runner is
+  // smaller than its growth allowance. Tests are exempt. `src/engine/` keeps its own, stricter block.
+  {
+    files: ['packages/simulation/src/**/*.ts'],
+    ignores: [
+      'packages/simulation/src/facts/**',
+      'packages/simulation/src/engine/**',
+      '**/*.test.ts',
+    ],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [runnerModuleBan(RUNNER_MODULE_PATH)] }],
     },
   },
 

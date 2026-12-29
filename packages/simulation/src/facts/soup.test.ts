@@ -22,4 +22,12 @@ describe('createSoup', () => {
     expect(() => createSoup(-1, 3, 30, 1)).toThrow('width');
     expect(() => createSoup(3, 1.5, 30, 1)).toThrow('height');
   });
+
+  it.each([NaN, -1, 101, 30.5])('refuses a fill of %s', (fillPercent) => {
+    expect(() => createSoup(3, 3, fillPercent, 1)).toThrow('fillPercent');
+  });
+
+  it('refuses a seed that is not an integer', () => {
+    expect(() => createSoup(3, 3, 30, 1.5)).toThrow('seed');
+  });
 });

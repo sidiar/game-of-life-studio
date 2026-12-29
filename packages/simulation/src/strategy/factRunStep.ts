@@ -14,6 +14,10 @@ import type { SimulationDeps } from './threePhaseStep';
  * Turbopack moved that code into their first-load JS (+1.1 KB gzipped on three routes, measured with
  * `npm run bundle:check`) although no route uses this export.
  *
+ * ⚠️ The roster is copied. A fact run spans many frames, and Phase 3 reads `dominance` off the
+ * roster at every step: with the caller's own objects, a Dominance edited between two slices would
+ * give facts of two different organisms, while the rules, compiled here once, stayed the old ones.
+ *
  * @throws RuleCompilationError from `compileSession`, unchanged.
  */
 export function createActiveFactRunStep(
@@ -21,7 +25,8 @@ export function createActiveFactRunStep(
   rng: Rng,
 ): FactRunStep {
   const session = compileSession(organisms);
-  const deps: SimulationDeps = { ...session, organisms, rng };
+  const roster = organisms.map(({ dominance }) => ({ dominance }));
+  const deps: SimulationDeps = { ...session, organisms: roster, rng };
   return {
     step: (source, destination) => activeStrategy(source, destination, deps),
     maxRelevantAge: session.maxRelevantAge,

@@ -1,6 +1,15 @@
 import { assertDimension } from '../grid/grid';
 import { createRng } from '../strategy/rng';
 
+/** @throws Error unless `fillPercent` is an integer from 0 to 100. */
+export function assertFillPercent(name: string, fillPercent: number): void {
+  // NaN would compare false against every draw and return an empty soup, which then measures as
+  // "extinct at generation 0" for any organism.
+  if (!Number.isInteger(fillPercent) || fillPercent < 0 || fillPercent > 100) {
+    throw new Error(`${name} must be an integer in 0..100, got ${fillPercent}`);
+  }
+}
+
 /**
  * A seeded random soup, as a row-major occupancy mask (0 or 1). A mask and not a `Grid`, because
  * who holds each live cell is the run's decision: the rival run (Story 8.10) replays the same soup
@@ -18,6 +27,7 @@ export function createSoup(
 ): Uint8Array {
   assertDimension('createSoup: width', width);
   assertDimension('createSoup: height', height);
+  assertFillPercent('createSoup: fillPercent', fillPercent);
 
   const rng = createRng(seed);
   const mask = new Uint8Array(width * height);

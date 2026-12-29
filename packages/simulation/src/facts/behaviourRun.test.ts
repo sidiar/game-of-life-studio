@@ -18,6 +18,7 @@ import type { Grid } from '../grid/grid';
 import { isRuleCompilationError } from '../session/validateRules';
 import { createActiveFactRunStep } from '../strategy/factRunStep';
 import { createRng } from '../strategy/rng';
+import type { Rng } from '../strategy/rng';
 import { createBehaviourRun } from './behaviourRun';
 import { maxAgeValue } from './factDefinitions';
 import { createSeedRun } from './seedRun';
@@ -208,6 +209,25 @@ describe('determinism and slicing (AR-41)', () => {
     const last = measure(CONWAYS_CLASSIC, { seeds: [1, 2, 3] });
     expect(last.extinction[2]).toBe(alone.extinction[0]);
     expect(last.oscillation[2]).toBe(alone.oscillation[0]);
+  });
+
+  it('hands every seed a tie-break generator of its own, seeded alike', () => {
+    // A solo run never draws from it (nothing is contested), so the facts above cannot tell one
+    // shared generator from three. The rival run (Story 8.10) draws at every tie.
+    const generators: Rng[] = [];
+    createBehaviourRun({
+      organism: CONWAYS_CLASSIC,
+      protocol: PROTOCOL,
+      createStep: (organisms, rng) => {
+        generators.push(rng);
+        return createActiveFactRunStep(organisms, rng);
+      },
+    });
+    expect(new Set(generators).size).toBe(PROTOCOL.seeds.length);
+    const firstDraws = generators.map((rng) => rng.int(1_000_000));
+    expect(firstDraws).toEqual(
+      firstDraws.map(() => createRng(PROTOCOL.tieBreakSeed).int(1_000_000)),
+    );
   });
 
   it('gives the facts of an uninterrupted run in slices of any size', () => {

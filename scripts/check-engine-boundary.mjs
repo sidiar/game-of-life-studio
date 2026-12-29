@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Five boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
+// Six boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
 // ESLint block in eslint.config.mjs:
 //
 //   - AR-16 / AR-40: packages/simulation/src/engine/ is a domain-blind leaf layer (Story 3.1's AC4).
@@ -13,6 +13,9 @@
 //   - RFC-009 Decision 6: packages/simulation/src/facts/ receives its step and imports no strategy,
 //     session or loop code (Story 8.9).
 //   - RFC-009 Decision 10: apps/web reaches `@gol/simulation/facts` by `import()` only (Story 8.9).
+//   - RFC-009 Decision 10, from the package's side: nothing in packages/simulation outside the
+//     runner imports it, the main barrel and the two facts modules it exports from included (Story
+//     8.9's review).
 //
 // A boundary rule that matches nothing passes CI forever, and a rule that matches one escape shape
 // says nothing about the others. Story 3.1's review found two live escapes past a rule that had
@@ -34,7 +37,7 @@ import { ESLint } from 'eslint';
 // assertion passes vacuously and this script becomes a rubber stamp. `MIN_BOUNDARIES` is the same
 // guard one level up: the per-boundary floors live inside the entries, so deleting a whole entry
 // would otherwise take its floor with it.
-const MIN_BOUNDARIES = 5;
+const MIN_BOUNDARIES = 6;
 
 const READ_MODE = `export const q = process.env.NEXT_PUBLIC_MODE;\n`;
 const READ_ENDPOINT = `export const q = process.env.NEXT_PUBLIC_DESIGNER_ENDPOINT;\n`;
@@ -55,6 +58,7 @@ const NON_READ_POINTS = [
   'packages/persistence/src/__boundary_probe__.ts',
   'packages/designer/src/__boundary_probe__.ts',
   'packages/simulation/src/engine/__boundary_probe__.ts',
+  'packages/simulation/src/facts/__boundary_probe__.ts',
 ];
 const FACTS_IMPORT = `import { a } from '@gol/simulation/facts';\nexport const q = a;\n`;
 
@@ -119,8 +123,8 @@ const BOUNDARIES = [
     file: 'apps/web/components/__boundary_probe__.tsx',
     block:
       'the `nextPublicReadBans` entries (and AR-46 colours) of every no-restricted-syntax list',
-    minReject: 37,
-    minAccept: 13,
+    minReject: 40,
+    minAccept: 14,
     mustReject: [
       ...NON_READ_POINTS.flatMap((path) =>
         READ_SHAPES.map(([label, code]) => [`${label} in ${path}`, code, path]),
@@ -178,7 +182,7 @@ const BOUNDARIES = [
     name: 'facts boundary (RFC-009 Decision 6)',
     file: 'packages/simulation/src/facts/__boundary_probe__.ts',
     block: 'the packages/simulation/src/facts/ block',
-    minReject: 12,
+    minReject: 19,
     minAccept: 5,
     mustReject: [
       [
@@ -211,6 +215,29 @@ const BOUNDARIES = [
       ['the barrel by file name', `import { a } from '../index';\nexport const q = a;\n`],
       ['the barrel by package name', `import { a } from '@gol/simulation';\nexport const q = a;\n`],
       ['a re-export of the strategy', `export { a } from '../strategy/threePhaseStep';\n`],
+      // The barrel under its other spellings, and the import form the rule above cannot see.
+      ['the barrel behind a . segment', `import { a } from '../.';\nexport const q = a;\n`],
+      [
+        'the barrel by file name behind a . segment',
+        `import { a } from '.././index';\nexport const q = a;\n`,
+      ],
+      [
+        'the barrel through the package directory',
+        `import { a } from '../../src';\nexport const q = a;\n`,
+      ],
+      [
+        'the barrel by file name through the package directory',
+        `import { a } from '../../src/index';\nexport const q = a;\n`,
+      ],
+      [
+        'the barrel through an allowed directory',
+        `import { a } from '../grid/..';\nexport const q = a;\n`,
+      ],
+      [
+        'a dynamic import of the strategy',
+        `export const f = () => import('../strategy/threePhaseStep');\n`,
+      ],
+      ['a dynamic import of the barrel', `export const f = () => import('..');\n`],
     ],
     mustAccept: [
       ['the seeded generator', `import { a } from '../strategy/rng';\nexport const q = a;\n`],
@@ -231,10 +258,13 @@ const BOUNDARIES = [
     name: 'fact runner loaded on demand (RFC-009 Decision 10)',
     file: 'apps/web/components/__boundary_probe__.tsx',
     block: 'the apps/web no-restricted-imports block',
-    minReject: 6,
+    minReject: 8,
     minAccept: 4,
     mustReject: [
       ['static import in a component', FACTS_IMPORT],
+      // The files the rule is about: a route's own modules.
+      ['static import in a page', FACTS_IMPORT, 'apps/web/app/organisms/__boundary_probe__.tsx'],
+      ['static import in the root layout', FACTS_IMPORT, 'apps/web/app/__boundary_probe__.tsx'],
       ['static import in lib/', FACTS_IMPORT, 'apps/web/lib/__boundary_probe__.ts'],
       ['static re-export', `export { a } from '@gol/simulation/facts';\n`],
       // The block's other bans: a second block for the same files would switch them off.
@@ -251,6 +281,81 @@ const BOUNDARIES = [
       ],
       ['the main barrel', `import { a } from '@gol/simulation';\nexport const q = a;\n`],
       ['static import in a test', FACTS_IMPORT, 'apps/web/lib/__boundary_probe__.test.ts'],
+    ],
+  },
+  {
+    name: 'fact runner off the main barrel (RFC-009 Decision 10)',
+    file: 'packages/simulation/src/__boundary_probe__.ts',
+    block: 'the two packages/simulation/src/ blocks that carry `runnerModuleBan`',
+    minReject: 12,
+    minAccept: 7,
+    mustReject: [
+      ['a re-export of the entry', `export { a } from './facts';\n`],
+      ['a star re-export of the entry', `export * from './facts/index';\n`],
+      ['a re-export of the runner', `export { a } from './facts/behaviourRun';\n`],
+      ['an import of the soup', `import { a } from './facts/soup';\nexport const q = a;\n`],
+      [
+        'an import of the definitions',
+        `import { a } from './facts/factDefinitions';\nexport const q = a;\n`,
+      ],
+      ['the entry by package name', FACTS_IMPORT],
+      [
+        'the runner from the strategy',
+        `import { a } from '../facts/seedRun';\nexport const q = a;\n`,
+        'packages/simulation/src/strategy/__boundary_probe__.ts',
+      ],
+      [
+        'the entry from the session',
+        `import { a } from '../facts';\nexport const q = a;\n`,
+        'packages/simulation/src/session/__boundary_probe__.ts',
+      ],
+      // The two modules the barrel exports from: `canonicalFactValue.ts` and `types.ts` exist.
+      [
+        'the definitions from the canonical form',
+        `import { a } from './factDefinitions';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+      [
+        'the runner from the canonical form',
+        `import { a } from './behaviourRun';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+      [
+        'the soup from the types',
+        `import { a } from './soup';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/types.ts',
+      ],
+      // This block replaces the facts block's list for the two files, so it must carry its bans.
+      [
+        'the strategy from the canonical form',
+        `import { a } from '../strategy/threePhaseStep';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+    ],
+    mustAccept: [
+      ['the fact types on the barrel', `export type { A } from './facts/types';\n`],
+      ['the canonical form on the barrel', `export { a } from './facts/canonicalFactValue';\n`],
+      ['the strategy on the barrel', `export { a } from './strategy/threePhaseStep';\n`],
+      [
+        'the fact types from the strategy',
+        `import type { A } from '../facts/types';\nexport type Q = A;\n`,
+        'packages/simulation/src/strategy/__boundary_probe__.ts',
+      ],
+      [
+        'a sibling of the strategy',
+        `import { a } from './rng';\nexport const q = a;\n`,
+        'packages/simulation/src/strategy/__boundary_probe__.ts',
+      ],
+      [
+        'the types from the canonical form',
+        `import type { A } from './types';\nexport type Q = A;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+      [
+        'the runner in a test',
+        `import { a } from '../facts/behaviourRun';\nexport const q = a;\n`,
+        'packages/simulation/src/strategy/__boundary_probe__.test.ts',
+      ],
     ],
   },
 ];

@@ -6,7 +6,7 @@ import { createRng } from '../strategy/rng';
 import { FACT_HORIZON, majorityTrend, maxAgeValue } from './factDefinitions';
 import { createSeedRun } from './seedRun';
 import type { SeedFacts, SeedRun } from './seedRun';
-import { createSoup } from './soup';
+import { assertFillPercent, createSoup } from './soup';
 import type {
   BehaviourRun,
   BehaviourRunInput,
@@ -24,9 +24,7 @@ function assertProtocol(protocol: FactRunProtocol): void {
     if (!Number.isInteger(seed))
       throw new Error(`fact run: a seed must be an integer, got ${seed}`);
   }
-  if (!Number.isInteger(fillPercent) || fillPercent < 0 || fillPercent > 100) {
-    throw new Error(`fact run: fillPercent must be an integer in 0..100, got ${fillPercent}`);
-  }
+  assertFillPercent('fact run: fillPercent', fillPercent);
   // The definitions name generations up to the horizon, so a shorter or longer run would return
   // facts under the same names that mean something else.
   if (generations !== FACT_HORIZON) {
@@ -50,8 +48,9 @@ export function createBehaviourRun({
   const { width, height, fillPercent, tieBreakSeed } = protocol;
 
   // Every seed's step is compiled now, not when its turn comes. The run spans many frames, and an
-  // organism edited between two slices would otherwise give facts of two different rule sets. Each
-  // gets a generator of its own, so no seed's tie-breaks depend on the seeds before it.
+  // organism edited between two slices would otherwise give facts of two different rule sets (the
+  // step keeps its own copy of the roster too, see `createActiveFactRunStep`). Each gets a generator
+  // of its own, so no seed's tie-breaks depend on the seeds before it.
   const seeds = protocol.seeds.map((seed) => {
     const step = createStep([organism], createRng(tieBreakSeed));
     const subject = step.refById.get(organism.id);

@@ -234,9 +234,11 @@ a run that matches zero test files now fails, in all four workspaces.
   not the first-load cost.
 
 - ⚠️ **`apps/web` reaches `@gol/simulation/facts` by `import()` only** (RFC-009 Decision 10, Story 8.9).
-  A static import works and puts the fact runner in a route's first-load JS. Lint-enforced and probed
-  by `npm run boundary:check`; never re-export the runner from the main barrel, which routes import
-  statically. Its types and `createActiveFactRunStep` are on the main barrel.
+  A static import works and puts the fact runner in a route's first-load JS. Never re-export the
+  runner from the main barrel, which routes import statically, and import nothing of it into
+  `facts/types.ts` or `facts/canonicalFactValue.ts`, which the barrel exports from. All of it is
+  lint-enforced and probed by `npm run boundary:check`. The runner's types, `canonicalFactValue`
+  and `createActiveFactRunStep` are on the main barrel.
 
 **Performance is gated too, as of Story 3.7** (AR-43 / NFR-1.1)
 
