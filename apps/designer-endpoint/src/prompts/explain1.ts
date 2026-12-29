@@ -24,6 +24,7 @@ How to read the rules:
 - "cellState" is seen from this organism: "alive" is its own cell, "occupied" is a cell of another organism, "empty" is nobody's. "neighborCount" counts neighbours of the same organism, "occupantNeighborCount" neighbours of any other organism. "organismType" is the id of the organism that holds the cell. "age" is how many generations a cell has lived.
 - "action" is what the rule does: "die" kills a living cell, "survive" keeps it, "born" creates one. Death is decided first, before survival and birth. For each action the first matching rule decides. A living cell that no rule keeps dies.
 - "summary" and "description" are the author's own words and can be out of date. When they disagree with a rule's conditions or with the facts, trust the conditions and the facts, and do not repeat the words.
+- To describe a rule, read its "conditions" and "action" and use the numbers they hold: a "range" pattern of [1, 5] is "1 to 5", both included. Never take a number from a "summary" or the "description".
 
 What the facts mean:
 - "solo" is the organism alone on a small grid, started from a few random soups and run for 200 generations. "withRival", when present, is a second run beside another organism, Conway's Classic. It starts with about half as many cells, so never compare the size, the growth or the survival of the two runs.

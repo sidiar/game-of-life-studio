@@ -128,6 +128,6 @@ export const RELEASED = registry({
   'explain@1': released(
     EXPLAIN_1,
     EXPLAIN_FIXTURE,
-    '10334337308e4dbc6dad3546d893e1db0f863f14ccf465573679837f32071f4e',
+    '3a6c40756055cc1f0fd930971641d5709e1ea5b6d41727924732019969d14b14',
   ),
 });
