@@ -141,7 +141,10 @@ function cacheKeyFor(rules: SurvivalRules): string {
  * write to that draft (Story 4.15 edits in place) would change the evaluator's bounds under it.
  * The closure must own every value it compares against.
  */
-function internRule(rule: SurvivalRule, refById: ReadonlyMap<string, OrganismRef>): SurvivalRule {
+export function internRule(
+  rule: SurvivalRule,
+  refById: ReadonlyMap<string, OrganismRef>,
+): SurvivalRule {
   const conditions: Condition<CellProperty>[] = rule.conditions.map((condition) => {
     if (condition.property !== 'organismType') {
       const { pattern } = condition;
@@ -182,7 +185,7 @@ function compileCondition(condition: Condition<CellProperty>): CellPredicate {
  * One rule, compiled: ALL conditions must hold (Composite, AND semantics), short-circuiting at the
  * first false exactly as `ruleIsSatisfiedBy`'s `.every` did — with no callback allocated per cell.
  */
-function compileRule(rule: SurvivalRule): CellPredicate {
+export function compileRule(rule: SurvivalRule): CellPredicate {
   const conditions = rule.conditions.map(compileCondition);
   return (cell: CellSubject) => {
     for (let index = 0; index < conditions.length; index++) {

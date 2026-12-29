@@ -1,4 +1,5 @@
-import type { FactRunProtocol } from '@gol/simulation';
+import { CONWAYS_CLASSIC } from '@gol/domain';
+import type { FactRunOrganism, FactRunProtocol } from '@gol/simulation';
 
 /**
  * The fixed run every behaviour fact is measured with (`behaviour-facts.md`, RFC-009 Decision 6).
@@ -15,4 +16,12 @@ export const FACT_RUN_PROTOCOL: FactRunProtocol = Object.freeze({
   fillPercent: 30,
   generations: 200,
   tieBreakSeed: 3141,
+  rivalSplitSeed: 1618,
 });
+
+/**
+ * The organism the rival run adds (RFC-009 Decision 6): the built-in Conway's Classic, Dominance
+ * included. Contract like the numbers above, and the reason it is a constant here: the user may have
+ * edited the stored record with this id, and facts measured against that would not repeat elsewhere.
+ */
+export const FACT_RUN_RIVAL: FactRunOrganism = CONWAYS_CLASSIC;

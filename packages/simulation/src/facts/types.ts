@@ -82,6 +82,8 @@ export interface FactRunProtocol {
   readonly generations: number;
   /** Seeds FR-5.4's tie-break generator: fixed here, because a measurement must repeat. */
   readonly tieBreakSeed: number;
+  /** Seeds the draw that shares each soup between the subject and the rival in the rival run. */
+  readonly rivalSplitSeed: number;
 }
 
 /** What a fact run reads off an organism. `@gol/domain`'s `Organism` assigns into it (M13). */
@@ -107,6 +109,27 @@ export interface FactRunStep {
  */
 export type CreateFactRunStep = (organisms: readonly FactRunOrganism[], rng: Rng) => FactRunStep;
 
+/** A step that also counts which rules decided the cells (RFC-009 Decision 6). */
+export interface CountingStep extends FactRunStep {
+  /**
+   * Rule id → how many times that rule's action applied, over every step so far, for one organism
+   * of the roster. Every rule of the organism has a key, 0 included. A new record on each call.
+   *
+   * @throws Error on an id that is not in the roster.
+   */
+  ruleFired(organismId: string): Record<string, number>;
+}
+
+/**
+ * What a strategy offers beside its step, because only the strategy knows which rule decided a cell
+ * (RFC-009 Decision 6). Declared here, with its consumer, as `FactRunStep` is: this layer imports no
+ * strategy code. Story 8.11 adds the rule checks to it.
+ */
+export interface StrategyAnalysis {
+  /** Steps exactly as the strategy does, and counts each rule whose action applied. */
+  createCountingStep(organisms: readonly FactRunOrganism[], rng: Rng): CountingStep;
+}
+
 export interface BehaviourRunInput {
   readonly organism: FactRunOrganism;
   readonly protocol: FactRunProtocol;
@@ -129,4 +152,24 @@ export interface BehaviourRun {
   advance(maxGenerations: number): BehaviourRunProgress;
   /** @throws Error before the run is done. */
   facts(): GridFacts;
+}
+
+export interface FactMeasurementInput {
+  readonly organism: FactRunOrganism;
+  readonly protocol: FactRunProtocol;
+  /** Received, never imported (RFC-009 Decision 6). */
+  readonly analysis: StrategyAnalysis;
+  /**
+   * The organism of the rival run: the built-in Conway's Classic, `@gol/designer`'s
+   * `FACT_RUN_RIVAL`. Never the user's stored copy, which may have been edited.
+   */
+  readonly rival: FactRunOrganism;
+}
+
+/** The whole measurement: the solo run and, when the rules call for one, the rival run. */
+export interface FactMeasurement {
+  /** As `BehaviourRun.advance`: the solo run first, then the rival run, seed after seed. */
+  advance(maxGenerations: number): BehaviourRunProgress;
+  /** @throws Error before the run is done. */
+  facts(): MeasuredFacts;
 }

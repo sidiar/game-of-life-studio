@@ -23,7 +23,9 @@ export default defineConfig({
       // Tests are the instrument, not the subject. `*.bench.ts` is excluded for a sharper reason:
       // `vitest run` does not execute it at all, so it would sit in the denominator at 0% forever
       // and turn the engine's threshold into a measure of how much benchmark code exists.
-      exclude: ['**/*.test.ts', '**/*.bench.ts'],
+      // `src/testSupport/` is what several test files share (Story 8.10): instrument too, and source
+      // may not import it (lint-enforced), so it has no place in the per-file floor.
+      exclude: ['**/*.test.ts', '**/*.bench.ts', 'src/testSupport/**'],
       // AR-39 / NFR-5.1: the >=90% floor on the two core packages, ENFORCED from Story 3.7. The
       // four vitest.config.ts files stop being byte-identical here — they now carry different
       // thresholds, different environments and different `include` sets — which is why they stay

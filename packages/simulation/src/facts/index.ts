@@ -5,4 +5,5 @@
 // lint-enforced), and the main barrel never re-exports from it. Types, `canonicalFactValue` and the
 // active step are on the main barrel.
 export { createBehaviourRun } from './behaviourRun';
+export { createFactMeasurement } from './factMeasurement';
 export { createSoup } from './soup';

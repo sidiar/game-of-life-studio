@@ -6,6 +6,7 @@ import { createGridBuffers, swapGridBuffers } from '../grid/doubleBuffer';
 import { gridFromDense, gridToDense, isGridEmpty } from '../grid/grid';
 import type { Grid } from '../grid/grid';
 import { compileSession } from '../session/compileEvaluators';
+import { BEEHIVE, BLINKER, BLOCK, GLIDER as GLIDER_PATTERN } from '../testSupport/goldenBattles';
 import { threePhaseStep } from './threePhaseStep';
 import type { SimulationDeps } from './threePhaseStep';
 
@@ -53,7 +54,7 @@ const run = (start: Grid, deps: SimulationDeps, cycles: number): Grid => {
 };
 
 describe("blinker — period 2 (AR-40, Conway's Classic)", () => {
-  const VERTICAL = ['.....', '..X..', '..X..', '..X..', '.....'];
+  const VERTICAL = BLINKER;
   const HORIZONTAL = ['.....', '.....', '.XXX.', '.....', '.....'];
 
   it('oscillates to the horizontal phase after one cycle', () => {
@@ -78,7 +79,7 @@ describe("blinker — period 2 (AR-40, Conway's Classic)", () => {
 
 describe('glider — one cell diagonally every 4 cycles (AR-40, FR-5.8/5.9 hard edges)', () => {
   // The canonical south-east glider.
-  const GLIDER = gridFromPattern(['.X.', '..X', 'XXX'], LIVE);
+  const GLIDER = gridFromPattern(GLIDER_PATTERN, LIVE);
 
   it('translates by exactly (1, 1) after 4 cycles', () => {
     // A 14x14 field with the glider at (3, 3): four cycles move it to (4, 4) and its intermediate
@@ -141,14 +142,14 @@ describe('glider — one cell diagonally every 4 cycles (AR-40, FR-5.8/5.9 hard 
 
 describe('still-lifes — byte-identical after N cycles (AR-40)', () => {
   it('a block is unchanged after 10 cycles', () => {
-    const pattern = ['....', '.XX.', '.XX.', '....'];
+    const pattern = BLOCK;
     const grid = gridFromDense(gridFromPattern(pattern, LIVE));
 
     expect(gridToDense(run(grid, conwayDeps(), 10))).toEqual(gridFromPattern(pattern, LIVE));
   });
 
   it('a beehive is unchanged after 10 cycles', () => {
-    const pattern = ['......', '..XX..', '.X..X.', '..XX..', '......'];
+    const pattern = BEEHIVE;
     const grid = gridFromDense(gridFromPattern(pattern, LIVE));
 
     expect(gridToDense(run(grid, conwayDeps(), 10))).toEqual(gridFromPattern(pattern, LIVE));
@@ -158,7 +159,7 @@ describe('still-lifes — byte-identical after N cycles (AR-40)', () => {
     // The intuitive test is the wrong one. `threePhaseStep` is a pure reducer with no notion of
     // "the run is over"; extinction detection is Story 3.15's, and freeze detection was removed
     // outright (validation H-alpha) because age advances under a static grid.
-    const pattern = ['....', '.XX.', '.XX.', '....'];
+    const pattern = BLOCK;
     const grid = gridFromDense(gridFromPattern(pattern, LIVE));
     const after = run(grid, conwayDeps(), 10);
 
@@ -180,10 +181,7 @@ describe('extinction is a normal outcome, not an error (Decision B.5, Story 3.15
   // golden below is built FRESH from its dense pattern INSIDE the property body (trap 10):
   // `createGridBuffers` takes `start` by reference and the swap turns it into scratch, so sharing
   // one `Grid` across fast-check runs would have run N read run (N-1)'s battle-scarred buffer.
-  const BLOCK_PATTERN = ['....', '.XX.', '.XX.', '....'];
-  const BEEHIVE_PATTERN = ['......', '..XX..', '.X..X.', '..XX..', '......'];
-  const BLINKER_PATTERN = ['.....', '..X..', '..X..', '..X..', '.....'];
-  const GLIDER_DENSE = gridFromPattern(['.X.', '..X', 'XXX'], LIVE);
+  const GLIDER_DENSE = gridFromPattern(GLIDER_PATTERN, LIVE);
 
   // The glider on a 16x16 field, corner-placed so it never reaches an edge across the 40-cycle span
   // this property draws from: it translates (1,1) every 4 cycles, so by cycle 40 its 3x3 box sits
@@ -194,11 +192,11 @@ describe('extinction is a normal outcome, not an error (Decision B.5, Story 3.15
   const buildNonExtinguishingGolden = (index: 0 | 1 | 2 | 3): Grid => {
     switch (index) {
       case 0:
-        return gridFromDense(gridFromPattern(BLOCK_PATTERN, LIVE));
+        return gridFromDense(gridFromPattern(BLOCK, LIVE));
       case 1:
-        return gridFromDense(gridFromPattern(BEEHIVE_PATTERN, LIVE));
+        return gridFromDense(gridFromPattern(BEEHIVE, LIVE));
       case 2:
-        return gridFromDense(gridFromPattern(BLINKER_PATTERN, LIVE));
+        return gridFromDense(gridFromPattern(BLINKER, LIVE));
       case 3:
         return gridFromDense(placePattern(emptyGrid(16, 16), GLIDER_DENSE, 0, 0));
     }
@@ -232,7 +230,7 @@ describe('extinction is a normal outcome, not an error (Decision B.5, Story 3.15
 describe('the Conway AGE golden (AC11, FR-5.6, Decision B.5)', () => {
   // Conway's Classic mentions no `age` literal, so maxRelevantAge = max(7, 0 + 1) = 7. One fixture
   // pins the clamp, the `+1`, the birth reset and the survive/born distinction at once.
-  const VERTICAL = ['.....', '..X..', '..X..', '..X..', '.....'];
+  const VERTICAL = BLINKER;
   const CENTRE = 2 * 5 + 2;
 
   it('the battle ceiling is 7 for a rule set with no age literal', () => {

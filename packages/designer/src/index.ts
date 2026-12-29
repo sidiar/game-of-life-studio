@@ -60,7 +60,7 @@ export {
   NAME_SUGGESTION_COUNT,
 } from './limits';
 
-export { FACT_RUN_PROTOCOL } from './factRunProtocol';
+export { FACT_RUN_PROTOCOL, FACT_RUN_RIVAL } from './factRunProtocol';
 
 export { DESIGN_PATH, STATUS_PATH } from './routes';
 

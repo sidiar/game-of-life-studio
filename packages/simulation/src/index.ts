@@ -112,7 +112,9 @@ export { conflictPhase } from './strategy/conflictPhase';
 export { activeStrategy, threePhaseStep } from './strategy/threePhaseStep';
 export { createRng } from './strategy/rng';
 // The step the fact runner is handed. The runner itself is NOT exported here: it ships from the
-// `@gol/simulation/facts` subpath (see ./facts/index.ts).
+// `@gol/simulation/facts` subpath (see ./facts/index.ts). Nor is the counting companion,
+// `activeStrategyAnalysis`: an `export const` that reaches all three phases, it ships from
+// `@gol/simulation/analysis` (see ./strategy/strategyAnalysis.ts).
 export { createActiveFactRunStep } from './strategy/factRunStep';
 export type { Claims } from './strategy/claims';
 export type { ConflictDeps, OrganismRuntime, PhaseDeps } from './strategy/phaseDeps';
@@ -143,8 +145,11 @@ export type {
   BehaviourRun,
   BehaviourRunInput,
   BehaviourRunProgress,
+  CountingStep,
   CreateFactRunStep,
   ExtinctionValue,
+  FactMeasurement,
+  FactMeasurementInput,
   FactRunOrganism,
   FactRunProtocol,
   FactRunStep,
@@ -155,9 +160,10 @@ export type {
   RuleWarning,
   RuleWarningId,
   RunFacts,
+  StrategyAnalysis,
   TrendValue,
 } from './facts/types';
 // The one comparison of fact values (RFC-009 Decision 6), on the main barrel because it is not part
 // of the runner: the designer's validators compare values without loading it.
 export { canonicalFactValue, factValuesEqual } from './facts/canonicalFactValue';
-export type { CanonicalFact } from './facts/canonicalFactValue';
+export type { CanonicalFact, CanonicalFactValues } from './facts/canonicalFactValue';

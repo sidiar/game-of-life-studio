@@ -7,12 +7,17 @@ import {
 } from '@gol/test-utils';
 import { describe, expect, it } from 'vitest';
 
-import type { SurvivalRule } from '../gol/survivalRules';
 import { createGrid, gridFromDense, gridToDense } from '../grid/grid';
 import type { Grid } from '../grid/grid';
 import { countNeighbors } from '../grid/neighborhood';
 import { compileSession } from '../session/compileEvaluators';
 import type { CompilableOrganism } from '../session/compileEvaluators';
+import {
+  EVICTION_REFUSED,
+  evictionRoster,
+  ORDINARY_BIRTH,
+  tiedTwins,
+} from '../testSupport/goldenBattles';
 import { birthSurvivalPhase } from './birthSurvivalPhase';
 import type { Claims } from './claims';
 import type { OrganismRuntime } from './phaseDeps';
@@ -70,7 +75,7 @@ describe('eviction refused on Dominance (AC12, FR-5.4)', () => {
   // EXISTS; this asserts who wins.
   const roster: Roster = { organisms: createMockOrganisms() };
   const LEGEND = { '.': 0, A: 1, C: 3 } as const;
-  const PATTERN = ['......', '.AA...', '.AA...', '......', '....C.', '......'];
+  const PATTERN = EVICTION_REFUSED;
   const A_CELL = 1 * 6 + 1;
 
   it('the invader really does claim the incumbent cell', () => {
@@ -114,50 +119,9 @@ describe('eviction refused on Dominance (AC12, FR-5.4)', () => {
 
 // ── Eviction WON: a purpose-compiled high-Dominance invader (Story 3.5's FD4 precedent) ─────────
 
-const rule = (
-  id: string,
-  conditions: SurvivalRule['conditions'],
-  action: 'born' | 'survive' | 'die',
-): SurvivalRule => ({
-  id,
-  // The cache key is the ORDERED join of a rule list's contentHashes, so distinct rules need
-  // distinct hashes or two organisms share one compiled evaluator pair (compileEvaluators.ts).
-  contentHash: `hash-${id}`,
-  conditions,
-  payload: { summary: id, action },
-});
-
 describe('eviction WON — a birth evicts a surviving incumbent (AC4, M10 H-6)', () => {
-  const INCUMBENT = 'test-incumbent';
-  const INVADER = 'test-invader';
-
   const rosterWith = (incumbentDominance: number, invaderDominance: number): Roster => ({
-    organisms: [
-      {
-        id: INCUMBENT,
-        dominance: incumbentDominance,
-        survivalRules: [
-          rule(
-            'incumbent-survive',
-            [{ property: 'cellState', operator: 'eq', pattern: 'alive' }],
-            'survive',
-          ),
-        ],
-      },
-      {
-        id: INVADER,
-        dominance: invaderDominance,
-        survivalRules: [
-          // Opt-in eviction: a Born rule written to fire on OCCUPIED cells (Decision C). An
-          // ordinary `cellState eq empty` birth could never produce this claim.
-          rule(
-            'invader-born',
-            [{ property: 'cellState', operator: 'eq', pattern: 'occupied' }],
-            'born',
-          ),
-        ],
-      },
-    ],
+    organisms: evictionRoster(incumbentDominance, invaderDominance),
   });
 
   const withIncumbentAt = (age: number): Grid => {
@@ -215,7 +179,7 @@ describe('an ordinary empty-cell Born rule never contests an incumbent (AC5, UJ-
   const [aggressive, patient] = createMockOrganisms();
   const roster: Roster = { organisms: [aggressive, patient] };
   const LEGEND = { '.': 0, A: 1, P: 2 } as const;
-  const PATTERN = ['........', '.PP.....', '.PA.....', '..AA..PP', '......P.'];
+  const PATTERN = ORDINARY_BIRTH;
   const HELD_CELL = 2 * 8 + 2; // (2, 2) — the A cell with exactly three Patient neighbours.
   const CONTROL_CELL = 4 * 8 + 7; // (7, 4) — an EMPTY cell with exactly three Patient neighbours.
 
@@ -266,32 +230,7 @@ describe('an ordinary empty-cell Born rule never contests an incumbent (AC5, UJ-
 
 describe('a Dominance tie is resolved by the injected seeded Rng (AC2, AC12)', () => {
   // Two organisms, identical Dominance, both born on the same empty cell.
-  const twins: Roster = {
-    organisms: [
-      {
-        id: 'test-twin-a',
-        dominance: 50,
-        survivalRules: [
-          rule(
-            'twin-a-born',
-            [{ property: 'cellState', operator: 'eq', pattern: 'empty' }],
-            'born',
-          ),
-        ],
-      },
-      {
-        id: 'test-twin-b',
-        dominance: 50,
-        survivalRules: [
-          rule(
-            'twin-b-born',
-            [{ property: 'cellState', operator: 'eq', pattern: 'empty' }],
-            'born',
-          ),
-        ],
-      },
-    ],
-  };
+  const twins: Roster = { organisms: tiedTwins() };
 
   const oneEmptyCell = (): Grid => gridFromDense([[0]]);
 
@@ -329,22 +268,7 @@ describe('a Dominance tie is resolved by the injected seeded Rng (AC2, AC12)', (
   });
 
   it('a THIRD twin at the same Dominance widens the draw rather than being ignored', () => {
-    const three: Roster = {
-      organisms: [
-        ...twins.organisms,
-        {
-          id: 'test-twin-c',
-          dominance: 50,
-          survivalRules: [
-            rule(
-              'twin-c-born',
-              [{ property: 'cellState', operator: 'eq', pattern: 'empty' }],
-              'born',
-            ),
-          ],
-        },
-      ],
-    };
+    const three: Roster = { organisms: tiedTwins(['a', 'b', 'c']) };
 
     expect(step(oneEmptyCell(), depsFor(three, { int: () => 2 })).occupant[0]).toBe(3);
   });
