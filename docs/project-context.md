@@ -233,15 +233,17 @@ a run that matches zero test files now fails, in all four workspaces.
 - Heavy, rarely-shown UI still goes behind `next/dynamic` (AR-35) — the gate got cheaper to satisfy,
   not the first-load cost.
 
-- ⚠️ **`apps/web` reaches `@gol/simulation/facts` by `import()` only** (RFC-009 Decision 10, Story 8.9).
-  A static import works and puts the fact runner in a route's first-load JS. `packages/designer`,
-  which routes import statically, never imports it outside `*.test.ts`: take the measurement as a
-  parameter (Story 8.9, owner decision 2026-12-29). Never re-export the
-  runner from the main barrel, which routes import statically, and import nothing of it into
-  `facts/types.ts` or `facts/canonicalFactValue.ts`, which the barrel exports from. Tests are exempt
-  from these bans, so source in either package never imports a `*.test.ts` file. All of it is
-  lint-enforced and probed by `npm run boundary:check`. The runner's types, `canonicalFactValue`
-  and `createActiveFactRunStep` are on the main barrel.
+- ⚠️ **`apps/web` reaches `@gol/simulation/facts` and `@gol/simulation/analysis` by `import()`
+  only** (RFC-009 Decision 10, Stories 8.9 and 8.10). A static import works and puts the fact
+  runner, or the counting companion `activeStrategyAnalysis` and all three phases with it, in a
+  route's first-load JS. `packages/designer`, which routes import statically, never imports either
+  outside `*.test.ts`: take the measurement, or a `StrategyAnalysis`, as a parameter (Story 8.9,
+  owner decision 2026-12-29). Never re-export either from the main barrel, which routes import
+  statically, and import nothing of it into `facts/types.ts` or `facts/canonicalFactValue.ts`,
+  which the barrel exports from. Tests are exempt from these bans, so source in either package
+  never imports a `*.test.ts` file or `packages/simulation/src/testSupport/`. All of it is
+  lint-enforced and probed by `npm run boundary:check`. Their types, `canonicalFactValue` and
+  `createActiveFactRunStep` are on the main barrel.
 
 **Performance is gated too, as of Story 3.7** (AR-43 / NFR-1.1)
 

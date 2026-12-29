@@ -31,6 +31,7 @@ const PROTOCOL: FactRunProtocol = {
   fillPercent: 30,
   generations: 200,
   tieBreakSeed: 9,
+  rivalSplitSeed: 11,
 };
 
 const start = (organism: FactRunOrganism, protocol: Partial<FactRunProtocol> = {}) =>
@@ -299,6 +300,7 @@ describe('creation', () => {
     ['no seeds', { seeds: [] }, 'at least one'],
     ['a fractional seed', { seeds: [1, 1.5] }, 'seed'],
     ['a fractional tie-break seed', { tieBreakSeed: 0.5 }, 'seed'],
+    ['a fractional split seed', { rivalSplitSeed: 0.5 }, 'seed'],
     ['a negative fill', { fillPercent: -1 }, 'fillPercent'],
     ['a fill over 100', { fillPercent: 101 }, 'fillPercent'],
     ['a fractional fill', { fillPercent: 30.5 }, 'fillPercent'],

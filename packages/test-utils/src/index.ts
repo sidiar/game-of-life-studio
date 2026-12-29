@@ -54,13 +54,25 @@ export type {
   FakeDesignerScript,
 } from './fakeDesigner';
 
-// Organisms with a known behaviour, for the fact runner's measured cases (Story 8.9).
+// Organisms with a known behaviour, for the fact runner's measured cases (Stories 8.9-8.10).
 export {
+  ABSENT_ORGANISM_ID,
+  createConwayHunter,
+  createEditedConway,
   createFloodOrganism,
+  createForeignSurvivorConway,
+  createLateRebornConway,
   createLongLivedConway,
   createPhoenixOrganism,
+  createRebornConway,
   createRulelessOrganism,
   createSeedsOrganism,
+  createShadowedOrganism,
   createSparseOrganism,
+  createSquatterConway,
   createStatueOrganism,
+  createSurroundedConway,
+  createTakeoverConway,
+  createTargetingConway,
+  createThinnedOrganism,
 } from './factFixtures';

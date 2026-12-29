@@ -183,10 +183,25 @@ const runnerModuleBan = (regex) => ({
     'of every route. `facts/types` and `facts/canonicalFactValue` are the two exceptions.',
 });
 
+// The counting companion (RFC-009 Decision 6, Story 8.10): its three files, by any path that ends on
+// one of them, and the subpath they ship from. Matching the last segment covers `./strategy/./x`,
+// `.//x` and `../strategy/x/../y` alike.
+const ANALYSIS_MODULE_PATH =
+  '(^|/)(strategyAnalysis|threePhaseAnalysis|compileCountingSession)(\\.[a-z]+)?$' +
+  '|^@gol/simulation/analysis(/|$)';
+const ANALYSIS_MODULE_BAN = {
+  regex: ANALYSIS_MODULE_PATH,
+  message:
+    'The counting companion ships from `@gol/simulation/analysis` only (RFC-009 Decision 10): it ' +
+    'reaches all three phases, so one import of it on the main barrel puts them in first-load JS. ' +
+    'Outside its three files only tests import it. Its types are in `facts/types`.',
+};
+
 // A test file is exempt from a runner ban, so a source file that imports one would reach the runner
 // through it with lint green. For the source blocks that carry such a ban, never for their tests.
 const TEST_FILE_BAN = {
-  regex: '\\.(test|spec)(\\.[a-z]+)?$',
+  // `testSupport/` holds what several test files share (packages/simulation, Story 8.10).
+  regex: '\\.(test|spec)(\\.[a-z]+)?$|(^|/)testSupport(/|$)',
   message:
     'Source never imports a test file: tests are exempt from the fact-runner ban (RFC-009 ' +
     'Decision 10), so the import would carry the runner, and Vitest, into whatever imports this.',
@@ -226,6 +241,12 @@ const DESIGNER_RUNNER_BAN = {
     '@gol/designer source never imports the fact runner (RFC-009 Decision 10): apps/web imports ' +
     "this package statically, so the runner would land in a route's first-load JS. Take the " +
     'measurement as a parameter; types and `canonicalFactValue` are on `@gol/simulation`.',
+};
+const DESIGNER_ANALYSIS_BAN = {
+  group: ['@gol/simulation/analysis', '@gol/simulation/analysis/**'],
+  message:
+    '@gol/designer source never imports the counting companion, for the same reason as the fact ' +
+    'runner (RFC-009 Decision 10). Take a `StrategyAnalysis` as a parameter.',
 };
 
 export default tseslint.config(
@@ -371,6 +392,14 @@ export default tseslint.config(
                 "load it with `import('@gol/simulation/facts')` on first use. Its types, " +
                 '`canonicalFactValue` and the active step are on `@gol/simulation`.',
             },
+            {
+              // As above: `import()` is the mechanism.
+              regex: ANALYSIS_MODULE_PATH,
+              message:
+                "The counting companion stays out of every route's first-load JS (RFC-009 Decision " +
+                "10): load it with `import('@gol/simulation/analysis')` beside the fact runner. Its " +
+                'types are on `@gol/simulation`.',
+            },
           ],
         },
       ],
@@ -509,6 +538,21 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
+        { patterns: [runnerModuleBan(RUNNER_MODULE_PATH), ANALYSIS_MODULE_BAN, TEST_FILE_BAN] },
+      ],
+    },
+  },
+
+  // The counting companion's own three files import each other.
+  //
+  // ⚠️ After the block above and carrying its other bans: this list replaces that one.
+  {
+    files: ['strategyAnalysis', 'threePhaseAnalysis', 'compileCountingSession'].map(
+      (name) => `packages/simulation/src/strategy/${name}.ts`,
+    ),
+    rules: {
+      'no-restricted-imports': [
+        'error',
         { patterns: [runnerModuleBan(RUNNER_MODULE_PATH), TEST_FILE_BAN] },
       ],
     },
@@ -523,8 +567,8 @@ export default tseslint.config(
   // relative-path ban below keeps this package from reaching into apps/.
   //
   // Test files are NOT exempt (unlike the apps/web blocks): a test that imports @gol/test-utils
-  // creates the same package edge as source does. The one exception is the fact runner, in the
-  // block after this one.
+  // creates the same package edge as source does. The one exception is the fact runner and its
+  // counting companion, in the block after this one.
   //
   // ⚠️ A FOURTH, independent block. Do not merge it into the engine block above: that one bans
   // every @gol/* import, this one allows two, and their failure messages cite different rules.
@@ -534,7 +578,12 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [...DESIGNER_IMPORT_BANS, DESIGNER_RUNNER_BAN, TEST_FILE_BAN],
+          patterns: [
+            ...DESIGNER_IMPORT_BANS,
+            DESIGNER_RUNNER_BAN,
+            DESIGNER_ANALYSIS_BAN,
+            TEST_FILE_BAN,
+          ],
         },
       ],
       // no-restricted-imports cannot see `import()` (see the engine block above). The contract is
@@ -578,7 +627,7 @@ export default tseslint.config(
     },
   },
 
-  // The designer's tests may import the fact runner: `factRunProtocol.test.ts` runs the real one
+  // The designer's tests may import the fact runner and the counting companion: `factRunProtocol.test.ts` runs the real one
   // under the real protocol, and a test reaches no bundle. Only `no-restricted-imports` is set here,
   // so the block above keeps its other rules on them.
   //

@@ -6,5 +6,13 @@ describe('@gol/simulation/facts', () => {
     // first-load JS (RFC-009 Decision 10).
     const facts = await import('@gol/simulation/facts');
     expect(facts.createBehaviourRun).toBeTypeOf('function');
+    expect(facts.createFactMeasurement).toBeTypeOf('function');
+  });
+});
+
+describe('@gol/simulation/analysis', () => {
+  it("resolves through this app's own resolver, by import()", async () => {
+    const { activeStrategyAnalysis } = await import('@gol/simulation/analysis');
+    expect(activeStrategyAnalysis.createCountingStep).toBeTypeOf('function');
   });
 });

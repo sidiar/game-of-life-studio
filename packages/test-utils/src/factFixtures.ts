@@ -1,7 +1,14 @@
-import { CONWAYS_CLASSIC, type Condition, type Organism, type SurvivalRule } from '@gol/domain';
+import {
+  CONWAYS_CLASSIC,
+  CONWAYS_CLASSIC_ID,
+  type Condition,
+  type Organism,
+  type SurvivalRule,
+} from '@gol/domain';
 
-// Organisms with a known behaviour, for the fact runner's measured cases (Story 8.9). Each is named
-// after what it does; `@gol/simulation`'s `behaviourRun.test.ts` proves it does. In memory only.
+// Organisms with a known behaviour, for the fact runner's measured cases (Stories 8.9-8.10). Each is
+// named after what it does; `@gol/simulation`'s `behaviourRun.test.ts` and `factMeasurement.test.ts`
+// prove it does. In memory only.
 
 const EMPTY: Condition = { property: 'cellState', operator: 'eq', pattern: 'empty' };
 const ALIVE: Condition = { property: 'cellState', operator: 'eq', pattern: 'alive' };
@@ -90,4 +97,149 @@ export function createLongLivedConway(age: number): Organism {
     ...structuredClone(CONWAYS_CLASSIC.survivalRules),
     rule(`long-lived-die-${age}`, 'die', [{ property: 'age', operator: 'gte', pattern: age }]),
   ]);
+}
+
+/** The id no organism of a measurement has, for rules that wait for a target. */
+export const ABSENT_ORGANISM_ID = 'some-other-id';
+
+const OCCUPIED: Condition = { property: 'cellState', operator: 'eq', pattern: 'occupied' };
+const onCellsOf = (id: string): Condition => ({
+  property: 'organismType',
+  operator: 'eq',
+  pattern: id,
+});
+const neighbors = (operator: 'eq' | 'gte' | 'lte', pattern: number): Condition => ({
+  property: 'neighborCount',
+  operator,
+  pattern,
+});
+
+/** Conway's rules, unchanged and asked first, then one rule more. */
+function conwayWith(id: string, name: string, extra: SurvivalRule, dominance = 50): Organism {
+  const rules = [...structuredClone(CONWAYS_CLASSIC.survivalRules), extra];
+  return { ...organism(id, name, rules), dominance };
+}
+
+/** Its Die rule needs three neighbours of another organism, so alone it never fires (E5, B9). */
+export function createSurroundedConway(): Organism {
+  return conwayWith(
+    'fact-surrounded-conway',
+    'Surrounded Conway',
+    rule('surrounded-die', 'die', [
+      { property: 'occupantNeighborCount', operator: 'gte', pattern: 3 },
+    ]),
+  );
+}
+
+/** A Survive rule on cells it does not hold: it can match beside a rival and still never applies. */
+export function createSquatterConway(): Organism {
+  return conwayWith(
+    'fact-squatter-conway',
+    'Squatter Conway',
+    rule('squatter-survive', 'survive', [OCCUPIED]),
+  );
+}
+
+/** Born on cells another organism holds, and dominant enough to take them. */
+export function createTakeoverConway(): Organism {
+  return conwayWith(
+    'fact-takeover-conway',
+    'Takeover Conway',
+    rule('takeover-born', 'born', [OCCUPIED, neighbors('gte', 2)]),
+    90,
+  );
+}
+
+/** Born on the cells of an organism that is not there (E10). */
+export function createTargetingConway(): Organism {
+  return conwayWith(
+    'fact-targeting-conway',
+    'Targeting Conway',
+    rule('targeting-born', 'born', [onCellsOf(ABSENT_ORGANISM_ID)]),
+  );
+}
+
+/** The takeover, aimed at Conway's Classic by id. */
+export function createConwayHunter(): Organism {
+  return conwayWith(
+    'fact-conway-hunter',
+    'Conway Hunter',
+    rule('hunter-born', 'born', [onCellsOf(CONWAYS_CLASSIC_ID), neighbors('gte', 2)]),
+    90,
+  );
+}
+
+const REBORN_CONWAY_ID = 'fact-reborn-conway';
+
+/** Born on its own cells where Conway's rules let them go: they stay, at age 0. */
+export function createRebornConway(): Organism {
+  return conwayWith(
+    REBORN_CONWAY_ID,
+    'Reborn Conway',
+    rule('reborn-born', 'born', [onCellsOf(REBORN_CONWAY_ID), neighbors('eq', 1)]),
+  );
+}
+
+const LATE_REBORN_CONWAY_ID = 'fact-late-reborn-conway';
+
+/** The same on cells older than any fact run lets them get. */
+export function createLateRebornConway(): Organism {
+  return conwayWith(
+    LATE_REBORN_CONWAY_ID,
+    'Late-reborn Conway',
+    rule('late-reborn-born', 'born', [
+      onCellsOf(LATE_REBORN_CONWAY_ID),
+      { property: 'age', operator: 'gte', pattern: 1000 },
+    ]),
+  );
+}
+
+/** A Survive rule on another organism's cells, which no battle can satisfy. */
+export function createForeignSurvivorConway(): Organism {
+  return conwayWith(
+    'fact-foreign-survivor-conway',
+    'Foreign-survivor Conway',
+    rule('foreign-survive', 'survive', [onCellsOf(ABSENT_ORGANISM_ID)]),
+  );
+}
+
+/** The Die rule takes every cell the Survive rule waits for (E4). */
+export function createShadowedOrganism(): Organism {
+  return organism('fact-shadowed', 'Shadowed', [
+    rule('shadowed-die', 'die', [neighbors('gte', 2)]),
+    rule('shadowed-survive', 'survive', [
+      ALIVE,
+      { property: 'neighborCount', operator: 'range', pattern: [2, 3] },
+    ]),
+    rule('shadowed-born', 'born', [EMPTY, neighbors('eq', 3)]),
+  ]);
+}
+
+/**
+ * Looks shadowed and is not (E11): the deaths come first, so a cell that had three neighbours may have
+ * two left when the Survive rule is asked.
+ */
+export function createThinnedOrganism(): Organism {
+  return organism('fact-thinned', 'Thinned', [
+    rule('thinned-die', 'die', [neighbors('lte', 2)]),
+    rule('thinned-survive', 'survive', [ALIVE, neighbors('lte', 2)]),
+    rule('thinned-born', 'born', [EMPTY, neighbors('eq', 3)]),
+  ]);
+}
+
+/**
+ * The user's edited copy of the built-in: same id, one rule more on other organisms, and one on
+ * `conways-classic`, which is itself.
+ */
+export function createEditedConway(): Organism {
+  return {
+    ...structuredClone(CONWAYS_CLASSIC),
+    survivalRules: [
+      ...structuredClone(CONWAYS_CLASSIC.survivalRules),
+      rule('edited-die', 'die', [
+        { property: 'occupantNeighborCount', operator: 'gte', pattern: 3 },
+      ]),
+      rule('edited-reborn', 'born', [onCellsOf(CONWAYS_CLASSIC_ID), neighbors('eq', 1)]),
+    ],
+  };
 }

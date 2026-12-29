@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Six boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
+// Seven boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
 // ESLint block in eslint.config.mjs:
 //
 //   - AR-16 / AR-40: packages/simulation/src/engine/ is a domain-blind leaf layer (Story 3.1's AC4).
@@ -17,6 +17,8 @@
 //   - RFC-009 Decision 10, from the package's side: nothing in packages/simulation outside the
 //     runner imports it, the main barrel and the two facts modules it exports from included (Story
 //     8.9's review).
+//   - RFC-009 Decision 10, the counting companion: `@gol/simulation/analysis` and its three files are
+//     reached by `import()` from apps/web, by tests, and by nothing else (Story 8.10).
 //
 // A boundary rule that matches nothing passes CI forever, and a rule that matches one escape shape
 // says nothing about the others. Story 3.1's review found two live escapes past a rule that had
@@ -38,7 +40,7 @@ import { ESLint } from 'eslint';
 // assertion passes vacuously and this script becomes a rubber stamp. `MIN_BOUNDARIES` is the same
 // guard one level up: the per-boundary floors live inside the entries, so deleting a whole entry
 // would otherwise take its floor with it.
-const MIN_BOUNDARIES = 6;
+const MIN_BOUNDARIES = 7;
 
 const READ_MODE = `export const q = process.env.NEXT_PUBLIC_MODE;\n`;
 const READ_ENDPOINT = `export const q = process.env.NEXT_PUBLIC_DESIGNER_ENDPOINT;\n`;
@@ -62,6 +64,9 @@ const NON_READ_POINTS = [
   'packages/simulation/src/facts/__boundary_probe__.ts',
 ];
 const FACTS_IMPORT = `import { a } from '@gol/simulation/facts';\nexport const q = a;\n`;
+const ANALYSIS_IMPORT = `import { a } from '@gol/simulation/analysis';\nexport const q = a;\n`;
+const ANALYSIS_FILES = ['strategyAnalysis', 'threePhaseAnalysis', 'compileCountingSession'];
+const STRATEGY_DIR = 'packages/simulation/src/strategy';
 const DESIGNER_TEST = 'packages/designer/src/__boundary_probe__.test.ts';
 
 const BOUNDARIES = [
@@ -474,6 +479,138 @@ const BOUNDARIES = [
         'the canonical form from the types',
         `import type { A } from './canonicalFactValue';\nexport type Q = A;\n`,
         'packages/simulation/src/facts/types.ts',
+      ],
+    ],
+  },
+  {
+    name: 'counting companion loaded on demand (RFC-009 Decision 10)',
+    file: 'packages/simulation/src/__boundary_probe__.ts',
+    block:
+      'the packages/simulation/src/, apps/web or packages/designer/src/ block that bans the analysis modules',
+    minReject: 40,
+    minAccept: 13,
+    mustReject: [
+      // The main barrel, each file under each spelling that resolves to it.
+      ...ANALYSIS_FILES.flatMap((name) => [
+        [`a re-export of ${name}`, `export { a } from './strategy/${name}';\n`],
+        [`a star re-export of ${name}`, `export * from './strategy/${name}';\n`],
+        [`${name} behind a . segment`, `export { a } from './strategy/./${name}';\n`],
+        [`${name} behind an empty segment`, `export { a } from './strategy//${name}';\n`],
+        [
+          `${name} through another directory`,
+          `export { a } from './grid/../strategy/rng/../${name}';\n`,
+        ],
+        [`${name} by file name`, `export { a } from './strategy/${name}.ts';\n`],
+      ]),
+      ['the subpath by package name', ANALYSIS_IMPORT],
+      ...ANALYSIS_FILES.map((name) => [
+        `${name} from the active step`,
+        `import { a } from './${name}';\nexport const q = a;\n`,
+        `${STRATEGY_DIR}/factRunStep.ts`,
+      ]),
+      [
+        'the companion from the session',
+        `import { a } from '../strategy/strategyAnalysis';\nexport const q = a;\n`,
+        'packages/simulation/src/session/__boundary_probe__.ts',
+      ],
+      [
+        'the companion from the facts layer',
+        `import { a } from '../strategy/strategyAnalysis';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/__boundary_probe__.ts',
+      ],
+      ['a shared test helper', `import { a } from './testSupport/x';\nexport const q = a;\n`],
+      // The three files have a block of their own, which must carry the older bans.
+      ...ANALYSIS_FILES.flatMap((name) => [
+        [
+          `the fact runner from ${name}`,
+          `import { a } from '../facts/behaviourRun';\nexport const q = a;\n`,
+          `${STRATEGY_DIR}/${name}.ts`,
+        ],
+        [
+          `a test file from ${name}`,
+          `import { a } from './factRunStep.test';\nexport const q = a;\n`,
+          `${STRATEGY_DIR}/${name}.ts`,
+        ],
+      ]),
+      // apps/web.
+      [
+        'static import in a component',
+        ANALYSIS_IMPORT,
+        'apps/web/components/__boundary_probe__.tsx',
+      ],
+      ['static import in a page', ANALYSIS_IMPORT, 'apps/web/app/organisms/__boundary_probe__.tsx'],
+      ['static import in lib/', ANALYSIS_IMPORT, 'apps/web/lib/__boundary_probe__.ts'],
+      [
+        'static re-export in lib/',
+        `export * from '@gol/simulation/analysis';\n`,
+        'apps/web/lib/__boundary_probe__.ts',
+      ],
+      [
+        'the companion by relative path in lib/',
+        `import { a } from '../../../packages/simulation/src/strategy/strategyAnalysis';\nexport const q = a;\n`,
+        'apps/web/lib/__boundary_probe__.ts',
+      ],
+      // @gol/designer source.
+      [
+        'static import in the designer',
+        ANALYSIS_IMPORT,
+        'packages/designer/src/__boundary_probe__.ts',
+      ],
+      [
+        'a star re-export in the designer',
+        `export * from '@gol/simulation/analysis';\n`,
+        'packages/designer/src/__boundary_probe__.ts',
+      ],
+      [
+        'a side-effect import in the designer',
+        `import '@gol/simulation/analysis';\n`,
+        'packages/designer/src/__boundary_probe__.ts',
+      ],
+      [
+        'a dynamic import in the designer',
+        `export const f = () => import('@gol/simulation/analysis');\n`,
+        'packages/designer/src/__boundary_probe__.ts',
+      ],
+    ],
+    mustAccept: [
+      [
+        'the companion from its entry',
+        `import { a } from './threePhaseAnalysis';\nexport const q = a;\n`,
+        `${STRATEGY_DIR}/strategyAnalysis.ts`,
+      ],
+      [
+        'the counting compile from the companion',
+        `import { a } from './compileCountingSession';\nexport const q = a;\n`,
+        `${STRATEGY_DIR}/threePhaseAnalysis.ts`,
+      ],
+      ...ANALYSIS_FILES.map((name) => [
+        `the fact types from ${name}`,
+        `import type { A } from '../facts/types';\nexport type Q = A;\n`,
+        `${STRATEGY_DIR}/${name}.ts`,
+      ]),
+      ['the companion types on the barrel', `export type { A } from './facts/types';\n`],
+      ['the session compile on the barrel', `export { a } from './session/compileEvaluators';\n`],
+      [
+        'the companion in a simulation test',
+        `import { a } from '../strategy/strategyAnalysis';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/__boundary_probe__.test.ts',
+      ],
+      [
+        'a shared test helper in a test',
+        `import { a } from '../testSupport/x';\nexport const q = a;\n`,
+        `${STRATEGY_DIR}/__boundary_probe__.test.ts`,
+      ],
+      ['the subpath in a designer test', ANALYSIS_IMPORT, DESIGNER_TEST],
+      ['the subpath in an app test', ANALYSIS_IMPORT, 'apps/web/lib/__boundary_probe__.test.ts'],
+      [
+        'a dynamic import in a component',
+        `export const f = () => import('@gol/simulation/analysis');\n`,
+        'apps/web/components/__boundary_probe__.tsx',
+      ],
+      [
+        'a dynamic import in lib/',
+        `export const f = () => import('@gol/simulation/analysis');\n`,
+        'apps/web/lib/__boundary_probe__.ts',
       ],
     ],
   },

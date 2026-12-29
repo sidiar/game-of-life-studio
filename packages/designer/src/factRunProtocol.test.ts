@@ -1,9 +1,10 @@
 import { CONWAYS_CLASSIC } from '@gol/domain';
 import { createActiveFactRunStep } from '@gol/simulation';
 import type { FactRunOrganism } from '@gol/simulation';
-import { createBehaviourRun } from '@gol/simulation/facts';
+import { activeStrategyAnalysis } from '@gol/simulation/analysis';
+import { createBehaviourRun, createFactMeasurement } from '@gol/simulation/facts';
 import { describe, expect, it } from 'vitest';
-import { FACT_RUN_PROTOCOL } from './factRunProtocol';
+import { FACT_RUN_PROTOCOL, FACT_RUN_RIVAL } from './factRunProtocol';
 import { MAX_FACT_SEEDS } from './limits';
 
 describe('FACT_RUN_PROTOCOL', () => {
@@ -16,6 +17,7 @@ describe('FACT_RUN_PROTOCOL', () => {
       fillPercent: 30,
       generations: 200,
       tieBreakSeed: 3141,
+      rivalSplitSeed: 1618,
     });
   });
 
@@ -28,6 +30,13 @@ describe('FACT_RUN_PROTOCOL', () => {
   it('is frozen, its seeds included', () => {
     expect(Object.isFrozen(FACT_RUN_PROTOCOL)).toBe(true);
     expect(Object.isFrozen(FACT_RUN_PROTOCOL.seeds)).toBe(true);
+  });
+});
+
+describe('FACT_RUN_RIVAL', () => {
+  it("is the built-in Conway's Classic", () => {
+    expect(FACT_RUN_RIVAL).toBe(CONWAYS_CLASSIC);
+    expect(FACT_RUN_RIVAL).toMatchObject({ id: 'conways-classic', dominance: 50 });
   });
 });
 
@@ -65,5 +74,45 @@ describe('the real runner under the real protocol', () => {
 
   it('Seeds measures 0', () => {
     expect(maxAgeOf(SEEDS)).toBe(0);
+  });
+
+  const measure = (organism: FactRunOrganism) => {
+    const run = createFactMeasurement({
+      organism,
+      protocol: FACT_RUN_PROTOCOL,
+      analysis: activeStrategyAnalysis,
+      rival: FACT_RUN_RIVAL,
+    });
+    run.advance(Infinity);
+    return run.facts();
+  };
+
+  it('Conway fires both its rules and needs no rival', () => {
+    const facts = measure(CONWAYS_CLASSIC);
+    expect(facts.withRival).toBeUndefined();
+    const counts = Object.values(facts.solo.ruleFired);
+    expect(counts).toHaveLength(2);
+    expect(Math.min(...counts)).toBeGreaterThan(0);
+  });
+
+  it('a Die rule on the neighbours of others needs one', () => {
+    const facts = measure({
+      id: 'surrounded',
+      dominance: 50,
+      survivalRules: [
+        ...CONWAYS_CLASSIC.survivalRules,
+        {
+          id: 'surrounded-die',
+          contentHash: 'surrounded-die',
+          conditions: [{ property: 'occupantNeighborCount', operator: 'gte', pattern: 3 }],
+          payload: { summary: '', action: 'die' },
+        },
+      ],
+    });
+    expect(facts).toMatchObject({
+      neverFired: [],
+      needsRival: ['surrounded-die'],
+      needsTarget: [],
+    });
   });
 });

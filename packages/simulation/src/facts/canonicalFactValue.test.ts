@@ -47,7 +47,31 @@ describe('canonicalFactValue', () => {
     );
   });
 
-  it.each(['ruleFired', 'toString', 'constructor'])('refuses the unknown fact %s', (fact) => {
+  it("writes one rule's count as an integer", () => {
+    expect(canonicalFactValue('ruleFired', 12)).toBe('12');
+    expect(canonicalFactValue('ruleFired', 0)).toBe('0');
+    for (const broken of [-1, 1.5, NaN, undefined, { 'rule-1': 3 }]) {
+      expect(() => canonicalFactValue('ruleFired', broken as never)).toThrow(
+        'non-negative integer',
+      );
+    }
+  });
+
+  it.each(['neverFired', 'needsRival', 'needsTarget'] as const)('writes %s as a set', (fact) => {
+    // Code units: upper case first, and 'é' after 'z' whatever the machine's locale.
+    expect(canonicalFactValue(fact, ['z', 'b', 'é', 'B', 'b'])).toBe('["B","b","z","é"]');
+    expect(canonicalFactValue(fact, [])).toBe('[]');
+  });
+
+  it('refuses a rule list that is no array of ids', () => {
+    for (const broken of [undefined, null, 'rule-1', new Set(['rule-1'])]) {
+      expect(() => canonicalFactValue('neverFired', broken as never)).toThrow('list of rule ids');
+    }
+    expect(() => canonicalFactValue('needsRival', ['a', 7] as never)).toThrow('expected a rule id');
+    expect(() => canonicalFactValue('needsTarget', new Array(1))).toThrow('expected a rule id');
+  });
+
+  it.each(['population', 'toString', 'constructor'])('refuses the unknown fact %s', (fact) => {
     expect(() => canonicalFactValue(fact as never, 'stable' as never)).toThrow('unknown fact');
   });
 });
@@ -61,6 +85,11 @@ describe('factValuesEqual', () => {
   it('compares per-seed values in seed order', () => {
     expect(factValuesEqual('oscillation', [2, 'none'], [2, 'none'])).toBe(true);
     expect(factValuesEqual('oscillation', [2, 'none'], ['none', 2])).toBe(false);
+  });
+
+  it('compares rule lists as sets', () => {
+    expect(factValuesEqual('neverFired', ['a', 'b'], ['b', 'a', 'b'])).toBe(true);
+    expect(factValuesEqual('neverFired', ['a', 'b'], ['a'])).toBe(false);
   });
 
   it('compares trends', () => {
