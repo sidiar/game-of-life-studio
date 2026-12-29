@@ -183,12 +183,46 @@ describe('useNameSuggestions: request', () => {
     await settle();
     expect(contents()[1]).toEqual({
       kind: 'failure',
+      action: 'names',
       outcome: 'rate_limited',
       retryAfterSeconds: 60,
     });
     expect(result.current.names.block).toBeNull();
     expect(onPick).not.toHaveBeenCalled();
     expect(reportBudgetExhausted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['rejects', () => Promise.reject(new Error('port bug'))],
+    [
+      'throws',
+      () => {
+        throw new Error('port bug');
+      },
+    ],
+  ])('a port that %s: the turn settles, and the error is still unhandled', async (_label, port) => {
+    const { designer, suggestNames } = heldDesigner();
+    suggestNames.mockImplementationOnce(port);
+    // Vitest's own listeners fail the run on what this test is about.
+    const listeners = process.listeners('unhandledRejection');
+    process.removeAllListeners('unhandledRejection');
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const { result, ask, contents } = mount(designer);
+      ask();
+      await settle();
+      expect(contents()[1]).toEqual({ kind: 'failure', action: 'names', outcome: 'unavailable' });
+      expect(result.current.names.block).toBeNull();
+      await vi.waitFor(() => expect(unhandled).toHaveBeenCalledTimes(1));
+      expect(unhandled.mock.calls[0]?.[0]).toEqual(new Error('port bug'));
+      // Usable again.
+      ask();
+      expect(suggestNames).toHaveBeenCalledTimes(2);
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      listeners.forEach((listener) => process.on('unhandledRejection', listener));
+    }
   });
 
   it('reports a reached cap with its time', async () => {
@@ -281,11 +315,11 @@ describe('useNameSuggestions: a request nobody can read', () => {
     ask();
     rerender({ panelFailed: true });
     expect(signals[0]?.aborted).toBe(true);
-    expect(contents()[1]).toEqual({ kind: 'failure', outcome: 'unavailable' });
+    expect(contents()[1]).toEqual({ kind: 'failure', action: 'names', outcome: 'unavailable' });
     expect(result.current.names.block).toEqual({ kind: 'panel_failed' });
     answers[0]?.(ok(FIRST));
     await settle();
-    expect(contents()[1]).toEqual({ kind: 'failure', outcome: 'unavailable' });
+    expect(contents()[1]).toEqual({ kind: 'failure', action: 'names', outcome: 'unavailable' });
   });
 
   it('works under StrictMode, whose first effect run is thrown away', async () => {

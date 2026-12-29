@@ -4,12 +4,20 @@ import type { DesignerFailureOutcome } from '@gol/designer';
 /** The Editor's right column: which of its two tabs is showing. */
 export type EditorSideTab = 'preview' | 'ai';
 
+/** What the user had asked for: `designerCopy.ts` words some failures by it. */
+export type FailedAction = 'names' | 'describe';
+
 export type AiTurnContent =
   | { kind: 'text'; text: string }
   | { kind: 'progress'; text: string }
-  /** Suggestions to pick from. Empty when every returned name was already taken. */
+  /** Suggestions to pick from. Empty when every returned name was in the library or shown before. */
   | { kind: 'names'; names: readonly string[] }
-  | { kind: 'failure'; outcome: DesignerFailureOutcome; retryAfterSeconds?: number };
+  | {
+      kind: 'failure';
+      action: FailedAction;
+      outcome: DesignerFailureOutcome;
+      retryAfterSeconds?: number;
+    };
 
 export interface AiTurn {
   /** Minted by the caller (`crypto.randomUUID()`), so that the reducer stays pure. */

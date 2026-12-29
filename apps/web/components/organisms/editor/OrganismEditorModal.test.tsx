@@ -224,7 +224,9 @@ describe('OrganismEditorModal', () => {
       // In the panel's box; the disabled ✨ triggers carry the same words (Story 8.8).
       const panel = within(screen.getByRole('tabpanel', { name: '✨ AI' }));
       await waitFor(() =>
-        expect(panel.getByRole('status')).toHaveTextContent('✨ AI is resting until tomorrow.'),
+        expect(panel.getByRole('status')).toHaveTextContent(
+          '✨ AI has reached its limit for today and is resting until tomorrow.',
+        ),
       );
       await user.type(screen.getByRole('textbox', { name: 'Organism Name' }), 'By hand');
       await user.click(screen.getByRole('button', { name: 'Save' }));

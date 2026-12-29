@@ -210,7 +210,9 @@ test('a failure is a turn and leaves the name; only a reached cap disables both 
   await expect(nameTrigger(dialog)).not.toHaveAttribute('aria-disabled');
 
   await nameTrigger(dialog).click();
-  await expect(aiPanel(dialog).getByRole('log')).toContainText('✨ AI is resting until tomorrow.');
+  await expect(aiPanel(dialog).getByRole('log')).toContainText(
+    '✨ AI has reached its limit for today and is resting until tomorrow.',
+  );
   await expect(nameTrigger(dialog)).toHaveAttribute('aria-disabled', 'true');
   await expect(nameField(dialog)).toHaveValue('By hand');
 
@@ -221,7 +223,9 @@ test('a failure is a turn and leaves the name; only a reached cap disables both 
   await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
   await expect(nameTrigger(dialog)).toBeFocused();
   const tooltip = page.getByRole('tooltip');
-  await expect(tooltip).toHaveText('✨ AI is resting until tomorrow.');
+  await expect(tooltip).toHaveText(
+    '✨ AI has reached its limit for today and is resting until tomorrow.',
+  );
   await expect(tooltip.locator('.MuiTooltip-tooltip')).toHaveCSS('opacity', '1');
   await expectNoViolations(page);
   // Escape is the tooltip's first, and only then the Editor's.

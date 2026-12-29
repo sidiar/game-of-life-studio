@@ -36,7 +36,7 @@ describe('designerSizeBlock', () => {
     ['50 rules', rules(MAX_RULES_PER_ORGANISM), null],
     ['51 rules', rules(MAX_RULES_PER_ORGANISM + 1), 'too_many_rules'],
     ['8 conditions', [rule(rowsOf(MAX_CONDITIONS_PER_RULE))], null],
-    ['9 conditions', [rule(), rule(rowsOf(MAX_CONDITIONS_PER_RULE + 1))], 'too_many_rules'],
+    ['9 conditions', [rule(), rule(rowsOf(MAX_CONDITIONS_PER_RULE + 1))], 'too_many_conditions'],
     ['a rule id of 128', [rule([], 'x'.repeat(MAX_RULE_ID_LENGTH))], null],
     ['a rule id of 129', [rule([], 'x'.repeat(MAX_RULE_ID_LENGTH + 1))], 'too_large'],
     ['a pattern of 128', [rule([target('x'.repeat(MAX_ORGANISM_TYPE_PATTERN_LENGTH))])], null],
@@ -44,6 +44,11 @@ describe('designerSizeBlock', () => {
       'a pattern of 129',
       [rule([target('x'.repeat(MAX_ORGANISM_TYPE_PATTERN_LENGTH + 1))])],
       'too_large',
+    ],
+    [
+      'too many rules, one with too many conditions',
+      [...rules(MAX_RULES_PER_ORGANISM), rule(rowsOf(MAX_CONDITIONS_PER_RULE + 1))],
+      'too_many_rules',
     ],
     [
       'too many rules and a long id: the count is what the user can see',

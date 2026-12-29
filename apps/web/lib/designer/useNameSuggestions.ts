@@ -150,14 +150,26 @@ export function useNameSuggestions({
           return;
         }
         const { outcome, retryAfterSeconds } = result;
-        session.settleTurn(turnId, { kind: 'failure', outcome, retryAfterSeconds });
+        session.settleTurn(turnId, {
+          kind: 'failure',
+          action: 'names',
+          outcome,
+          retryAfterSeconds,
+        });
         if (outcome === 'budget_exhausted') availability.reportBudgetExhausted(retryAfterSeconds);
       },
     };
     runningRef.current = running;
     setBusy(true);
-    // No `catch`: every port method resolves (RFC-009 Decision 2). No retry either: that is a click.
-    void designer.suggestNames(input, running.controller.signal).then(running.settle);
+    // Every port method resolves (RFC-009 Decision 2), so a rejection is a bug to see: it is thrown
+    // on, unhandled, but only after the turn has settled, or the trigger would stay busy until the
+    // Editor closes. `async`, so that a port that throws instead ends the same way. No retry: that is
+    // a click.
+    const ask = async () => designer.suggestNames(input, running.controller.signal);
+    void ask().then(running.settle, (error: unknown) => {
+      running.settle({ outcome: 'unavailable' });
+      throw error;
+    });
   }
 
   function pick(turnId: string, picked: string) {

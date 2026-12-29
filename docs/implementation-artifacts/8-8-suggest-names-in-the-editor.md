@@ -4,7 +4,7 @@ baseline_commit: 3ce52deaf8df7bddbddc8eabf50711463829d605
 
 # Story 8.8: Suggest Names in the Editor
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -58,12 +58,12 @@ Epic context (epics.md, Epic 8): eighth of 18 stories and the **last of the name
 
 ### Review Findings
 
-Code review of 2026-12-28 (Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor, on the whole diff). 4 `decision-needed`, 8 `patch` (all applied), 5 `defer`, 26 dismissed. The nine Questions for Sidiar below are still open: none was answered by this review.
+Code review of 2026-12-28 (Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor, on the whole diff). 4 `decision-needed`, 8 `patch` (all applied), 5 `defer`, 26 dismissed. The nine Questions for Sidiar below were not answered by this review. Sidiar answered them and the four decisions on 2026-12-29; the answers are beside each, and implemented (see the Dev Agent Record).
 
-- [ ] [Review][Decision] A port call that rejects or throws leaves ✨ Suggest names busy until the Editor closes — `useNameSuggestions.ts` calls `designer.suggestNames(...).then(running.settle)` with no rejection handler, on the house rule "every port method resolves (RFC-009 Decision 2), and one that rejects is a bug to see" (`useDesignerAvailability.ts`, Story 8.7). In the checker a rejection costs one stale answer; here it leaves `busy` set, both triggers on "✨ AI is working…" and the turn on "Thinking of names…" for the rest of the session (Decision L.1: "every failure is a turn or a disabled control with a reason"). No port in the repository rejects today. Options: (a) keep the house rule as it is; (b) settle the turn as `unavailable` and rethrow, so that the trigger recovers and the bug is still an unhandled rejection; (c) settle as `unavailable` and swallow it. Stories 8.13 and 8.18 copy whichever is chosen.
-- [ ] [Review][Decision] Escape on a focused ✨ closes only its tooltip, so closing the Editor from there takes two presses — an addition the story did not ask for (`AiTriggerButton.tsx`, `onKeyDown` → `stopPropagation`). It also applies to the enabled Name ✨, whose tooltip ("✨ Suggest names") opens on focus; and it does not cover a tooltip opened by the pointer while the focus is elsewhere (that Escape reaches the dialog too; the comment now says so). Options: (a) keep; (b) only while the control is disabled, where the tooltip carries the reason; (c) remove it, and Escape closes the Editor (or opens its unsaved-changes prompt) as from any other control.
-- [ ] [Review][Decision] A focused disabled ✨ is shown at 0.6 opacity, where FD9 says 0.4 — the dev's reason: at 0.4 the focus ring fades under the 3:1 a focus indicator needs, and an `aria-disabled` control still takes the focus. Asserted in a comment only; no test measures the ring. Options: (a) keep 0.6 while focused; (b) 0.4 always, with a ring that does not fade with the button (drawn on the wrapper); (c) 0.4 always, as FD9 says.
-- [ ] [Review][Decision] "Those names are already in your library. Ask again for new ones." is also shown when the names were hidden for having been shown earlier this session — `visibleSuggestions` hides both kinds and the panel has one sentence (Question 7's default). Reachable once more than 100 names were shown (`exclude` carries the latest 100) or when `exclude` was cut by the byte cap; then the sentence is false. Options: (a) keep; (b) one neutral sentence ("No new names this time. Ask again."); (c) two sentences, chosen by why the names were hidden.
+- [x] [Review][Decision] A port call that rejects or throws leaves ✨ Suggest names busy until the Editor closes — `useNameSuggestions.ts` calls `designer.suggestNames(...).then(running.settle)` with no rejection handler, on the house rule "every port method resolves (RFC-009 Decision 2), and one that rejects is a bug to see" (`useDesignerAvailability.ts`, Story 8.7). In the checker a rejection costs one stale answer; here it leaves `busy` set, both triggers on "✨ AI is working…" and the turn on "Thinking of names…" for the rest of the session (Decision L.1: "every failure is a turn or a disabled control with a reason"). No port in the repository rejects today. Options: (a) keep the house rule as it is; (b) settle the turn as `unavailable` and rethrow, so that the trigger recovers and the bug is still an unhandled rejection; (c) settle as `unavailable` and swallow it. Stories 8.13 and 8.18 copy whichever is chosen. **Decided (Sidiar, 2026-12-29): (b)**, settle the turn as `unavailable` and rethrow. Stories 8.13 and 8.18 follow it.
+- [x] [Review][Decision] Escape on a focused ✨ closes only its tooltip, so closing the Editor from there takes two presses — an addition the story did not ask for (`AiTriggerButton.tsx`, `onKeyDown` → `stopPropagation`). It also applies to the enabled Name ✨, whose tooltip ("✨ Suggest names") opens on focus; and it does not cover a tooltip opened by the pointer while the focus is elsewhere (that Escape reaches the dialog too; the comment now says so). Options: (a) keep; (b) only while the control is disabled, where the tooltip carries the reason; (c) remove it, and Escape closes the Editor (or opens its unsaved-changes prompt) as from any other control. **Decided (Sidiar, 2026-12-29): (b)**, only while the control is disabled.
+- [x] [Review][Decision] A focused disabled ✨ is shown at 0.6 opacity, where FD9 says 0.4 — the dev's reason: at 0.4 the focus ring fades under the 3:1 a focus indicator needs, and an `aria-disabled` control still takes the focus. Asserted in a comment only; no test measures the ring. Options: (a) keep 0.6 while focused; (b) 0.4 always, with a ring that does not fade with the button (drawn on the wrapper); (c) 0.4 always, as FD9 says. **Decided (Sidiar, 2026-12-29): (a)**, keep 0.6 while focused (the ring is about 4.3:1 on `--gol-bg-secondary`, against 2.6:1 at 0.4). FD9 is updated to say so.
+- [x] [Review][Decision] "Those names are already in your library. Ask again for new ones." is also shown when the names were hidden for having been shown earlier this session — `visibleSuggestions` hides both kinds and the panel has one sentence (Question 7's default). Reachable once more than 100 names were shown (`exclude` carries the latest 100) or when `exclude` was cut by the byte cap; then the sentence is false. Options: (a) keep; (b) one neutral sentence ("No new names this time. Ask again."); (c) two sentences, chosen by why the names were hidden. **Decided (Sidiar, 2026-12-29): (b)**, "No new names this time. Ask again."
 - [x] [Review][Patch] A `budget_exhausted` report could be followed at once by a `status()` check whose answer undid it — a check waiting behind the aborted one (`online` or `visibilitychange` during it) was started by `take()`'s `settle`, against FD5's "without another check" [apps/web/lib/designer/useDesignerAvailability.ts:128]
 - [x] [Review][Patch] A count that throws stopped the request it counted — `countAiEvent` runs between `selectTab('ai')` and the first turn; a throwing `window.goatcounter.count` (a blocker's stub) left the tab switched, no turn and no request, on the production host only [apps/web/components/analytics/aiEvents.ts:12]
 - [x] [Review][Patch] A tap on a disabled ✨ showed no reason — MUI's Tooltip opens on touch only after a long press, and a tap moves no keyboard focus, against the reason FD9 gives for `aria-disabled` ("neither a keyboard nor a touch user") [apps/web/components/organisms/editor/ai/AiTriggerButton.tsx:85]
@@ -87,16 +87,16 @@ Dismissed, for the record of what was looked at: findings that follow the story'
 - **FD1 — One predicate says "this organism cannot be sent", and Stories 8.13 and 8.18 reuse it.** `apps/web/lib/designer/designerSize.ts`, pure:
 
   ```ts
-  export type DesignerSizeBlock = 'too_many_rules' | 'too_large';
+  export type DesignerSizeBlock = 'too_many_rules' | 'too_many_conditions' | 'too_large';
   export function designerSizeBlock(draft: Pick<OrganismDraft, 'survivalRules'>): DesignerSizeBlock | null;
   ```
 
-  - `too_many_rules`: more than `MAX_RULES_PER_ORGANISM` (50) rules, or a rule with more than `MAX_CONDITIONS_PER_RULE` (8) conditions. Counted on the **draft as the user sees it**, every rule and every condition row, valid or not.
+  - `too_many_rules`: more than `MAX_RULES_PER_ORGANISM` (50) rules, and `too_many_conditions`: a rule with more than `MAX_CONDITIONS_PER_RULE` (8) conditions (its own reason by owner decision, 2026-12-29). Counted on the **draft as the user sees it**, every rule and every condition row, valid or not.
   - `too_large`: a rule id longer than `MAX_RULE_ID_LENGTH` (128), or an `organismType` condition whose pattern is longer than `MAX_ORGANISM_TYPE_PATTERN_LENGTH` (128). Only an imported organism can carry either.
   - The limits come from `@gol/designer` by name, never as literals.
   - ⚠️ A `names` request carries **no rule ids** (`RequestRuleSchema` has none), so a long rule id would not stop it from being sent. AC6 says it disables the action all the same, and one predicate for the three Editor actions is what keeps "each action has the same disabled states" true (`entry-points.md`). Follow the AC; Question 3.
   - The third way to be `too_large`, a body over the cap, depends on the request type, so it is not here: `buildNamesInput` reports it (FD2).
-  - Reasons shown (`designerCopy.ts`, a `Record` keyed by `DesignerSizeBlock`): `too_many_rules` → "This organism has too many rules for the designer" (`entry-points.md`, verbatim); `too_large` → "This organism is too large for the designer" (Question 4).
+  - Reasons shown (`designerCopy.ts`, a `Record` keyed by `DesignerSizeBlock`): as in `entry-points.md`; the sentences are under Question 4.
 - **FD2 — The names request is built to fit, and measured the way the client measures it.** `apps/web/lib/designer/namesRequest.ts`, pure, no React:
 
   ```ts
@@ -201,7 +201,7 @@ Dismissed, for the record of what was looked at: findings that follow the story'
 - **FD9 — A disabled ✨ control keeps its reason within a keyboard's reach.** `entry-points.md`: "triggers stay visible but disabled, with the reason as a tooltip". The house rule from Story 4.22 (FD6): a natively `disabled` button is out of the tab order, so a tooltip on it reaches neither a keyboard nor a touch user. Both hold with this shape, in `ai/AiTriggerButton.tsx`, used for the Name ✨ and for the shortcut:
   - A `<button type="button">` that is **never natively disabled**. When blocked: `aria-disabled="true"`, the click handler does nothing, and `aria-describedby` points at a `<VisuallyHidden>` span holding the reason (`components/VisuallyHidden.tsx`), mounted only while blocked.
   - MUI `Tooltip` around it (`@mui/material/Tooltip`, the `BattleTile.tsx` precedent: hover and focus, dismissible with Escape, `enterDelay={0}`), whose title is the reason when blocked, and "✨ Suggest names" on the icon button when not. The shortcut has a visible label and needs no tooltip when enabled. `theme.ts` already styles `MuiTooltip`.
-  - Styling: the mock's `.icon-ai` (44px wide, the input's height) and `.btn-ai`, with `--gol-ai`, `--gol-ai-soft`, `--gol-ai-border`; `&[aria-disabled="true"]` → `opacity: 0.4; cursor: not-allowed`. The mock's hover fill is `rgba(199,146,255,0.16)`: that is a raw colour (AR-46) and needs a token, `--gol-ai-hover`, on bare `:root` in `themes.css`. No transition (the house's axe-mid-fade rule). A visible `:focus-visible` outline as on the other Editor buttons.
+  - Styling: the mock's `.icon-ai` (44px wide, the input's height) and `.btn-ai`, with `--gol-ai`, `--gol-ai-soft`, `--gol-ai-border`; `&[aria-disabled="true"]` → `opacity: 0.4; cursor: not-allowed`, and 0.6 while it has the keyboard focus, or its focus ring is under 3:1 (owner decision, 2026-12-29). The mock's hover fill is `rgba(199,146,255,0.16)`: that is a raw colour (AR-46) and needs a token, `--gol-ai-hover`, on bare `:root` in `themes.css`. No transition (the house's axe-mid-fade rule). A visible `:focus-visible` outline as on the other Editor buttons.
   - Accessible names: the icon button `aria-label="Suggest names"`; the shortcut's text "✨ Suggest names".
   - The reason's words, from one function in `designerCopy.ts`, `triggerBlockReason(block: AiTriggerBlock): string`: `busy` → "✨ AI is working…"; `panel_failed` → "✨ AI could not be loaded. Save your organism, then reload the page."; `availability` → `availabilityMessage(status).title`; `size` → FD1's sentence.
   - axe: `aria-disabled` controls are exempt from contrast like disabled ones; check that the scan agrees (FD of "What e2e proves", step 7).
@@ -211,7 +211,7 @@ Dismissed, for the record of what was looked at: findings that follow the story'
 - **FD11 — The panel.** `AiTabPanel` gains `suggestNames: { block: AiTriggerBlock | null; onRequest(): void }`, `onPickName(turnId, name)`, `currentName: string`.
   - **Empty state:** under the sentence, one `AiTriggerButton` "✨ Suggest names" (the mock's `.opts`). Story 8.13 adds Explain beside it. The same `block` as the Name ✨, so the two controls cannot disagree.
   - **A names turn:** "Pick one to use it. It fills the Name field and isn't saved until you click Save." then one `<button type="button">` per name (the mock's `.name-pick`), in a list. A name equal to `currentName` (exact string) shows the mock's "✓ in Name" and `aria-pressed="true"`; the others `aria-pressed="false"`. Derived from the draft, no state: typing in the field afterwards clears the mark by itself.
-  - **No names left** (every one hidden): "Those names are already in your library. Ask again for new ones." and no list (Question 7).
+  - **No names left** (every one hidden): "No new names this time. Ask again." and no list (Question 7).
   - Names are rendered as text children, never as HTML.
   - **Scroll** (deferred from Story 8.7): today the panel scrolls to the end only when a turn is **added**, so a names list that replaces a one-line progress turn can end below the fold. New rule: the panel remembers whether the user was at the end (within 8px) when the last scroll event fired; when the last turn's content changes and they were, or when the tab becomes active with an arrival pending, scroll to the end. A user who scrolled back is still not moved, so the existing test "the user scrolled back: a turn that settles … does not move them" stays as it is.
   - A turn that settles while the tab is showing is announced by the `role="log"` it is in. Do not add a second live region inside the panel.
@@ -338,14 +338,53 @@ Chromium only locally (`npm run ci:dev`). `reuseExistingServer` is on locally: s
 ### Questions for Sidiar (saved for the end; each has a default applied, none blocks a task)
 
 1. **Two sentences nobody approved can now be shown.** `unsafe`: "I can't help with that one. Try describing how your organism lives, grows or dies." (for a names request, "describing" does not fit). A `budget_exhausted` failure with no time: "✨ AI is resting for now." Default: left as they are; say if either should change.
+
+   **Answer (Sidiar, 2026-12-29): change both, and two more.**
+   - The limit is named in the first sentence, so the status message, a failed turn and a trigger's tooltip all say it (`restingUntil`):
+     - within a day: "✨ AI has reached its limit for today and is resting until tomorrow."
+     - later: "✨ AI has reached its limit for this month and is resting until next month."
+     - no time: "✨ AI has reached its limit and is resting for now."
+   - The status message's body: "The ✨ features are off until it's back. You can still build and edit organisms by hand."
+   - A names request has its own sentences; the current ones stay for the actions where the user describes an organism:
+     - `unsafe`: "I can't suggest names for this one. Try changing its name or description."
+     - `off_topic` and `injection`: "I can only suggest names for organisms. Try changing its name or description."
+     - `invalid_output`: "I couldn't come up with names this time. Try again."
+
 2. **A rule that is not finished is left out of the request (FD2).** The alternative is to disable Suggest names until every rule is valid, which is a disabled reason the spec does not have. Default: leave it out; names for an organism with no valid rule come from its description and name.
+
+   **Answer (Sidiar, 2026-12-29): keep the default.** An unfinished rule is left out of a names request.
+
 3. **A rule id over 128 characters disables Suggest names, although a names request carries no rule ids (FD1).** AC6 says so, and it keeps one predicate for the three actions. The alternative is a per-action predicate, under which such an organism could get names and not an explanation.
+
+   **Answer (Sidiar, 2026-12-29): keep the default.** One shared predicate for the three actions.
+
 4. **The reason for "too large" (FD1).** `entry-points.md` gives a sentence for too many rules only. Default: "This organism is too large for the designer".
+
+   **Answer (Sidiar, 2026-12-29): keep "too large", say "AI designer", and give a rule with too many conditions its own sentence. `entry-points.md` says the same.**
+   - over 50 rules: "This organism has too many rules for the AI designer"
+   - over 8 conditions in a rule: "One of this organism's rules has too many conditions for the AI designer"
+   - over the byte cap, or an id or pattern over 128 characters: "This organism is too large for the AI designer"
+   - the same name in the `unavailable` and `timeout` sentences: "The AI designer is resting right now." in place of "The organism designer is resting right now.", followed by "You can still build organisms by hand." in place of "You can still build one by hand."
+
 5. **`ai/kept/names` counts the first pick from each set of names (FD6).** The alternative is every pick, which counts a change of mind as a second kept result.
+
+   **Answer (Sidiar, 2026-12-29): keep the default.** One kept result per set of names, on its first pick. RFC-009 Decision 9's row for `ai/kept/names` ("a suggested name is picked") says so.
+
 6. **What a GoatCounter count sends besides the path (FD6).** count.js sends `document.title` when no title is given, and `location.search` always. The events here set their own title. The page views counted since v1.0.0 do not, and on a battle page the title is the battle's name once it has loaded: whether a page view of `/battle` has carried one was not checked here. Default: nothing changed outside the new events.
+
+   **Answer (Sidiar, 2026-12-29): fix it, in its own PR, not in this story.** Every page view gets a fixed title, "Game of Life Studio"; the battle's id in the query string stays as it is. From reading the code and count.js, a direct load of `/battle` very likely sends the battle's name (the title is usually set before count.js has loaded), and a client navigation probably does not; neither was observed on the live site. Whether the fix waits for the next release or goes out as a hotfix is open.
+
 7. **New sentences, all defaults:** "Thinking of names…", `Names for “…”`, "Those names are already in your library. Ask again for new ones.", "✨ AI is working…" (the reason on a control while a request runs), "New result in the ✨ AI tab." (heard, not seen), and the panel-failed reason "✨ AI could not be loaded. Save your organism, then reload the page."
+
+   **Answer (Sidiar, 2026-12-29): approved, with one change.** "Those names are already in your library. Ask again for new ones." becomes "No new names this time. Ask again.", which is true for either reason a name is hidden. This also answers the review's decision on that sentence.
+
 8. **The disabled ✨ controls are `aria-disabled`, not natively disabled (FD9),** so that the tooltip the spec asks for opens on keyboard focus. They stay in the tab order while disabled, which Story 4.22's Delete does not.
+
+   **Answer (Sidiar, 2026-12-29): keep the default.** Disabled ✨ controls stay focusable. Story 4.22's Delete is not changed.
+
 9. **A request is aborted when the ✨ AI panel's chunk fails to load during it (FD12).** The call may already be paid for; its result could not be shown.
+
+   **Answer (Sidiar, 2026-12-29): keep the default.** The request is aborted.
 
 ### References
 
@@ -386,6 +425,14 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 - Existing tests changed because the behaviour did: the two keyboard-order tests, the ✨ AI empty state (it has a button now), and three text lookups that now meet the same reason on a disabled trigger.
 - **Bundle** (gzipped first load, before → after): `/` 354,083 → 354,387; `/battle` 331,078 → 330,740; `/battle/new` 330,892 → 330,550; `/organisms` 318,824 → 318,484; `/settings` 316,869 → 316,425; `/about` 234,662 → 234,220. `/` grew by 304 bytes, so the baseline was refreshed. The story expected `/`, `/settings` and `/about` not to move; they moved by under 0.5 KB. The cause was not looked into.
 - Nothing was deployed and no live Worker was called.
+- **Owner decisions of 2026-12-29 (the nine questions and the review's four), implemented:**
+  - Copy, as recorded under Questions 1, 4 and 7. A failure turn carries its `action` (`'names' | 'describe'`), and `failureMessage(action, outcome, …)` words it; Story 8.13 adds its own if it needs one.
+  - `designerSizeBlock` returns `too_many_conditions` for a rule over 8 conditions.
+  - A port call that rejects or throws settles the turn as `unavailable`, then stays an unhandled rejection. Stories 8.13 and 8.18 follow it.
+  - Escape on a ✨ control closes only its tooltip while the control is disabled; on an enabled one it is the dialog's.
+  - Kept as they were: Questions 2, 3, 5, 8 and 9, and 0.6 opacity on a focused disabled ✨.
+  - Question 6 (GoatCounter page titles) is a PR of its own, not in this story.
+  - Checks: every stage of `ci:dev`, run in parts, passes (3,218 web unit tests; e2e on Chromium 365 passed, 1 skipped). The web unit tests needed `--maxWorkers=3`: with the default, 10 and then 3 tests timed out on a loaded machine, a different set each time, and all passed when their four files ran alone.
 
 ### File List
 

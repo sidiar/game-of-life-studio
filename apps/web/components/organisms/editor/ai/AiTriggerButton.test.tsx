@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import AiTriggerButton, { type AiTriggerButtonProps } from './AiTriggerButton';
 
-const TOO_MANY = 'This organism has too many rules for the designer';
+const TOO_MANY = 'This organism has too many rules for the AI designer';
 const BLOCK = { kind: 'size', block: 'too_many_rules' } as const;
 
 const button = (props: Partial<AiTriggerButtonProps> = {}) => (
@@ -70,18 +70,30 @@ describe('AiTriggerButton', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
   });
 
-  it('Escape closes the tooltip first, and reaches the dialog only after that', async () => {
+  it('blocked: Escape closes the tooltip first, and reaches the dialog only after that', async () => {
     const user = userEvent.setup();
     const onEscape = vi.fn();
     render(
       // Stands in for the dialog.
-      <div onKeyDown={(event) => event.key === 'Escape' && onEscape()}>{button()}</div>,
+      <div onKeyDown={(event) => event.key === 'Escape' && onEscape()}>
+        {button({ block: BLOCK })}
+      </div>,
     );
     await user.tab();
     await screen.findByRole('tooltip');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
     expect(onEscape).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
+  it('enabled: the first Escape reaches the dialog, tooltip open or not', async () => {
+    const user = userEvent.setup();
+    const onEscape = vi.fn();
+    render(<div onKeyDown={(event) => event.key === 'Escape' && onEscape()}>{button()}</div>);
+    await user.tab();
+    await screen.findByRole('tooltip');
     await user.keyboard('{Escape}');
     expect(onEscape).toHaveBeenCalledTimes(1);
   });

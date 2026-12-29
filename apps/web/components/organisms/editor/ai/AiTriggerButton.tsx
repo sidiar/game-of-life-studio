@@ -103,11 +103,13 @@ export default function AiTriggerButton({
           aria-disabled={blocked || undefined}
           aria-describedby={blocked ? reasonId : undefined}
           onClick={blocked ? undefined : onTrigger}
-          // With the focus here, Escape closes the tooltip, and only that: the Editor's dialog would
-          // take the same key as its own close (SC 1.4.13). A tooltip opened by the pointer while
-          // the focus is elsewhere is not covered: that Escape reaches the dialog as well.
+          // While disabled, Escape closes the tooltip and only that: the reason is a sentence that can
+          // cover what is beside it, and the Editor's dialog would take the same key as its own close
+          // (SC 1.4.13). Enabled, the tooltip is only the button's name, and Escape is the dialog's
+          // (owner decision, 2026-12-29). A tooltip opened by the pointer while the focus is elsewhere
+          // is not covered: that Escape reaches the dialog as well.
           onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !open || title === '') return;
+            if (event.key !== 'Escape' || !blocked || !open) return;
             event.stopPropagation();
             setOpen(false);
           }}

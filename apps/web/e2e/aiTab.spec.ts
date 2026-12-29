@@ -42,12 +42,12 @@ const UNAVAILABLE_SCRIPTS: [string, FakeDesignerScript, string][] = [
   [
     'budget_exhausted',
     { statusFallback: { status: 'budget_exhausted', retryAfterSeconds: 3600 } },
-    '✨ AI is resting until tomorrow.',
+    '✨ AI has reached its limit for today and is resting until tomorrow.',
   ],
   [
     'unavailable',
     { statusFallback: { status: 'unavailable' } },
-    'The organism designer is resting right now.',
+    'The AI designer is resting right now.',
   ],
 ];
 

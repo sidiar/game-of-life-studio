@@ -115,16 +115,20 @@ describe('✨ Suggest names in the Editor', () => {
       const { save } = mount(scripted({ outcome, retryAfterSeconds: 60 }));
       await user.type(nameField(), 'By hand');
       await user.click(nameTrigger());
-      expect(await within(await log()).findByText(failureMessage(outcome, 60))).toBeInTheDocument();
+      expect(
+        await within(await log()).findByText(failureMessage('names', outcome, 60)),
+      ).toBeInTheDocument();
       expect(nameField()).toHaveValue('By hand');
 
       if (exhausted) {
         expect(nameTrigger()).toHaveAttribute('aria-disabled', 'true');
-        expect(nameTrigger()).toHaveAccessibleDescription('✨ AI is resting until tomorrow.');
+        expect(nameTrigger()).toHaveAccessibleDescription(
+          '✨ AI has reached its limit for today and is resting until tomorrow.',
+        );
         expect(
           screen
             .getAllByRole('status')
-            .some((region) => /limit has been reached/.test(region.textContent)),
+            .some((region) => /features are off until it's back/.test(region.textContent)),
         ).toBe(true);
       } else {
         expect(nameTrigger()).not.toHaveAttribute('aria-disabled');

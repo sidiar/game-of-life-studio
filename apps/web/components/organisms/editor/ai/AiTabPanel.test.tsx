@@ -23,7 +23,12 @@ const TURNS: readonly AiTurn[] = [
     label: 'You · ✨ Suggest names',
     content: { kind: 'text', text: 'Suggest five names' },
   },
-  { id: 'b', from: 'ai', label: '✨ AI', content: { kind: 'failure', outcome: 'rate_limited' } },
+  {
+    id: 'b',
+    from: 'ai',
+    label: '✨ AI',
+    content: { kind: 'failure', action: 'names', outcome: 'rate_limited' },
+  },
   {
     id: 'c',
     from: 'ai',
@@ -76,9 +81,9 @@ describe('AiTabPanel', () => {
     const region = screen.getByRole('status');
     rerender(panel({ availability: UNAVAILABLE }));
     expect(screen.getByRole('status')).toBe(region);
-    expect(region).toHaveTextContent('The organism designer is resting right now.');
+    expect(region).toHaveTextContent('The AI designer is resting right now.');
     expect(region).toHaveTextContent(
-      'You can still build one by hand. If it stays this way, save your organism, then reload the page.',
+      'You can still build organisms by hand. If it stays this way, save your organism, then reload the page.',
     );
     rerender(panel());
     expect(region).toBeEmptyDOMElement();
@@ -177,7 +182,7 @@ describe('AiTabPanel', () => {
     const shortcut = screen.getByRole('button', { name: '✨ Suggest names' });
     expect(shortcut).toHaveAttribute('aria-disabled', 'true');
     expect(shortcut).toHaveAccessibleDescription(
-      'This organism has too many rules for the designer',
+      'This organism has too many rules for the AI designer',
     );
     rerender(panel({ suggestNames, turns: TURNS }));
     expect(screen.queryByRole('button')).toBeNull();
@@ -201,11 +206,9 @@ describe('AiTabPanel', () => {
     expect(screen.queryByRole('button', { pressed: true })).toBeNull();
   });
 
-  it('says so when every returned name was already taken', () => {
+  it('says so when every returned name was hidden', () => {
     render(panel({ turns: [namesTurn([])] }));
-    expect(
-      screen.getByText('Those names are already in your library. Ask again for new ones.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('No new names this time. Ask again.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });
 

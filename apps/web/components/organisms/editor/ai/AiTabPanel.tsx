@@ -175,10 +175,10 @@ function TurnBody({ turn, onPickName, currentName }: TurnBodyProps): React.JSX.E
     case 'progress':
       return <Progress>{content.text}</Progress>;
     case 'failure':
-      return <>{failureMessage(content.outcome, content.retryAfterSeconds)}</>;
+      return <>{failureMessage(content.action, content.outcome, content.retryAfterSeconds)}</>;
     case 'names':
       if (content.names.length === 0) {
-        return <>Those names are already in your library. Ask again for new ones.</>;
+        return <>No new names this time. Ask again.</>;
       }
       return (
         <>

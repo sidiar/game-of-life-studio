@@ -14,7 +14,7 @@ import {
 const text: AiTurnContent = { kind: 'text', text: 'Five names' };
 const progress: AiTurnContent = { kind: 'progress', text: 'Thinking of names' };
 const names: AiTurnContent = { kind: 'names', names: ['Reef'] };
-const failure: AiTurnContent = { kind: 'failure', outcome: 'timeout' };
+const failure: AiTurnContent = { kind: 'failure', action: 'names', outcome: 'timeout' };
 
 const turn = (id: string, from: AiTurn['from'], content: AiTurnContent): AiTurn => ({
   id,
