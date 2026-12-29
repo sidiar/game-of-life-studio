@@ -1,11 +1,14 @@
 import type { DesignerRequestType } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import { ACTIVE_PROMPTS } from './active';
-import { contentHash } from './contentHash';
+import { contentHash, type HashFixture } from './contentHash';
+import type { PromptVersion } from './promptVersion';
 import { RELEASED } from './released';
 
 describe.each(Object.entries(RELEASED))('%s', (id, { version, fixture, hash }) => {
-  const hashOf = (candidate: typeof version) => contentHash(candidate, fixture);
+  // A version and its fixture have one input type, which a union of entries cannot say.
+  const hashOf = (candidate: typeof version) =>
+    contentHash(candidate as PromptVersion<never>, fixture as HashFixture<never>);
 
   it('is what it was when it was released', async () => {
     expect(version.id).toBe(id);
@@ -38,7 +41,10 @@ describe.each(Object.entries(RELEASED))('%s', (id, { version, fixture, hash }) =
 describe('released prompt versions', () => {
   it('every active version is released, under its own type', () => {
     const active = Object.entries(ACTIVE_PROMPTS);
-    expect(active.map(([type]) => type)).toEqual(['names'] satisfies DesignerRequestType[]);
+    expect(active.map(([type]) => type)).toEqual([
+      'names',
+      'explain',
+    ] satisfies DesignerRequestType[]);
     for (const [type, version] of active) {
       expect(RELEASED).toHaveProperty([version.id]);
       expect(version.type).toBe(type);

@@ -1,4 +1,4 @@
-import { prepareBlocklist, type NamesInput } from '@gol/designer';
+import { prepareBlocklist, type ExplainInput, type NamesInput } from '@gol/designer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFailingLedger,
@@ -7,8 +7,11 @@ import {
   TEST_LIMITS,
   TEST_NOW,
 } from '../../test/fakePorts';
+import { minimalRequests } from '../../test/requests';
 import {
   createScriptedFetch,
+  explainAnswer,
+  EXPLANATION,
   FIVE_NAMES,
   hanging,
   message,
@@ -23,6 +26,7 @@ import { actualMicroUsd, worstCaseMicroUsd } from '../ledger/cost';
 import type { SettleEnd } from '../ledger/ledgerCore';
 import { createLedgerGate, type SpendGate } from '../ledger/spendGate';
 import { ACTIVE_PROMPTS } from '../prompts/active';
+import { EXPLAIN_1 } from '../prompts/explain1';
 import { NAMES_1 } from '../prompts/names1';
 import type { ModelCallReport } from '../requestMeter';
 import { modelCallSpec } from './modelCall';
@@ -560,6 +564,105 @@ describe('the time a call needs', () => {
   });
 });
 
+// Through the same runner as `names`, whose ends are tested above: here, what `explain` brings to it.
+describe('explain', () => {
+  const { type: _type, visitor: _visitor, ...request } = minimalRequests().explain;
+  const EXPLAIN_INPUT = request as unknown as ExplainInput;
+  const wrongValue = explainAnswer({
+    sentences: [
+      { text: 'It grows.', tag: { kind: 'fact', fact: 'trend', run: 'solo', value: 'grows' } },
+      { text: 'It never fires.', tag: { kind: 'rule', ruleId: 'r9' } },
+    ],
+  });
+  const ERRORS = [
+    'sentence 1: the trend value differs from the measured one',
+    'sentence 2: there is no rule "r9"',
+  ];
+  const OK = { outcome: 'ok', result: EXPLANATION, promptVersion: 'explain@1' };
+
+  it('sends its own version, reserved before and settled once', async () => {
+    const { designer, provider, ledger, methods, settles, reports, versions } = setup([
+      explainAnswer(),
+    ]);
+    expect(await designer.explain(EXPLAIN_INPUT, SIGNAL)).toEqual(OK);
+    expect(provider.requests.map(({ body }) => body)).toEqual([
+      {
+        model: 'claude-sonnet-5-5',
+        max_tokens: EXPLAIN_1.maxTokens,
+        system: EXPLAIN_1.system,
+        messages: [{ role: 'user', content: EXPLAIN_1.buildMessage(EXPLAIN_INPUT) }],
+        output_config: {
+          effort: EXPLAIN_1.effort,
+          format: { type: 'json_schema', schema: EXPLAIN_1.format.schema },
+        },
+      },
+    ]);
+    expect(methods()).toEqual(['reserve', 'settle']);
+    const spec = modelCallSpec(EXPLAIN_1, EXPLAIN_1.buildMessage(EXPLAIN_INPUT));
+    expect(ledger.calls[0]?.args[0]).toMatchObject({ amountMicroUsd: worstCaseMicroUsd(spec) });
+    expect(settles()).toEqual([
+      { kind: 'usage', actualMicroUsd: actualMicroUsd(TOKENS, EXPLAIN_1.prices) },
+    ]);
+    expect(versions).toEqual(['explain@1']);
+    expect(reports).toMatchObject([{ promptVersion: 'explain@1', usage: TOKENS }]);
+  });
+
+  it("repairs once, with every one of the validator's errors", async () => {
+    const { designer, provider, methods } = setup([wrongValue, explainAnswer()]);
+    expect(await designer.explain(EXPLAIN_INPUT, SIGNAL)).toEqual(OK);
+    expect(provider.requests).toHaveLength(2);
+    const [message] = provider.requests[1]?.body.messages as { content: string }[];
+    for (const [index, error] of ERRORS.entries()) {
+      expect(message?.content).toContain(`${index + 1}. ${error}`);
+    }
+    expect(methods()).toEqual(['reserve', 'settle', 'reserve', 'settle']);
+  });
+
+  it('is invalid_output after a second failure, and never a third call', async () => {
+    const { designer, provider, methods } = setup([wrongValue, wrongValue, explainAnswer()]);
+    expect(await designer.explain(EXPLAIN_INPUT, SIGNAL)).toEqual({
+      outcome: 'invalid_output',
+      promptVersion: 'explain@1',
+    });
+    expect(provider.requests).toHaveLength(2);
+    expect(methods()).toEqual(['reserve', 'settle', 'reserve', 'settle']);
+  });
+
+  it.each([
+    ['at its floor is sent', 0, 'ok', 2],
+    ['a millisecond later is not', 1, 'timeout', 1],
+  ])('a repair %s', async (_label, late, outcome, sent) => {
+    let now = TEST_NOW;
+    const slow: Step = async () => {
+      now += EXPLAIN_INPUT.deadlineMs - EXPLAIN_1.minCallMs + late;
+      return wrongValue();
+    };
+    const { designer, provider } = setup([slow, explainAnswer()], { now: () => now });
+    expect(await designer.explain(EXPLAIN_INPUT, SIGNAL)).toMatchObject({ outcome });
+    expect(provider.requests).toHaveLength(sent);
+  });
+
+  it('answers a refusal unsafe, with no repair', async () => {
+    const { designer, provider, settles } = setup([message('', { stopReason: 'refusal' })]);
+    expect(await designer.explain(EXPLAIN_INPUT, SIGNAL)).toEqual({
+      outcome: 'unsafe',
+      promptVersion: 'explain@1',
+    });
+    expect(provider.requests).toHaveLength(1);
+    expect(settles().map(({ kind }) => kind)).toEqual(['usage']);
+  });
+
+  // The Worker proves kinds and no values, so such a request reaches the designer there.
+  it('does not throw on a fact that holds no value of its kind', async () => {
+    const solo = { ...EXPLAIN_INPUT.facts.solo, trend: 'spirals' };
+    const odd = { ...EXPLAIN_INPUT, facts: { ...EXPLAIN_INPUT.facts, solo } };
+    const { designer } = setup(explainAnswer());
+    expect(await designer.explain(odd as ExplainInput, SIGNAL)).toMatchObject({
+      outcome: 'invalid_output',
+    });
+  });
+});
+
 describe('a type with no active version', () => {
   it('is unavailable, with no version, no reservation and no call', async () => {
     const { designer, provider, methods, versions, options } = setup([]);
@@ -567,12 +670,16 @@ describe('a type with no active version', () => {
     for (const answer of [
       await designer.describe(input, SIGNAL),
       await designer.refine(input, SIGNAL),
-      await designer.explain(input, SIGNAL),
       await createProviderDesigner({
         ...options,
         prompts: {},
         blocklist: prepareBlocklist([]),
       }).suggestNames(INPUT, SIGNAL),
+      await createProviderDesigner({
+        ...options,
+        prompts: {},
+        blocklist: prepareBlocklist([]),
+      }).explain(input, SIGNAL),
     ]) {
       expect(answer).toEqual({ outcome: 'unavailable' });
     }

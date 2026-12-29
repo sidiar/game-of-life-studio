@@ -92,3 +92,12 @@ export const MAX_RULE_SUMMARY_LENGTH = 120;
  * the schema's, so the schema bounds the array by a small ceiling instead of pinning the count.
  */
 export const MAX_FACT_SEEDS = 10;
+
+/**
+ * An explanation's bounds (CAP-9, Story 8.12): room for one sentence per warning, one per rule (50
+ * each) and the facts, each sentence short enough to read beside its chip. In the result schema and
+ * not only in the validator, because the browser parses every response and does not trust the
+ * network.
+ */
+export const MAX_EXPLAIN_SENTENCES = 120;
+export const MAX_EXPLAIN_SENTENCE_LENGTH = 400;

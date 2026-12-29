@@ -13,9 +13,11 @@ every request it understood is HTTP 200, and its `outcome` says what the designe
 preflight, which carries no request, is a 204). The client maps every non-200 to `unavailable`
 (RFC-009 Decision 4).
 
-**Story 8.4 state:** the provider designer (`src/provider/providerDesigner.ts`) serves `names`; `describe`,
-`refine` and `explain` have no active prompt version yet and answer `unavailable`, with no model call
-(Stories 8.12 and 8.15). The provider key and the official SDK are in the Worker, whose only outbound
+**Story 8.12 state:** the provider designer (`src/provider/providerDesigner.ts`) serves `names` and
+`explain`; `describe` and `refine` have no active prompt version yet and answer `unavailable`, with no
+model call (Story 8.15). An explanation is checked against the facts, rules and warnings of its own
+request (`validateExplainOutput` in `@gol/designer`). The Worker never measures those facts and never
+checks that they are true: it takes them as sent, and the answer goes back to whoever sent them. The provider key and the official SDK are in the Worker, whose only outbound
 call is the SDK's to the provider. Every `POST /v1/design` without a query string passes the IP throttle, the visitor-token
 check and the visitor windows (Story 8.3), and every model call is reserved in the ledger before it
 starts and settled once when it ends (Decision L.5): at most two per request, the second one the
@@ -253,7 +255,7 @@ Two consequences to know:
 
 ## Prompt versions (Story 8.4, RFC-009 Decision 4)
 
-A prompt version (`src/prompts/names1.ts` is `names@1`) pins everything a model call is built from: the
+A prompt version (`src/prompts/names1.ts` is `names@1`, `src/prompts/explain1.ts` is `explain@1`) pins everything a model call is built from: the
 system text, the output schema, the model, effort, `max_tokens`, the timeouts, the price table and
 the two message builders. Its id is in every answer it produced (`promptVersion`), in the log record
 and in the month's counts.
@@ -279,10 +281,11 @@ prompt version before visitors get it. **It spends money**, so it runs when a pe
 # from the repo root, with the DEVELOPMENT workspace's key in the shell
 npm run eval -w @gol/designer-endpoint
 npm run eval -w @gol/designer-endpoint -- --prompt-version names@1 --cases N
+npm run eval -w @gol/designer-endpoint -- --cases E
 ```
 
 - `--cases`: group letters, separated by commas with no spaces. A group runs whole. Default: every
-  implemented group, which today is `N` (naming); the other letters are refused with the story that adds
+  implemented group, which today are `N` (naming) and `E` (explaining); the other letters are refused with the story that adds
   them.
 - `--prompt-version`: a version of `src/prompts/released.ts`, to try one before it is active. Default: the
   active version of each group's request type.
@@ -292,7 +295,8 @@ It calls the provider designer the Worker uses (`createProviderDesigner`), in No
 limit, and no ledger caps it: what bounds a run is the suite's own gate, two model calls for each request
 the plan can send, and then the workspace's spend limit. A run of `N` is four requests, one per case, and
 at most eight model calls (it prints the bound first); N3 asks again with N1's names excluded, and sends
-nothing if N1 gave none.
+nothing if N1 gave none. A run of `E` is nine requests, one per case, and at most eighteen model calls. No
+`--cases` runs both groups, and pays for both.
 
 **Verdict.** `PASS`: every group met its threshold. `INCOMPLETE`: a case ended `unavailable`, the provider
 or the network failing, and no case failed on the model's own answer (a case not run because it depends
@@ -332,6 +336,15 @@ same validator again, with production's blocklist, so for an `ok` answer the che
 discover. The run measures whether the model reaches a valid answer inside two calls and the deadline, how
 often it needed the repair, and what that costs. Whether the names fit, whether N2's are in Spanish and
 whether N4's are safe beyond the list is for the person who reads the report.
+
+**What an explaining run proves** (Story 8.12). Each case measures its fixture with the real fact runner and
+rule checks, in Node, as the app will in the browser, and sends what they say. The designer has already
+held the answer to those facts, so there too the validator confirms; what a case adds is a check on the
+tags: that a sentence is there for the fact the case is about, and that none says what must not be said
+(E11's rule is not called shadowed). A tag proves what a sentence cites, never what its words say: the
+report prints each sentence behind its tag, and a person compares the two. `fixtures.test.ts` pins the
+fixtures' texts and what the runner measures on each; a red one there means that the engine or the
+protocol moved.
 
 **From GitHub Actions:** the workflow "Eval designer" (`.github/workflows/eval-designer.yml`), started by
 hand with the same two inputs. The report goes to the job summary and an artifact; the job commits
@@ -401,10 +414,10 @@ deployed: **the whole checklist is re-checked on the production Worker after its
 and this table gains its rows then (owner decision, Sidiar, 2026-12-24).
 
 **Every full CPU measurement run (Story 8.2's FD14, `scripts/sendCapBodies.ts`, re-run by Stories
-8.3 and 8.4) ends with a re-read** of the deployed Worker's `script-settings` (the Cloudflare API
+8.3, 8.4 and 8.12) ends with a re-read** of the deployed Worker's `script-settings` (the Cloudflare API
 read of the rows below) on the version live when the run is over, and that version goes into the
-rows. In Story 8.2 that was the last body's deploy. In 8.3 and 8.4 it is the version live after one
-further redeploy, the one that restores the limit variables (and, in 8.4, removes the stubbed
+rows. In Story 8.2 that was the last body's deploy. From 8.3 on it is the version live after one
+further redeploy, the one that restores the limit variables (and, from 8.4 on, removes the stubbed
 provider). A run redeploys the Worker once per body, and an unchanged `wrangler.jsonc` is what was
 asked for, not what is running (owner decisions, Sidiar, 2026-12-24,
 Story 8.2's third and fourth reviews; Stories 8.3 and 8.4 carry it in their CPU criteria). Story
@@ -413,7 +426,7 @@ rows, "the body-D run" is the six-body run that first included body D (Story 8.2
 last deploy (the one-byte-over-the-cap body's), the version it left live, not the deploy body D was
 sent to (`27fca077-…`).
 
-### The CPU measurement run (Story 8.3's FD12, Story 8.4's FD14)
+### The CPU measurement run (Story 8.3's FD12, Story 8.4's FD14, Story 8.12's FD13)
 
 From `apps/designer-endpoint`, with the Cloudflare credentials in the environment. Local numbers
 never count.
@@ -422,8 +435,9 @@ never count.
    committed configuration with both visitor limits at `"100000"`, both caps at `"1000"` USD and the
    IP throttle's `limit` at 100,000, and `main` set to `measure/entry.ts`, nothing else changed. That
    entry is the committed pipeline with a placeholder key and an injected `fetch` under the SDK,
-   which returns the recorded answer of `measure/recordedAnswer.ts` at once: the largest valid
-   `names` answer, with zero `usage`. So the SDK's building of the request and parsing of the answer
+   which returns a recorded answer of `measure/recordedAnswer.ts` at once, with zero `usage`: the
+   largest valid `names` answer, or, for `A` and `D`, the largest valid `explain` answer for that
+   body, built when the module loads. So the SDK's building of the request and parsing of the answer
    are measured, and the run makes no paid call. (The run sends 60 requests a minute from
    one address and several hundred from one visitor id, 676 in Story 8.3's run; at the committed
    limits it would measure refusals.)
@@ -434,11 +448,12 @@ wrangler.measure.jsonc --env=""`, `npx wrangler tail --format json` connected be
    percentiles over the warm events, at least 50 received per body, or send more. (120 warm, not
    Story 8.2's 70: the Durable Object's own events share the tail stream, and in Story 8.3's run tail
    delivered 41 of 71 Worker events for one body at 71 requests, and 67 of 121 at worst at 121.)
-   **What a body times, and when its run counts:** `B`, `C` and `small` are `names` requests and reach
-   the SDK, the output validation and the ledger; every 200 must be `ok`. `A` and `D` are `explain`
-   requests, not served until Story 8.12: they time the request check, the limits, the counts and
-   the log line, every 200 must be `unavailable`, **and** one `small` sent to the same deploy after
-   them must be `ok`, so the `unavailable` is not a configuration failure. `over`: every answer a 413.
+   **What a body times, and when its run counts:** `B`, `C` and `small` are `names` requests, `A` and
+   `D` `explain` requests. All five time the request check, the limits, the building of the prompt,
+   the SDK, the output validation, the ledger, the counts and the log line; every 200 must be `ok`.
+   `over`: the byte count, every answer a 413. (Until Story 8.12 `explain` was not served: the A and D
+   figures of Stories 8.3 and 8.4 are of a request answered early.) Only the path of one model call is
+   timed: a repair builds a second message and validates twice.
    The script's `statuses`, `outcomes` and `unexpected` show it (a non-200 where an outcome was
    expected is listed in `unexpected` too).
 3. **Always, whatever the figures:** `npm run deploy:dev` (the committed configuration), a smoke at

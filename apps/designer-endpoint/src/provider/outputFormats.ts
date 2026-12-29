@@ -7,7 +7,6 @@ import {
   MAX_RULES_PER_ORGANISM,
   NamesOutputSchema,
   type DescribeOutput,
-  type ExplainOutput,
 } from '@gol/designer';
 import { z } from 'zod';
 
@@ -109,13 +108,13 @@ export function fromProviderDescribeOutput(
 }
 
 /**
- * `names` and `explain` go to the provider unchanged, so their conversion is the identity. `names`
- * takes the answer as parsed JSON: `validateNamesOutput`, which reads it next, takes any value.
+ * `names` and `explain` go to the provider unchanged, so their conversion is the identity. They
+ * take the answer as parsed JSON: the validators, which read it next, take any value.
  */
 export function fromProviderNamesOutput(output: unknown): unknown {
   return output;
 }
-export function fromProviderExplainOutput(output: ExplainOutput): ExplainOutput {
+export function fromProviderExplainOutput(output: unknown): unknown {
   return output;
 }
 

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { minimalRequests } from '../../test/requests';
 import { worstCaseMicroUsd } from '../ledger/cost';
 import { ACTIVE_PROMPTS } from '../prompts/active';
+import { EXPLAIN_1 } from '../prompts/explain1';
 import { NAMES_1 } from '../prompts/names1';
+import type { ActivePrompts } from '../prompts/promptVersion';
 import { CALL_OVERHEAD_BYTES, modelCallSpec, statusProbe } from './modelCall';
 
 describe('modelCallSpec', () => {
@@ -28,6 +30,29 @@ describe('statusProbe', () => {
     const message = NAMES_1.buildMessage(minimalRequests().names as never);
     expect(worstCaseMicroUsd(probe)).toBeLessThan(
       worstCaseMicroUsd(modelCallSpec(NAMES_1, message)),
+    );
+  });
+
+  it('is the cheapest call over every served type, whichever that is', () => {
+    const cost = (prompts: ActivePrompts) => {
+      const probe = statusProbe(prompts);
+      return probe === null ? null : worstCaseMicroUsd(probe);
+    };
+    const names = cost({ names: NAMES_1 });
+    const explain = cost({ explain: EXPLAIN_1 });
+    expect(names).toBeLessThan(explain ?? 0);
+    expect(cost(ACTIVE_PROMPTS)).toBe(names);
+    // With dearer `names`, the probe follows `explain`.
+    const dear = { ...NAMES_1, maxTokens: 100_000 };
+    expect(cost({ names: dear, explain: EXPLAIN_1 })).toBe(explain);
+  });
+
+  it('costs no more than any explain request', () => {
+    const probe = statusProbe({ explain: EXPLAIN_1 });
+    if (probe === null) throw new Error('expected a probe');
+    const message = EXPLAIN_1.buildMessage(minimalRequests().explain as never);
+    expect(worstCaseMicroUsd(probe)).toBeLessThan(
+      worstCaseMicroUsd(modelCallSpec(EXPLAIN_1, message)),
     );
   });
 

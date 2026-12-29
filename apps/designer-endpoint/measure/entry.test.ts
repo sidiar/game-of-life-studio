@@ -1,12 +1,31 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+  MAX_EXPLAIN_SENTENCE_LENGTH,
+  MAX_EXPLAIN_SENTENCES,
+  utf8ByteLength,
+  type ExplainInput,
+  type ExplainOutput,
+} from '@gol/designer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EXPLAIN_1 } from '../src/prompts/explain1';
 import worker from './entry';
-import { RECORDED_NAMES } from './recordedAnswer';
-import { namesFull, nodeDenseExplain, smallNames, stringHeavy } from '../test/capBodies';
+import {
+  EXPLAIN_ANSWER_BYTES,
+  largestExplanation,
+  RECORDED_NAMES,
+  recordedFetch,
+} from './recordedAnswer';
+import {
+  namesFull,
+  nodeDenseExplain,
+  nodeDenseWithProto,
+  smallNames,
+  stringHeavy,
+} from '../test/capBodies';
 import { createFakeLedger, createFakeThrottle, TEST_KEY, TEST_SALT } from '../test/fakePorts';
 import { ALLOWED, postDesign } from '../test/requests';
 
 // The CPU measurement's build is the committed pipeline with another entry (Story 8.4): this shows,
-// before anything is deployed, that each `names` cap body gets a valid answer there, that the run
+// before anything is deployed, that each cap body gets a valid answer there, that the run
 // settles to zero and that no request leaves the Worker.
 
 afterEach(() => {
@@ -38,6 +57,17 @@ async function send(body: unknown) {
   return { answer: (await response.json()) as unknown, ledger };
 }
 
+/** One call, so the recorded answer was accepted without a repair; and it cost nothing. */
+function expectOneFreeCall(ledger: Awaited<ReturnType<typeof send>>['ledger']) {
+  expect(ledger.calls.map((c) => c.method)).toEqual([
+    'recordVisit',
+    'reserve',
+    'settle',
+    'recordRequest',
+  ]);
+  expect(ledger.calls[2]?.args[1]).toEqual({ kind: 'usage', actualMicroUsd: 0 });
+}
+
 it.each([
   ['B', namesFull()],
   ['C', stringHeavy()],
@@ -49,16 +79,53 @@ it.each([
     result: { names: RECORDED_NAMES },
     promptVersion: 'names@1',
   });
-  // One call, so the largest valid answer was accepted without a repair.
-  expect(ledger.calls.map((c) => c.method)).toEqual([
-    'recordVisit',
-    'reserve',
-    'settle',
-    'recordRequest',
-  ]);
-  expect(ledger.calls[2]?.args[1]).toEqual({ kind: 'usage', actualMicroUsd: 0 });
+  expectOneFreeCall(ledger);
 });
 
-it('answers body A unavailable: its type is not served', async () => {
-  expect((await send(nodeDenseExplain())).answer).toEqual({ outcome: 'unavailable' });
+it.each([
+  ['A', nodeDenseExplain()],
+  ['D', nodeDenseWithProto()],
+])('answers body %s ok from its own largest answer, settled to zero', async (_label, body) => {
+  const { answer, ledger } = await send(body);
+  expect(answer).toMatchObject({ outcome: 'ok', promptVersion: 'explain@1' });
+  expectOneFreeCall(ledger);
+
+  const { result } = answer as { result: ExplainOutput };
+  // As large as it can be: not one more three-byte character fits.
+  const bytes = utf8ByteLength(JSON.stringify(result));
+  expect(bytes).toBeLessThanOrEqual(EXPLAIN_ANSWER_BYTES);
+  expect(bytes).toBeGreaterThan(EXPLAIN_ANSWER_BYTES - 3);
+  // The five distinct warnings, the two lists that must be named, and more of the longest tag.
+  const kinds = result.sentences.map(({ tag }) => (tag.kind === 'fact' ? tag.fact : tag.kind));
+  expect(kinds.filter((kind) => kind === 'warning')).toHaveLength(5);
+  expect(kinds.filter((kind) => kind === 'needsTarget')).toHaveLength(1);
+  expect(kinds.filter((kind) => kind === 'neverFired').length).toBeGreaterThan(1);
+});
+
+describe('the recorded explanations', () => {
+  it('stop at the sentence limit, each text filled before the next', () => {
+    const { facts } = nodeDenseExplain() as ExplainInput;
+    const short = { ...facts, neverFired: ['r1'], needsTarget: ['r1'] };
+    const { sentences } = largestExplanation({ facts: short, warnings: [] });
+    expect(sentences).toHaveLength(MAX_EXPLAIN_SENTENCES);
+    const lengths = sentences.map(({ text }) => text.length);
+    expect(lengths[0]).toBe(MAX_EXPLAIN_SENTENCE_LENGTH);
+    expect(lengths).toEqual([...lengths].sort((a, b) => b - a));
+  });
+
+  it('are not given to a request that is neither body: 500, which reads as unavailable', async () => {
+    const content = EXPLAIN_1.buildMessage({
+      ...(nodeDenseExplain() as ExplainInput),
+      organism: { name: '', rules: [] },
+      facts: {
+        solo: { extinction: [1], trend: 'grows', oscillation: [2], maxAge: 0, ruleFired: {} },
+        neverFired: [],
+        needsRival: [],
+        needsTarget: [],
+      },
+      warnings: [],
+    });
+    const body = JSON.stringify({ messages: [{ role: 'user', content }] });
+    expect((await recordedFetch('', { method: 'POST', body })).status).toBe(500);
+  });
 });

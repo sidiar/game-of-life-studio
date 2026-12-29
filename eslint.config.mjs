@@ -80,7 +80,7 @@ function nextPublicReadBans(allowed) {
 //   - @gol/test-utils only in `*.test.ts`,
 //   - @gol/persistence and any relative path into apps/web nowhere.
 const ENDPOINT_SRC = 'apps/designer-endpoint/src';
-function endpointImportBans({ sdk, testUtils }) {
+function endpointImportBans({ sdk, testUtils, facts }) {
   return [
     ...(sdk
       ? [
@@ -99,6 +99,21 @@ function endpointImportBans({ sdk, testUtils }) {
             message:
               '@gol/test-utils is test-only: importing it from Worker code would deploy fakes. ' +
               'Inject the designer at the composition root (src/index.ts) instead.',
+          },
+        ]
+      : []),
+    ...(facts
+      ? [
+          {
+            group: [
+              '@gol/simulation/facts',
+              '@gol/simulation/facts/**',
+              '@gol/simulation/analysis',
+              '@gol/simulation/analysis/**',
+            ],
+            message:
+              'The Worker never measures (RFC-009 Decisions 1 and 6): a fact run or a rule check ' +
+              'does not fit its 10 ms of CPU. Only eval/, which runs in Node, imports these entries.',
           },
         ]
       : []),
@@ -122,20 +137,35 @@ const endpointImportBoundary = [
     ignores: [`${ENDPOINT_SRC}/provider/**`, '**/*.test.ts'],
     sdk: true,
     testUtils: true,
+    facts: true,
   },
   {
     files: [`${ENDPOINT_SRC}/**/*.test.ts`],
     ignores: [`${ENDPOINT_SRC}/provider/**`],
     sdk: true,
     testUtils: false,
+    facts: true,
   },
   {
     files: [`${ENDPOINT_SRC}/provider/**/*.ts`],
     ignores: ['**/*.test.ts'],
     sdk: false,
     testUtils: true,
+    facts: true,
   },
-  { files: [`${ENDPOINT_SRC}/provider/**/*.test.ts`], sdk: false, testUtils: false },
+  {
+    files: [`${ENDPOINT_SRC}/provider/**/*.test.ts`],
+    sdk: false,
+    testUtils: false,
+    facts: true,
+  },
+  // The CPU measurement's entry: a Worker too. Its recorded answer is typed by the SDK.
+  {
+    files: ['apps/designer-endpoint/measure/**/*.ts'],
+    sdk: false,
+    testUtils: true,
+    facts: true,
+  },
 ].map(({ files, ignores, ...bans }) => ({
   files,
   ...(ignores ? { ignores } : {}),
@@ -698,7 +728,7 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: endpointImportBans({ sdk: true, testUtils: false }) },
+        { patterns: endpointImportBans({ sdk: true, testUtils: false, facts: false }) },
       ],
       'no-restricted-globals': [
         'error',
