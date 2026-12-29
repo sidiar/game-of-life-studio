@@ -7,6 +7,7 @@ describe('@gol/simulation/facts', () => {
     const facts = await import('@gol/simulation/facts');
     expect(facts.createBehaviourRun).toBeTypeOf('function');
     expect(facts.createFactMeasurement).toBeTypeOf('function');
+    expect(facts.checkRules).toBeTypeOf('function');
   });
 });
 
@@ -14,5 +15,6 @@ describe('@gol/simulation/analysis', () => {
   it("resolves through this app's own resolver, by import()", async () => {
     const { activeStrategyAnalysis } = await import('@gol/simulation/analysis');
     expect(activeStrategyAnalysis.createCountingStep).toBeTypeOf('function');
+    expect(activeStrategyAnalysis.checkRules).toBeTypeOf('function');
   });
 });

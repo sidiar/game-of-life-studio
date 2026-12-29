@@ -155,6 +155,7 @@ describe('with a rival run', () => {
       createEditedConway(),
       {},
       {
+        checkRules: activeStrategyAnalysis.checkRules,
         createCountingStep: (organisms, rng) => {
           rosters.push(organisms.map(({ id }) => id));
           return activeStrategyAnalysis.createCountingStep(organisms, rng);
@@ -179,6 +180,7 @@ describe('with a rival run', () => {
       createSurroundedConway(),
       {},
       {
+        checkRules: activeStrategyAnalysis.checkRules,
         createCountingStep: (organisms, rng) => {
           const counting = activeStrategyAnalysis.createCountingStep(organisms, rng);
           let first = true;
@@ -347,6 +349,9 @@ describe('creation', () => {
       inner: activeStrategyAnalysis,
       createCountingStep(this: { inner: StrategyAnalysis }, organisms, rng) {
         return this.inner.createCountingStep(organisms, rng);
+      },
+      checkRules(this: { inner: StrategyAnalysis }, rules, selfId) {
+        return this.inner.checkRules(rules, selfId);
       },
     } satisfies StrategyAnalysis & { inner: StrategyAnalysis };
     const run = start(createSurroundedConway(), {}, delegating);

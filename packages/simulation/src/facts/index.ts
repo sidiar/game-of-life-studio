@@ -6,4 +6,5 @@
 // active step are on the main barrel.
 export { createBehaviourRun } from './behaviourRun';
 export { createFactMeasurement } from './factMeasurement';
+export { checkRules } from './ruleChecks';
 export { createSoup } from './soup';

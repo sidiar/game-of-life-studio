@@ -243,7 +243,8 @@ a run that matches zero test files now fails, in all four workspaces.
   which the barrel exports from. Tests are exempt from these bans, so source in either package
   never imports a `*.test.ts` file or `packages/simulation/src/testSupport/`. All of it is
   lint-enforced and probed by `npm run boundary:check`. Their types, `canonicalFactValue` and
-  `createActiveFactRunStep` are on the main barrel.
+  `createActiveFactRunStep` are on the main barrel. The rule checks' `checkRules`
+  ships from the facts entry, so `@gol/designer` takes it as a parameter too (Story 8.11).
 
 **Performance is gated too, as of Story 3.7** (AR-43 / NFR-1.1)
 

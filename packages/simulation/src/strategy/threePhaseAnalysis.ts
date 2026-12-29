@@ -1,5 +1,6 @@
 // The three-phase strategy's analysis companion (RFC-009 Decision 6): the same cycle, plus which
-// rule decided each cell. It lives beside the strategy because the answer depends on its phases.
+// rule decided each cell, and the rule warnings of this precedence. It lives beside the strategy
+// because both answers depend on its phases.
 import type { FactRunOrganism, StrategyAnalysis } from '../facts/types';
 import type { Grid } from '../grid/grid';
 import { birthSurvivalPhase } from './birthSurvivalPhase';
@@ -9,6 +10,7 @@ import type { RuleCounters } from './compileCountingSession';
 import { conflictPhase } from './conflictPhase';
 import { deathPhase } from './deathPhase';
 import type { Rng } from './rng';
+import { checkThreePhaseRules } from './threePhaseRuleChecks';
 import type { SimulationDeps } from './threePhaseStep';
 
 /**
@@ -48,6 +50,7 @@ export function countAppliedClaims(
  * give facts of two different organisms (see `createActiveFactRunStep`).
  */
 export const threePhaseAnalysis: StrategyAnalysis = {
+  checkRules: checkThreePhaseRules,
   createCountingStep(organisms: readonly FactRunOrganism[], rng: Rng) {
     const claimedRules: number[] = [];
     const { counters, ...session } = compileCountingSession(organisms, claimedRules);
