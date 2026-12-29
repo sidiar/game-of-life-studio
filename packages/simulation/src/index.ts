@@ -111,6 +111,9 @@ export { birthSurvivalPhase } from './strategy/birthSurvivalPhase';
 export { conflictPhase } from './strategy/conflictPhase';
 export { activeStrategy, threePhaseStep } from './strategy/threePhaseStep';
 export { createRng } from './strategy/rng';
+// The step the fact runner is handed. The runner itself is NOT exported here: it ships from the
+// `@gol/simulation/facts` subpath (see ./facts/index.ts).
+export { createActiveFactRunStep } from './strategy/factRunStep';
 export type { Claims } from './strategy/claims';
 export type { ConflictDeps, OrganismRuntime, PhaseDeps } from './strategy/phaseDeps';
 export type { Rng } from './strategy/rng';
@@ -137,7 +140,15 @@ export { stepGridBuffers } from './loop/stepGridBuffers';
 // producer: the fact runner and the rule checks (Stories 8.9-8.11) return these values, and
 // @gol/designer's Zod schemas are pinned equal to them rather than declaring a second copy.
 export type {
+  BehaviourRun,
+  BehaviourRunInput,
+  BehaviourRunProgress,
+  CreateFactRunStep,
   ExtinctionValue,
+  FactRunOrganism,
+  FactRunProtocol,
+  FactRunStep,
+  GridFacts,
   MaxAgeValue,
   MeasuredFacts,
   OscillationValue,
@@ -146,3 +157,7 @@ export type {
   RunFacts,
   TrendValue,
 } from './facts/types';
+// The one comparison of fact values (RFC-009 Decision 6), on the main barrel because it is not part
+// of the runner: the designer's validators compare values without loading it.
+export { canonicalFactValue, factValuesEqual } from './facts/canonicalFactValue';
+export type { CanonicalFact } from './facts/canonicalFactValue';

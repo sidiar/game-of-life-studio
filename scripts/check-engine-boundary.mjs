@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Three boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
+// Five boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
 // ESLint block in eslint.config.mjs:
 //
 //   - AR-16 / AR-40: packages/simulation/src/engine/ is a domain-blind leaf layer (Story 3.1's AC4).
@@ -10,6 +10,9 @@
 //     8.6). Its bans share the `no-restricted-syntax` rule with AR-46's colours and the two blocks
 //     above, and a later flat-config block REPLACES an earlier one's list, so this entry probes the
 //     overlaps too: a merge that dropped one of those rules would otherwise be green.
+//   - RFC-009 Decision 6: packages/simulation/src/facts/ receives its step and imports no strategy,
+//     session or loop code (Story 8.9).
+//   - RFC-009 Decision 10: apps/web reaches `@gol/simulation/facts` by `import()` only (Story 8.9).
 //
 // A boundary rule that matches nothing passes CI forever, and a rule that matches one escape shape
 // says nothing about the others. Story 3.1's review found two live escapes past a rule that had
@@ -31,7 +34,7 @@ import { ESLint } from 'eslint';
 // assertion passes vacuously and this script becomes a rubber stamp. `MIN_BOUNDARIES` is the same
 // guard one level up: the per-boundary floors live inside the entries, so deleting a whole entry
 // would otherwise take its floor with it.
-const MIN_BOUNDARIES = 3;
+const MIN_BOUNDARIES = 5;
 
 const READ_MODE = `export const q = process.env.NEXT_PUBLIC_MODE;\n`;
 const READ_ENDPOINT = `export const q = process.env.NEXT_PUBLIC_DESIGNER_ENDPOINT;\n`;
@@ -53,6 +56,8 @@ const NON_READ_POINTS = [
   'packages/designer/src/__boundary_probe__.ts',
   'packages/simulation/src/engine/__boundary_probe__.ts',
 ];
+const FACTS_IMPORT = `import { a } from '@gol/simulation/facts';\nexport const q = a;\n`;
+
 const BOUNDARIES = [
   {
     name: 'engine boundary (AR-16/AR-40)',
@@ -82,7 +87,7 @@ const BOUNDARIES = [
     file: 'packages/designer/src/__boundary_probe__.ts',
     block: 'the packages/designer/src/ block',
     minReject: 7,
-    minAccept: 4,
+    minAccept: 5,
     mustReject: [
       [
         'test-utils import (a package cycle)',
@@ -104,6 +109,7 @@ const BOUNDARIES = [
     mustAccept: [
       ['@gol/domain', `import { a } from '@gol/domain';\nexport const q = a;\n`],
       ['@gol/simulation', `import { a } from '@gol/simulation';\nexport const q = a;\n`],
+      ['the facts subpath', `import { a } from '@gol/simulation/facts';\nexport const q = a;\n`],
       ['zod', `import { z } from 'zod';\nexport const q = z;\n`],
       ['sibling module', `import { a } from './limits';\nexport const q = a;\n`],
     ],
@@ -166,6 +172,85 @@ const BOUNDARIES = [
         `export const q = process.env.NODE_ENV;\n`,
         path,
       ]),
+    ],
+  },
+  {
+    name: 'facts boundary (RFC-009 Decision 6)',
+    file: 'packages/simulation/src/facts/__boundary_probe__.ts',
+    block: 'the packages/simulation/src/facts/ block',
+    minReject: 12,
+    minAccept: 5,
+    mustReject: [
+      [
+        'the active strategy',
+        `import { a } from '../strategy/threePhaseStep';\nexport const q = a;\n`,
+      ],
+      ['a phase', `import { a } from '../strategy/deathPhase';\nexport const q = a;\n`],
+      [
+        'the active fact-run step',
+        `import { a } from '../strategy/factRunStep';\nexport const q = a;\n`,
+      ],
+      [
+        'session compilation',
+        `import { a } from '../session/compileEvaluators';\nexport const q = a;\n`,
+      ],
+      ['the loop', `import { a } from '../loop/stepGridBuffers';\nexport const q = a;\n`],
+      [
+        'a strategy import behind a ./ prefix',
+        `import { a } from './../strategy/threePhaseStep';\nexport const q = a;\n`,
+      ],
+      [
+        'a strategy import through an allowed directory',
+        `import { a } from '../grid/../strategy/threePhaseStep';\nexport const q = a;\n`,
+      ],
+      [
+        'a strategy import through the allowed file',
+        `import { a } from '../strategy/rng/../threePhaseStep';\nexport const q = a;\n`,
+      ],
+      ['the barrel', `import { a } from '..';\nexport const q = a;\n`],
+      ['the barrel by file name', `import { a } from '../index';\nexport const q = a;\n`],
+      ['the barrel by package name', `import { a } from '@gol/simulation';\nexport const q = a;\n`],
+      ['a re-export of the strategy', `export { a } from '../strategy/threePhaseStep';\n`],
+    ],
+    mustAccept: [
+      ['the seeded generator', `import { a } from '../strategy/rng';\nexport const q = a;\n`],
+      ['the grid layer', `import { a } from '../grid/grid';\nexport const q = a;\n`],
+      ['sibling module', `import { a } from './types';\nexport const q = a;\n`],
+      [
+        'a type of the GoL layer',
+        `import type { A } from '../gol/survivalRules';\nexport type Q = A;\n`,
+      ],
+      [
+        'the active step in a test',
+        `import { a } from '../strategy/factRunStep';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/__boundary_probe__.test.ts',
+      ],
+    ],
+  },
+  {
+    name: 'fact runner loaded on demand (RFC-009 Decision 10)',
+    file: 'apps/web/components/__boundary_probe__.tsx',
+    block: 'the apps/web no-restricted-imports block',
+    minReject: 6,
+    minAccept: 4,
+    mustReject: [
+      ['static import in a component', FACTS_IMPORT],
+      ['static import in lib/', FACTS_IMPORT, 'apps/web/lib/__boundary_probe__.ts'],
+      ['static re-export', `export { a } from '@gol/simulation/facts';\n`],
+      // The block's other bans: a second block for the same files would switch them off.
+      ['test-utils import', `import { a } from '@gol/test-utils';\nexport const q = a;\n`],
+      ['test-support import', `import { a } from '@/test-support/x';\nexport const q = a;\n`],
+      ['provider SDK import', `import { a } from '@anthropic-ai/sdk';\nexport const q = a;\n`],
+    ],
+    mustAccept: [
+      ['dynamic import', `export const f = () => import('@gol/simulation/facts');\n`],
+      [
+        'dynamic import in lib/',
+        `export const f = () => import('@gol/simulation/facts');\n`,
+        'apps/web/lib/__boundary_probe__.ts',
+      ],
+      ['the main barrel', `import { a } from '@gol/simulation';\nexport const q = a;\n`],
+      ['static import in a test', FACTS_IMPORT, 'apps/web/lib/__boundary_probe__.test.ts'],
     ],
   },
 ];

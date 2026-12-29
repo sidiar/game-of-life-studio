@@ -276,6 +276,15 @@ export default tseslint.config(
                 'RFC-009 Decision 1): the key and the spend cap cannot live in a page. The app ' +
                 'reaches the designer through the injected OrganismDesigner port only.',
             },
+            {
+              // This rule does not see `import()`, and here that is the mechanism, not a hole: a
+              // dynamic import is the one way app code may reach the runner.
+              group: ['@gol/simulation/facts', '@gol/simulation/facts/**'],
+              message:
+                "The fact runner stays out of every route's first-load JS (RFC-009 Decision 10): " +
+                "load it with `import('@gol/simulation/facts')` on first use. Its types, " +
+                '`canonicalFactValue` and the active step are on `@gol/simulation`.',
+            },
           ],
         },
       ],
@@ -339,6 +348,41 @@ export default tseslint.config(
             'if you need deferred loading, it belongs in a CALLER under packages/simulation/src/gol/.',
         },
         ...nextPublicReadBans(),
+      ],
+    },
+  },
+
+  // Import boundary: the facts layer (packages/simulation/src/facts/) RECEIVES its step and never
+  // imports the three-phase code (RFC-009 Decision 6). An import of `threePhaseStep` or
+  // `compileSession` here compiles and measures the same facts today; it is Story 8.10's counting
+  // step, or a second strategy, that would then be silently ignored. `../strategy/rng` is allowed: a
+  // generic seedable generator, not strategy code. Tests are exempt: they need the active step.
+  //
+  // ⚠️ An independent block: not the engine block above, which bans every parent path.
+  {
+    files: ['packages/simulation/src/facts/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // The directory as a path SEGMENT, wherever it appears, so `./../strategy/x` and
+              // `../grid/../strategy/x` are caught like the plain form.
+              regex: '(^|/)(strategy(?!/rng$)|session|loop)(/|$)',
+              message:
+                'src/facts/ never imports strategy, session or loop code (RFC-009 Decision 6): the ' +
+                'runner receives its step as `CreateFactRunStep`. Only ../strategy/rng is allowed.',
+            },
+            {
+              regex: '(^|/)\\.\\.(/|/index(\\.[a-z]+)?)?$|^@gol/simulation(/|$)',
+              message:
+                "src/facts/ never imports the package's own barrel: it re-exports the strategy " +
+                '(RFC-009 Decision 6), and it would pull the engine into the facts chunk.',
+            },
+          ],
+        },
       ],
     },
   },

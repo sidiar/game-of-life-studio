@@ -233,6 +233,11 @@ a run that matches zero test files now fails, in all four workspaces.
 - Heavy, rarely-shown UI still goes behind `next/dynamic` (AR-35) — the gate got cheaper to satisfy,
   not the first-load cost.
 
+- ⚠️ **`apps/web` reaches `@gol/simulation/facts` by `import()` only** (RFC-009 Decision 10, Story 8.9).
+  A static import works and puts the fact runner in a route's first-load JS. Lint-enforced and probed
+  by `npm run boundary:check`; never re-export the runner from the main barrel, which routes import
+  statically. Its types and `createActiveFactRunStep` are on the main barrel.
+
 **Performance is gated too, as of Story 3.7** (AR-43 / NFR-1.1)
 
 - `npm run bench` (`vitest bench`, **never Turbo-cached** — a replayed benchmark is a lie) then
@@ -443,6 +448,10 @@ Following instinct here produces code that compiles, passes tests, and violates 
 - ⚠️ **`formatVersion` is the only version anything branches on.** `schemaVersion` and
   `PALETTE_VERSION` are stamps — asserted, never switched on. One source-keyed pipeline:
   `MIGRATIONS[from]` upgrades `from → from+1` (Decision I).
+- ⚠️ **Fact values are compared only in their canonical form** (RFC-009 Decision 6, Story 8.9):
+  `factValuesEqual(fact, a, b)` or `canonicalFactValue(fact, value)` from `@gol/simulation`. `===`,
+  `JSON.stringify` and a deep-equal helper each get one shape wrong (key order, per-seed arrays,
+  `7` against `{ atLeast: 7 }`). Tests may `toEqual` a whole `GridFacts`.
 - ⚠️ **The evaluator cache is session-scoped**, never global — compiled closures bake in that
   battle's id→ref map (Decision E.4).
 - ⚠️ **`ctx.fillStyle = 'var(--gol-bg-primary)'` is a silent no-op.** Canvas2D parses a CSS
