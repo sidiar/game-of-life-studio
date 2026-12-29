@@ -3,7 +3,7 @@ baseline_commit: 3eea373
 ---
 # Story 8.11: Rule Checks
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -51,6 +51,18 @@ so that I can fix them, even offline.
   - [x] 7.4 `npm run ci:dev` green; redirect to a file and read `$?`.
   - [x] 7.5 `docs/project-context.md`: in the bullet on `@gol/simulation/facts` and `@gol/simulation/analysis`, say that `checkRules` ships from the facts entry and that `@gol/designer` takes it as a parameter. One sentence.
   - [x] 7.6 List the readings this story adds ("Readings" below, as implemented) in the Completion Notes, for the PR (RFC-009 Risk 6).
+
+### Review Findings
+
+Code review 2026-12-29 (Opus 5.6; Blind Hunter, Edge Case Hunter, Acceptance Auditor).
+
+- [x] [Review][Patch] Task 4.3 was checked off, but most Cases rows ran only against `checkThreePhaseRules`, never through `checkRules` [packages/simulation/src/facts/ruleChecks.test.ts]
+- [x] [Review][Patch] The "never fires" property proved nothing about how often it saw `unsatisfiable`, `notOwnCell` or a rival run, and read a missing rival count as 0 [packages/simulation/src/facts/ruleChecks.test.ts]
+- [x] [Review][Patch] The "returns new arrays" test compared two empty results; no non-empty result was checked for sharing [packages/simulation/src/facts/ruleChecks.test.ts]
+- [x] [Review][Patch] `checkRules`'s comment (and reading 8) promised `unsatisfiable` for any malformed rule; a fractional age literal or an empty condition list is not reported [packages/simulation/src/facts/ruleChecks.ts:14]
+- [x] [Review][Defer] `checkRules` takes 137–146 ms at the rule limits, and 17–23 ms without the shadow check, against the endpoint's 10 ms [packages/simulation/src/gol/ruleSubjects.ts] — deferred, ↪ Stories 8.14 and 8.15 (`deferred-work.md`)
+
+`npm run ci:dev` exit 0 on the patched tree (Chromium e2e: 365 passed, 1 skipped; bundle ±0.0 KB).
 
 ## Dev Notes
 
@@ -306,7 +318,7 @@ Claude Sonnet 5.6 (claude-sonnet-5-6)
   5. The Die rules listed in a `shadowedByDie` warning are the first-matching ones.
   6. One entry per finding; `noBornRule` carries no rule id; the order is fixed.
   7. An organism with no rules has `noBornRule`, and an `unsatisfiable` Born rule still counts as a Born rule.
-  8. On rules that would not compile, the checks fail closed and report `unsatisfiable`.
+  8. The checks expect validated rules. A condition the operators cannot compare is never met, so its rule is `unsatisfiable`; other invalid rules (a fractional age, no conditions) are read as written.
 
 ### File List
 
@@ -333,6 +345,7 @@ Claude Sonnet 5.6 (claude-sonnet-5-6)
 ## Change Log
 
 - 2026-12-29: Rule checks implemented (Story 8.11); status to review.
+- 2026-12-29: Code review: 4 patches applied, 1 item deferred; status to done.
 
 Dev Model: sonnet   # follows the companion and facts-layer patterns Stories 8.9–8.10 set; the contract is RFC-009's and every algorithm is spelled out here
 Proposed lane gate: none

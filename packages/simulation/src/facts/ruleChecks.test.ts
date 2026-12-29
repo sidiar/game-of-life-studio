@@ -1,9 +1,20 @@
 import {
   CONWAYS_CLASSIC,
+  createConwayHunter,
+  createEditedConway,
+  createForeignSurvivorConway,
+  createLongLivedConway,
   createMisreadOrganism,
+  createRebornConway,
   createRulelessOrganism,
   createSeedsOrganism,
+  createShadowedOrganism,
+  createSquatterConway,
   createStatueOrganism,
+  createSurroundedConway,
+  createTakeoverConway,
+  createTargetingConway,
+  createThinnedOrganism,
 } from '@gol/test-utils';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -45,8 +56,72 @@ const checkOrganism = (organism: { id: string; survivalRules: readonly SurvivalR
   check(organism.survivalRules, organism.id);
 
 describe('checkRules', () => {
-  it.each([CONWAYS_CLASSIC, createSeedsOrganism()])('finds nothing in $name', (organism) => {
+  it.each([
+    CONWAYS_CLASSIC,
+    createSeedsOrganism(),
+    createThinnedOrganism(),
+    createSurroundedConway(),
+    createLongLivedConway(100),
+    createTakeoverConway(),
+    createTargetingConway(),
+    createConwayHunter(),
+  ])('finds nothing in $name', (organism) => {
     expect(checkOrganism(organism)).toEqual([]);
+  });
+
+  // The whole result, so that neither half adds a warning to a rule the other one reports.
+  it.each<[{ id: string; survivalRules: readonly SurvivalRule[]; name: string }, RuleWarning]>([
+    [
+      createShadowedOrganism(),
+      {
+        warning: 'shadowedByDie',
+        ruleIds: ['fact-rule-shadowed-survive', 'fact-rule-shadowed-die'],
+      },
+    ],
+    [createSquatterConway(), { warning: 'notOwnCell', ruleIds: ['fact-rule-squatter-survive'] }],
+    [
+      createForeignSurvivorConway(),
+      { warning: 'notOwnCell', ruleIds: ['fact-rule-foreign-survive'] },
+    ],
+    [createRebornConway(), { warning: 'bornOnLiving', ruleIds: ['fact-rule-reborn-born'] }],
+    [createEditedConway(), { warning: 'bornOnLiving', ruleIds: ['fact-rule-edited-reborn'] }],
+  ])('finds one thing only in $0.name', (organism, warning) => {
+    expect(checkOrganism(organism)).toEqual([warning]);
+  });
+
+  const BIRTH = born('born', state('empty'), neighbors('eq', 3));
+
+  it('reports a rule several Die rules shadow only together, crediting the first to match', () => {
+    const low = die('low', { property: 'neighborCount', operator: 'range', pattern: [2, 4] });
+    const high = die('high', neighbors('gte', 5));
+    const late = die('late', neighbors('gte', 6));
+    const kept = survive('kept', { property: 'neighborCount', operator: 'range', pattern: [2, 3] });
+    const found = [{ warning: 'shadowedByDie', ruleIds: ['kept', 'low', 'high'] }];
+    expect(check([low, high, kept, BIRTH])).toEqual(found);
+    expect(check([low, high, late, kept, BIRTH])).toEqual(found);
+    expect(check([low, kept, BIRTH])).toEqual([]);
+    expect(check([high, kept, BIRTH])).toEqual([]);
+  });
+
+  const shadowedBy = (id: string) => [{ warning: 'shadowedByDie', ruleIds: ['s', id] }];
+
+  it('compares ages and rival counts in a shadow', () => {
+    const old = die('old', is('age', 'gte', 3));
+    const always = die('always', is('occupantNeighborCount', 'gte', 0));
+    expect(check([old, survive('s', is('age', 'gte', 5)), BIRTH])).toEqual(shadowedBy('old'));
+    expect(check([old, survive('s', is('age', 'gte', 2)), BIRTH])).toEqual([]);
+    expect(check([always, survive('s', state('alive')), BIRTH])).toEqual(shadowedBy('always'));
+  });
+
+  it('reads the organism’s own id as its own cell, and a draft without one as naming nobody', () => {
+    const onEmpty = [die('d', state('empty')), BIRTH];
+    const onSelf = [die('d', onCellsOf('me')), BIRTH];
+    const notOwn = [{ warning: 'notOwnCell', ruleIds: ['d'] }];
+    expect(check(onEmpty)).toEqual(notOwn);
+    expect(check(onSelf)).toEqual([]);
+    expect(check(onSelf, null)).toEqual(notOwn);
+    expect(check(createRebornConway().survivalRules, null)).toEqual([]);
+    expect(check(createRebornConway().survivalRules, 'another')).toEqual([]);
   });
 
   it.each([createRulelessOrganism(), createStatueOrganism()])(
@@ -107,16 +182,17 @@ describe('checkRules', () => {
   const shadowing = die('die', neighbors('gte', 2));
   const shadowed = survive('shadowed', state('alive'), neighbors('eq', 2));
 
+  const everyFinding = [
+    shadowed,
+    born('rebirth', state('alive')),
+    born('never-1', never),
+    survive('squatter', state('occupied')),
+    shadowing,
+    die('never-2', never),
+  ];
+
   it('orders its findings: unsatisfiable, then the companion’s, each in rule order', () => {
-    const rules = [
-      shadowed,
-      born('rebirth', state('alive')),
-      born('never-1', never),
-      survive('squatter', state('occupied')),
-      shadowing,
-      die('never-2', never),
-    ];
-    expect(check(rules)).toEqual([
+    expect(check(everyFinding)).toEqual([
       { warning: 'unsatisfiable', ruleIds: ['never-1'] },
       { warning: 'unsatisfiable', ruleIds: ['never-2'] },
       { warning: 'notOwnCell', ruleIds: ['squatter'] },
@@ -140,6 +216,14 @@ describe('checkRules', () => {
       { warning: 'unsatisfiable', ruleIds: ['b'] },
       { warning: 'unsatisfiable', ruleIds: ['b'] },
     ]);
+  });
+
+  it('shares no array between two results', () => {
+    const first = check(everyFinding);
+    const second = structuredClone(first);
+    for (const { ruleIds } of first) ruleIds.push('changed by the caller');
+    first.length = 0;
+    expect(check(everyFinding)).toEqual(second);
   });
 
   it('returns new arrays and leaves a frozen organism as it was', () => {
@@ -214,22 +298,29 @@ describe('checkRules properties (AR-41)', { timeout: 60_000 }, () => {
   };
 
   it('never calls dead a rule that fires in a measured run', () => {
-    let shadowed = 0;
+    // Each warning, and the rival run, must be seen often enough for the property to mean anything.
+    const seen = { unsatisfiable: 0, notOwnCell: 0, shadowedByDie: 0, rivalRuns: 0 };
     fc.assert(
       fc.property(rulesArb, (rules) => {
         const found = check(rules, 'org-a');
-        shadowed += found.filter((w) => w.warning === 'shadowedByDie').length;
+        for (const { warning } of found) {
+          if (warning !== 'noBornRule' && warning !== 'bornOnLiving') seen[warning]++;
+        }
         const ids = found.flatMap(dead);
         if (ids.length === 0) return;
         const { solo, withRival } = run(rules);
+        if (withRival) seen.rivalRuns++;
         for (const id of ids) {
           expect(solo.ruleFired[id]).toBe(0);
-          expect(withRival?.ruleFired[id] ?? 0).toBe(0);
+          if (withRival) expect(withRival.ruleFired[id]).toBe(0);
         }
       }),
       { seed: 811, numRuns: 100 },
     );
-    expect(shadowed).toBeGreaterThan(30);
+    expect(seen.unsatisfiable).toBeGreaterThan(30);
+    expect(seen.notOwnCell).toBeGreaterThan(10);
+    expect(seen.shadowedByDie).toBeGreaterThan(30);
+    expect(seen.rivalRuns).toBeGreaterThan(30);
   });
 
   it('is deterministic, on the rules and on a copy of them', () => {

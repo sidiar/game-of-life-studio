@@ -9,8 +9,9 @@ import type { RuleWarning, StrategyAnalysis } from './types';
  * `unsatisfiable` in rule order, then `noBornRule`, then the companion's warnings in its order. One
  * entry is what one sentence names.
  *
- * ⚠️ The rules are expected to have passed `validateSurvivalRules`, as a parsed organism's have. On
- * anything else the operators fail closed, so a malformed rule is reported `unsatisfiable`.
+ * ⚠️ The rules are expected to have passed `validateSurvivalRules`, as a parsed organism's have. That
+ * sweep is not repeated here: a condition the operators cannot compare is never met, so its rule is
+ * reported `unsatisfiable`, but a number the sweep refuses (an age of 2.5) is taken as written.
  *
  * @param selfId the organism's own library id, or null for a draft that has none yet.
  */
