@@ -1870,7 +1870,7 @@ So that my organism gets a name that suits how it behaves.
 **Given** suggestions, **When** one is picked, **Then** only the unsaved name changes, through the normal validation and dirty tracking, and nothing is saved
 **And** asking again excludes the names already shown this session
 **Given** a large library, **When** names are requested, **Then** the request stays within the schema limits and any returned duplicate of a library name is hidden, even if fewer than 5 remain
-**Given** an organism over 50 rules, or 8 conditions in a rule, **When** shown, **Then** the action is disabled with the "too many rules" reason
+**Given** an organism over 50 rules, or 8 conditions in a rule, **When** shown, **Then** the action is disabled with the "too many rules" reason, or "too many conditions" for the second (owner decision 2026-12-29)
 **And** the client measures each request body with `utf8ByteLength` before sending: a names request sends as many library names as fit under `MAX_REQUEST_BODY_BYTES`, and an organism whose body is still over the cap, or that has a rule id or `organismType` pattern over 128 characters, disables the action with its reason in the same way, never sent (Story 8.1 review, owner decision 2026-12-21)
 **Given** each `failure-modes.md` outcome that applies to names, **When** returned, **Then** a test shows its message as a turn, the name unchanged, and the Editor still usable (CAP-6); only `budget_exhausted` disables the triggers at once
 **And** GoatCounter counts `ai/use/names` and `ai/kept/names` on the production host only, with no user text or visitor id (CAP-7)
@@ -2032,7 +2032,7 @@ So that I can improve it without starting over.
 **Given** a follow-up, **When** sent, **Then** it carries the draft as it stands, hand edits included, with at most 10 turns of history, and the result replaces the draft while keeping what the instruction did not mention
 **And** a rule keeps its id only if that id was in the request, `contentHash` is recomputed, and the colour changes only when asked for
 **Given** any failure outcome, **When** returned, **Then** the draft is unchanged and the message shows as a turn (CAP-6); refine makes at most 2 model calls and never ends in `ok_mismatch`
-**And** a draft over the size limits disables the follow-up with the "too many rules" reason; the size limits are the rule limits, a request body over `MAX_REQUEST_BODY_BYTES` measured with `utf8ByteLength` before sending, and a rule id or `organismType` pattern over 128 characters (Story 8.1 review, owner decision 2026-12-21)
+**And** a draft over the size limits disables the follow-up with its reason ("too many rules", "too many conditions" or "too large", as in `entry-points.md`; Story 8.8, owner decision 2026-12-29); the size limits are the rule limits, a request body over `MAX_REQUEST_BODY_BYTES` measured with `utf8ByteLength` before sending, and a rule id or `organismType` pattern over 128 characters (Story 8.1 review, owner decision 2026-12-21)
 **Given** a draft with a hand-written `organismType` rule, **When** refined, **Then** the refine output format allows the condition and the rule may be kept with its target; it is never refused for being kept, nor dropped by the app (owner decision D2, 2026-12-21)
 **Given** cases R1–R4, starting from stored draft fixtures, **When** the eval suite runs, **Then** all pass in three consecutive runs before Sidiar confirms the version
 **And** how the follow-up input and "Try again" share the tab is settled in-story against the UI mock

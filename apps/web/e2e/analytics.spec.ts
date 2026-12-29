@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { routeDesigner } from './support/designerRoute';
 import { test, expect } from './support/test';
 
 const PROD = 'https://game-of-life-studio.com';
@@ -72,5 +73,41 @@ test.describe('visit analytics (GoatCounter)', () => {
     await expect
       .poll(() => page.evaluate(() => (window as { __gc?: string[] }).__gc))
       .toEqual(['load:/', '/about', '/organisms']);
+  });
+
+  test('a ✨ use and the result that was kept are counted, with no text of the user’s', async ({
+    page,
+    baseURL,
+  }) => {
+    await routeDesigner(page, {
+      suggestNames: [
+        { outcome: 'ok', result: { names: ['Reef', 'Bloom', 'Polyp', 'Fan', 'Atoll'] } },
+      ],
+      statusFallback: { status: 'available' },
+    });
+    await asProductionHost(page, baseURL!);
+    // The whole argument of each event, where the shared fake keeps only the path.
+    await page.route(COUNT_JS, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: `window.__events = [];
+          window.goatcounter = { count: (v) => { if (v.event) window.__events.push(v); } };`,
+      }),
+    );
+    await page.goto(`${PROD}/battle/new`);
+    await page.waitForFunction(() => '__events' in window);
+    const create = page.getByRole('button', { name: '+ Create New Organism', exact: true });
+    await expect(create).toBeEnabled();
+    await create.click();
+    const dialog = page.getByRole('dialog', { name: 'Organism Editor' });
+    await dialog.getByRole('button', { name: 'Suggest names', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Reef', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Fan', exact: true }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Organism Name' })).toHaveValue('Fan');
+
+    expect(await page.evaluate(() => (window as { __events?: unknown[] }).__events)).toEqual([
+      { path: 'ai/use/names', title: 'ai/use/names', event: true },
+      { path: 'ai/kept/names', title: 'ai/kept/names', event: true },
+    ]);
   });
 });

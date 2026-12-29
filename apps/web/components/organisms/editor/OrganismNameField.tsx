@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { styled } from '@mui/material/styles';
 import { MAX_ORGANISM_NAME_LENGTH } from '@gol/domain';
 import { exceedsOrganismNameLength, validateOrganismName } from '@/lib/organisms/organismName';
@@ -39,6 +39,16 @@ const Input = styled('input')({
   },
   '&[aria-invalid="true"]': {
     borderColor: 'var(--gol-danger)',
+  },
+});
+
+// Mock: `.name-row` (`ai-features.html:115-116`). The action takes its own width, the input the rest.
+const NameRow = styled('div')({
+  display: 'flex',
+  gap: '8px',
+  '& > input': {
+    flex: 1,
+    minWidth: 0,
   },
 });
 
@@ -86,6 +96,9 @@ export interface OrganismNameFieldProps {
   /** Story 4.13's Save-time override: every error shows regardless of `touched` (4.5 FD2 kept for
    * the untouched, unattempted case). */
   showAllErrors: boolean;
+  /** A control beside the input (Story 8.8's ✨). The field knows nothing about what it does: a name
+   * it brings arrives as a new `value`, which is not an edit, so `touched` does not flip. */
+  action?: ReactNode;
 }
 
 /**
@@ -125,6 +138,7 @@ export default function OrganismNameField({
   onChange,
   maxLength = MAX_ORGANISM_NAME_LENGTH,
   showAllErrors,
+  action,
 }: OrganismNameFieldProps) {
   const inputId = useId();
   const counterId = useId();
@@ -142,36 +156,47 @@ export default function OrganismNameField({
   const overLimit = exceedsOrganismNameLength(value, maxLength);
   const visibleError = touched || overLimit || showAllErrors ? error : null;
 
+  const input = (
+    <Input
+      id={inputId}
+      type="text"
+      value={value}
+      // The gate's focus target (Story 4.13, `errorTargetSelector`) — the modal must not locate
+      // this control by its label text.
+      data-organism-name
+      // FD1 — deliberately NOT `BattleNameField.tsx`'s `.slice(0, maxLength)` + `maxLength`
+      // attribute. That clamp exists because the battle name is live-bound with no validating
+      // gate, so over-limit had to be made unreachable. The organism editor HAS a gate: this
+      // story's AC and Story 4.13's Save ("name missing/over-limit … when Save is attempted")
+      // both enumerate over-limit as a DISPLAYED error, which a clamp turns into dead text. The
+      // over-limit error below is the boundary feedback, so there is no cap notice either.
+      onChange={(event) => {
+        setTouched(true);
+        onChange(event.target.value);
+      }}
+      placeholder="e.g., Aggressive Colonizer"
+      aria-required="true"
+      aria-invalid={visibleError !== null}
+      // Error FIRST so it is read first; the counter always. The error id is listed ONLY while
+      // the alert is mounted — a describedby pointing at an absent id fails axe's
+      // `aria-valid-attr-value`.
+      aria-describedby={visibleError !== null ? `${errorId} ${counterId}` : counterId}
+    />
+  );
+
   return (
     <Field>
       {/* The visible label IS the accessible name (`<label for>`): no `aria-label`, which would be
           a second, overriding name for a control that already has a visible one (SC 2.5.3). */}
       <Label htmlFor={inputId}>Organism Name</Label>
-      <Input
-        id={inputId}
-        type="text"
-        value={value}
-        // The gate's focus target (Story 4.13, `errorTargetSelector`) — the modal must not locate
-        // this control by its label text.
-        data-organism-name
-        // FD1 — deliberately NOT `BattleNameField.tsx`'s `.slice(0, maxLength)` + `maxLength`
-        // attribute. That clamp exists because the battle name is live-bound with no validating
-        // gate, so over-limit had to be made unreachable. The organism editor HAS a gate: this
-        // story's AC and Story 4.13's Save ("name missing/over-limit … when Save is attempted")
-        // both enumerate over-limit as a DISPLAYED error, which a clamp turns into dead text. The
-        // over-limit error below is the boundary feedback, so there is no cap notice either.
-        onChange={(event) => {
-          setTouched(true);
-          onChange(event.target.value);
-        }}
-        placeholder="e.g., Aggressive Colonizer"
-        aria-required="true"
-        aria-invalid={visibleError !== null}
-        // Error FIRST so it is read first; the counter always. The error id is listed ONLY while
-        // the alert is mounted — a describedby pointing at an absent id fails axe's
-        // `aria-valid-attr-value`.
-        aria-describedby={visibleError !== null ? `${errorId} ${counterId}` : counterId}
-      />
+      {action === undefined ? (
+        input
+      ) : (
+        <NameRow>
+          {input}
+          {action}
+        </NameRow>
+      )}
       <Meta>
         {visibleError !== null && (
           <ErrorText id={errorId} role="alert">

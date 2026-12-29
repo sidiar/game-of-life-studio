@@ -15,9 +15,15 @@ import type { OrganismEditorModalProps } from './OrganismEditorModal';
 /**
  * Story 8.6 (AC2, Decision L.3): each component that mounts the Editor hands it the port it was
  * given, and the answer the port gave it about its availability (Story 8.7). The modal is replaced
- * because it does not read the port yet, so nothing in the real one could show which instance
- * arrived. The fake is strict for everything but `status()`: a request here would throw.
+ * so that its props can be read: the real one could not show which instance arrived. The fake is
+ * strict for everything but `status()`: a request here would throw.
  */
+/** The whole object: an answer, and the one function a request reports to (Story 8.8). */
+const availabilityOf = (status: DesignerStatus) => ({
+  status,
+  reportBudgetExhausted: expect.any(Function),
+});
+
 const modal = vi.hoisted(() => ({ props: [] as OrganismEditorModalProps[] }));
 vi.mock('./OrganismEditorModal', () => ({
   default: (props: OrganismEditorModalProps) => {
@@ -50,7 +56,7 @@ describe('the designer port reaches <OrganismEditorModal>', () => {
     expect(new Set(designer.calls.map(({ method }) => method))).toEqual(new Set(['status']));
     // The answer arrives in a render of its own, once the check's promise has settled.
     await waitFor(() =>
-      expect(modal.props.at(-1)?.availability).toEqual({ status: { status: 'available' } }),
+      expect(modal.props.at(-1)?.availability).toEqual(availabilityOf({ status: 'available' })),
     );
   });
 
@@ -71,7 +77,7 @@ describe('the designer port reaches <OrganismEditorModal>', () => {
     expect(new Set(designer.calls.map(({ method }) => method))).toEqual(new Set(['status']));
     // The answer arrives in a render of its own, once the check's promise has settled.
     await waitFor(() =>
-      expect(modal.props.at(-1)?.availability).toEqual({ status: { status: 'available' } }),
+      expect(modal.props.at(-1)?.availability).toEqual(availabilityOf({ status: 'available' })),
     );
   });
 
@@ -90,7 +96,9 @@ describe('the designer port reaches <OrganismEditorModal>', () => {
     const create = await screen.findByRole('button', { name: /Create New Organism/ });
     await waitFor(() => expect(create).toBeEnabled());
     await userEvent.click(create);
-    await waitFor(() => expect(modal.props.at(-1)?.availability).toEqual({ status: unavailable }));
+    await waitFor(() =>
+      expect(modal.props.at(-1)?.availability).toEqual(availabilityOf(unavailable)),
+    );
 
     // The second check never answers, so every render of the reopened Editor is one before it.
     const status = vi.spyOn(designer, 'status').mockReturnValue(new Promise(() => {}));

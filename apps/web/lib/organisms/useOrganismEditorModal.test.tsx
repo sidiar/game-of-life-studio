@@ -137,7 +137,7 @@ function Probe({
       {result.mounted && (
         <OrganismEditorModal
           designer={createFakeDesigner({})}
-          availability={{ status: null }}
+          availability={{ status: null, reportBudgetExhausted: vi.fn() }}
           {...result.modalProps}
           library={LIBRARY}
           // Story 4.20: this harness exercises the hook's lifecycle, not the footer — no battle

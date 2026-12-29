@@ -362,7 +362,7 @@ from a developer machine, or from a `workflow_dispatch` CI job (`eval`) that hol
 | `ai/use/describe`, `ai/use/names`, `ai/use/explain`, `ai/use/refine` | the action starts. A shortcut in the empty ✨ AI tab counts under the action it repeats |
 | `ai/mismatch/describe` | a draft opens with the `ok_mismatch` note |
 | `ai/kept/describe` | a generated or refined organism is saved for the first time |
-| `ai/kept/names` | a suggested name is picked |
+| `ai/kept/names` | a suggested name is picked, the first time for each set of names: a second pick from the same set is a change of mind |
 | `ai/kept/explain` | "Use as description" is confirmed |
 
 No event carries user text or the visitor id. The helper lives in `apps/web/components/analytics/` beside `GoatCounter.tsx`.

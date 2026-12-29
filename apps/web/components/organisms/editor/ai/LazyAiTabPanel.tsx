@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useEffectEvent, useState, type ComponentType } from 'react';
 import { styled } from '@mui/material/styles';
 import type { AiTabPanelProps } from './AiTabPanel';
 
@@ -14,6 +14,8 @@ const LoadLine = styled('p')({
 export interface LazyAiTabPanelProps extends AiTabPanelProps {
   /** The ✨ AI tab has been opened: fetch its content (AR-35). */
   wanted: boolean;
+  /** The content cannot be shown for the rest of this page's life. Called once. */
+  onLoadFailed?(): void;
 }
 
 /**
@@ -26,9 +28,14 @@ export interface LazyAiTabPanelProps extends AiTabPanelProps {
  * A failure is final for this page: the bundler's runtime keeps a chunk that failed
  * (`lib/designerFactory.ts`), so trying again would fail the same way.
  */
-export default function LazyAiTabPanel({ wanted, ...panel }: LazyAiTabPanelProps) {
+export default function LazyAiTabPanel({ wanted, onLoadFailed, ...panel }: LazyAiTabPanelProps) {
   const [Panel, setPanel] = useState<ComponentType<AiTabPanelProps> | null>(null);
   const [failed, setFailed] = useState(false);
+
+  const fail = useEffectEvent(() => {
+    setFailed(true);
+    onLoadFailed?.();
+  });
 
   useEffect(() => {
     if (!wanted) return;
@@ -36,7 +43,7 @@ export default function LazyAiTabPanel({ wanted, ...panel }: LazyAiTabPanelProps
     import('./AiTabPanel').then(
       // A component is a function, which a state setter would call.
       (loaded) => live && setPanel(() => loaded.default),
-      () => live && setFailed(true),
+      () => live && fail(),
     );
     return () => {
       live = false;

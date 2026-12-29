@@ -207,6 +207,20 @@ describe('OrganismEditorLayout', () => {
     });
   });
 
+  // Story 8.8: the log a result lands in is inside the hidden panel, and a tab's name is not announced.
+  it('announces a new result outside both panels, in a region that was there before', () => {
+    const { rerender } = render(layout());
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    expect(region.closest('[role="tabpanel"]')).toBeNull();
+    rerender(layout({ aiHasNew: true }));
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region).toHaveTextContent('New result in the ✨ AI tab.');
+    // Opening the tab is what clears `aiHasNew` (`aiSession.ts`); the layout reads the prop alone.
+    rerender(layout({ sideTab: 'ai', aiHasNew: false }));
+    expect(region).toBeEmptyDOMElement();
+  });
+
   // The e2e viewports (1440 full, 1280/1194 compressed, 1000 fold) are chosen around these two
   // numbers; pinning them here means a drift fails a unit test, not a WebKit run.
   it('exports the UX-DR5 breakpoints', () => {

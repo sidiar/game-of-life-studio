@@ -174,8 +174,10 @@
   /* The AI accent (Story 8.7). Mock: --ai / --ai-soft / --ai-border
      (clinical-lab-theme/ai-features.html:27-29), its own hue so that a ✨ surface is not read as
      the accent's "selected". Used on ✨ surfaces only. Gated as text on all three backgrounds in
-     themeTokens.test.ts; --gol-ai-soft is an AI turn's fill, --gol-ai-border its control edges. */
+     themeTokens.test.ts; --gol-ai-soft is an AI turn's fill, --gol-ai-border its control edges,
+     --gol-ai-hover a ✨ control's hover fill (Story 8.8). */
   --gol-ai: #c792ff;
   --gol-ai-soft: rgb(199 146 255 / 0.08);
   --gol-ai-border: rgb(199 146 255 / 0.45);
+  --gol-ai-hover: rgb(199 146 255 / 0.16);
 }

@@ -88,17 +88,21 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
    * `import()` over a stalled connection settles neither way.
    *
    * A load that was given up on stays shared: it may still finish, and a later call then uses it.
-   * The time it took is not taken off the `deadlineMs` the client gets; the caller that computes the
-   * time left is Story 8.8's.
+   *
+   * `send` gets what the load left of `timeoutMs`, so that a call ends within its deadline whatever
+   * the load took. Floored: a fractional `deadlineMs` is refused by the contract, unsent. Too little
+   * left is the client's to answer (`timeout`), and importing its minimum here would bring the client
+   * into the first load of three routes.
    */
   async function withClient<T>(
     timeoutMs: number,
     signal: DesignerAbortSignal,
     { unavailable, timedOut }: { unavailable: T; timedOut: T },
-    send: (designer: OrganismDesigner) => Promise<T>,
+    send: (designer: OrganismDesigner, timeLeftMs: number) => Promise<T>,
   ): Promise<T> {
     // An event that already fired is not repeated, so the listener below would miss it.
     if (signal.aborted) return unavailable;
+    const startedAt = performance.now();
 
     let giveUp: (reason: 'aborted' | 'timeout') => void;
     const stopped = new Promise<'aborted' | 'timeout'>((resolve) => {
@@ -120,7 +124,7 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
       return timedOut;
     }
     if (loaded === null || loaded === 'aborted') return unavailable;
-    return send(loaded);
+    return send(loaded, Math.floor(timeoutMs - (performance.now() - startedAt)));
   }
 
   const REQUEST_STOPPED = {
@@ -138,28 +142,28 @@ function createLazyDesigner(endpoint: string): OrganismDesigner {
         input.deadlineMs,
         signal,
         REQUEST_STOPPED,
-        (designer) => designer.describe(input, signal),
+        (designer, deadlineMs) => designer.describe({ ...input, deadlineMs }, signal),
       ),
     refine: (input, signal) =>
       withClient<DesignerResult<DescribeResult>>(
         input.deadlineMs,
         signal,
         REQUEST_STOPPED,
-        (designer) => designer.refine(input, signal),
+        (designer, deadlineMs) => designer.refine({ ...input, deadlineMs }, signal),
       ),
     suggestNames: (input, signal) =>
       withClient<DesignerResult<NamesOutput>>(
         input.deadlineMs,
         signal,
         REQUEST_STOPPED,
-        (designer) => designer.suggestNames(input, signal),
+        (designer, deadlineMs) => designer.suggestNames({ ...input, deadlineMs }, signal),
       ),
     explain: (input, signal) =>
       withClient<DesignerResult<ExplainOutput>>(
         input.deadlineMs,
         signal,
         REQUEST_STOPPED,
-        (designer) => designer.explain(input, signal),
+        (designer, deadlineMs) => designer.explain({ ...input, deadlineMs }, signal),
       ),
     status: (signal) =>
       withClient<DesignerStatus>(STATUS_TIMEOUT_MS, signal, STATUS_STOPPED, (designer) =>

@@ -337,3 +337,33 @@ describe('OrganismNameField', () => {
     expect(field()).toHaveAttribute('data-organism-name');
   });
 });
+
+describe('OrganismNameField: the action slot (Story 8.8)', () => {
+  it('puts the action beside the input, which keeps its name and its description', () => {
+    render(
+      <OrganismNameField
+        value="Reef"
+        onChange={() => {}}
+        showAllErrors={false}
+        action={<button type="button">Ask</button>}
+      />,
+    );
+    expect(field()).toHaveAccessibleDescription('4 / 50');
+    expect(field().nextElementSibling).toBe(screen.getByRole('button', { name: 'Ask' }));
+  });
+
+  it('without one the input is where it was, in no row', () => {
+    render(<OrganismNameField value="" onChange={() => {}} showAllErrors={false} />);
+    expect(field().previousElementSibling).toBe(screen.getByText('Organism Name'));
+  });
+
+  it('a value that arrives from the action is not an edit: no error once it is empty again', () => {
+    const at = (value: string) => (
+      <OrganismNameField value={value} onChange={() => {}} showAllErrors={false} action="x" />
+    );
+    const { rerender } = render(at(''));
+    rerender(at('Reef'));
+    rerender(at(''));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

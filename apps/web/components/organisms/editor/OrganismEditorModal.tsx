@@ -30,6 +30,7 @@ import AgingToggleField from './AgingToggleField';
 import AddRuleButton from './AddRuleButton';
 import RulesEditor from './RulesEditor';
 import PreviewPanel from './PreviewPanel';
+import AiTriggerButton from './ai/AiTriggerButton';
 import LazyAiTabPanel from './ai/LazyAiTabPanel';
 import UsageIndicator, { type UsageIndicatorHandle } from './UsageIndicator';
 import EditorUnsavedChangesDialog from './EditorUnsavedChangesDialog';
@@ -52,6 +53,7 @@ import { saveFailureMessage } from '@/lib/saveFailureMessage';
 import { ORGANISM_DELETE_GONE, saveOutcomeMessage } from '@/lib/organisms/saveOutcome';
 import { useAiSession } from '@/lib/designer/aiSession';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
+import { useNameSuggestions } from '@/lib/designer/useNameSuggestions';
 import { useInertBackground } from '@/lib/useInertBackground';
 import {
   PROTECTED_DELETE_MESSAGE,
@@ -171,9 +173,9 @@ export interface OrganismEditorModalProps extends OrganismEditorLifecycleProps {
    * The LLM designer port (Decision L.3), from the page boundary's one `createDesigner()`. Never the
    * HTTP client, never `createDesigner()` called from here.
    *
-   * ⚠️ Declared and not read yet: Story 8.8's Suggest names is its first reader (the ✨ AI tab reads
-   * `availability` below, never the port). Required all the same, so that a page mounting the Editor
-   * without a port is a compile error, not a feature that is silently missing there.
+   * Read by the ✨ actions' hooks (`useNameSuggestions`); the ✨ AI tab reads `availability` below,
+   * never the port. Required, so that a page mounting the Editor without a port is a compile error,
+   * not a feature that is silently missing there.
    */
   designer: OrganismDesigner;
   /**
@@ -499,6 +501,7 @@ export default function OrganismEditorModal({
   library,
   battleSummaries,
   organisms,
+  designer,
   availability,
   onRequestDelete,
   deleteError = null,
@@ -506,7 +509,10 @@ export default function OrganismEditorModal({
 }: OrganismEditorModalProps) {
   // The ✨ AI tab's history and which side tab shows (RFC-009 Decision 10). Beside the draft, never on
   // it: neither is saved, and neither makes the Editor dirty.
-  const { tab, turns, hasNew, aiOpened, selectTab } = useAiSession();
+  const session = useAiSession();
+  const { tab, turns, hasNew, aiOpened, selectTab } = session;
+  // The ✨ AI panel's chunk failed, which lasts until a reload: no result could be shown.
+  const [panelFailed, setPanelFailed] = useState(false);
   // The lazy-initialiser form, so the factory runs once per mount, not once per render — reading
   // `library` exactly once, at mount, for the M6 default-colour seed (FD9). One typed object that
   // grows a field per story (FD3), never one `useState` per field.
@@ -645,6 +651,15 @@ export default function OrganismEditorModal({
   // A functional update, so `setDominance` below cannot clobber a name change that landed in the
   // same batch.
   const setName = useCallback((name: string) => setDraft((d) => ({ ...d, name })), []);
+  const nameSuggestions = useNameSuggestions({
+    designer,
+    availability,
+    session,
+    draft,
+    libraryNames: others.map((entry) => entry.name),
+    panelFailed,
+    onPick: setName,
+  });
   const setDescription = useCallback(
     (description: string) => setDraft((d) => ({ ...d, description })),
     [],
@@ -1153,6 +1168,14 @@ export default function OrganismEditorModal({
                       value={draft.name}
                       onChange={setName}
                       showAllErrors={saveAttempted}
+                      action={
+                        <AiTriggerButton
+                          label="Suggest names"
+                          variant="icon"
+                          block={nameSuggestions.block}
+                          onTrigger={nameSuggestions.request}
+                        />
+                      }
                     />
                     <OrganismDescriptionField
                       value={draft.description}
@@ -1246,6 +1269,13 @@ export default function OrganismEditorModal({
                     active={tab === 'ai'}
                     availability={availability}
                     turns={turns}
+                    suggestNames={{
+                      block: nameSuggestions.block,
+                      onRequest: nameSuggestions.request,
+                    }}
+                    onPickName={nameSuggestions.pick}
+                    currentName={draft.name}
+                    onLoadFailed={() => setPanelFailed(true)}
                   />
                 }
                 sideTab={tab}
