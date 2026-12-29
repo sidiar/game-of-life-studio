@@ -242,6 +242,19 @@ export function createThinnedOrganism(): Organism {
 }
 
 /**
+ * A Born rule that asks for a living cell, and a Survive rule no neighbourhood can meet (E8).
+ */
+export function createMisreadOrganism(): Organism {
+  return organism('fact-misread', 'Misread', [
+    rule('misread-born', 'born', [ALIVE, neighbors('eq', 3)]),
+    rule('misread-survive', 'survive', [
+      ALIVE,
+      { property: 'neighborCount', operator: 'gt', pattern: 8 },
+    ]),
+  ]);
+}
+
+/**
  * The user's edited copy of the built-in: same id, one rule more on other organisms, and one on
  * `conways-classic`, which is itself.
  */

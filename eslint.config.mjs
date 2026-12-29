@@ -196,18 +196,18 @@ const runnerModuleBan = (regex) => ({
     'of every route. `facts/types` and `facts/canonicalFactValue` are the two exceptions.',
 });
 
-// The counting companion (RFC-009 Decision 6, Story 8.10): its three files, by any path that ends on
+// The counting companion (RFC-009 Decision 6, Stories 8.10 and 8.11): its four files, by any path that ends on
 // one of them, and the subpath they ship from. Matching the last segment covers `./strategy/./x`,
 // `.//x` and `../strategy/x/../y` alike.
 const ANALYSIS_MODULE_PATH =
-  '(^|/)(strategyAnalysis|threePhaseAnalysis|compileCountingSession)(\\.[a-z]+)?$' +
+  '(^|/)(strategyAnalysis|threePhaseAnalysis|threePhaseRuleChecks|compileCountingSession)(\\.[a-z]+)?$' +
   '|^@gol/simulation/analysis(/|$)';
 const ANALYSIS_MODULE_BAN = {
   regex: ANALYSIS_MODULE_PATH,
   message:
     'The counting companion ships from `@gol/simulation/analysis` only (RFC-009 Decision 10): it ' +
     'reaches all three phases, so one import of it on the main barrel puts them in first-load JS. ' +
-    'Outside its three files only tests import it. Its types are in `facts/types`.',
+    'Outside its four files only tests import it. Its types are in `facts/types`.',
 };
 
 // @gol/designer's import bans (RFC-009 Decision 2), shared by the two blocks that cover its files:
@@ -546,13 +546,16 @@ export default tseslint.config(
     },
   },
 
-  // The counting companion's own three files import each other.
+  // The counting companion's own four files import each other.
   //
   // ⚠️ After the block above and carrying its other bans: this list replaces that one.
   {
-    files: ['strategyAnalysis', 'threePhaseAnalysis', 'compileCountingSession'].map(
-      (name) => `packages/simulation/src/strategy/${name}.ts`,
-    ),
+    files: [
+      'strategyAnalysis',
+      'threePhaseAnalysis',
+      'threePhaseRuleChecks',
+      'compileCountingSession',
+    ].map((name) => `packages/simulation/src/strategy/${name}.ts`),
     rules: {
       'no-restricted-imports': [
         'error',

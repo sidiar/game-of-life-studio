@@ -123,11 +123,16 @@ export interface CountingStep extends FactRunStep {
 /**
  * What a strategy offers beside its step, because only the strategy knows which rule decided a cell
  * (RFC-009 Decision 6). Declared here, with its consumer, as `FactRunStep` is: this layer imports no
- * strategy code. Story 8.11 adds the rule checks to it.
+ * strategy code.
  */
 export interface StrategyAnalysis {
   /** Steps exactly as the strategy does, and counts each rule whose action applied. */
   createCountingStep(organisms: readonly FactRunOrganism[], rng: Rng): CountingStep;
+  /**
+   * The warnings that hold only under this strategy's precedence (RFC-009 Decision 7).
+   * `selfId` is the organism's own library id, or null for a draft that has none yet.
+   */
+  checkRules(rules: SurvivalRules, selfId: string | null): RuleWarning[];
 }
 
 export interface BehaviourRunInput {

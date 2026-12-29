@@ -17,7 +17,7 @@
 //   - RFC-009 Decision 10, from the package's side: nothing in packages/simulation outside the
 //     runner imports it, the main barrel and the two facts modules it exports from included (Story
 //     8.9's review).
-//   - RFC-009 Decision 10, the counting companion: `@gol/simulation/analysis` and its three files are
+//   - RFC-009 Decision 10, the counting companion: `@gol/simulation/analysis` and its four files are
 //     reached by `import()` from apps/web, by tests, and by nothing else (Story 8.10).
 //
 // A boundary rule that matches nothing passes CI forever, and a rule that matches one escape shape
@@ -65,7 +65,12 @@ const NON_READ_POINTS = [
 ];
 const FACTS_IMPORT = `import { a } from '@gol/simulation/facts';\nexport const q = a;\n`;
 const ANALYSIS_IMPORT = `import { a } from '@gol/simulation/analysis';\nexport const q = a;\n`;
-const ANALYSIS_FILES = ['strategyAnalysis', 'threePhaseAnalysis', 'compileCountingSession'];
+const ANALYSIS_FILES = [
+  'strategyAnalysis',
+  'threePhaseAnalysis',
+  'threePhaseRuleChecks',
+  'compileCountingSession',
+];
 const STRATEGY_DIR = 'packages/simulation/src/strategy';
 const DESIGNER_TEST = 'packages/designer/src/__boundary_probe__.test.ts';
 
@@ -249,9 +254,14 @@ const BOUNDARIES = [
     name: 'facts boundary (RFC-009 Decision 6)',
     file: 'packages/simulation/src/facts/__boundary_probe__.ts',
     block: 'the packages/simulation/src/facts/ block',
-    minReject: 27,
-    minAccept: 6,
+    minReject: 28,
+    minAccept: 7,
     mustReject: [
+      [
+        'the three-phase rule checks from the fact rule checks',
+        `import { a } from '../strategy/threePhaseRuleChecks';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/ruleChecks.ts',
+      ],
       [
         'the active strategy',
         `import { a } from '../strategy/threePhaseStep';\nexport const q = a;\n`,
@@ -342,6 +352,11 @@ const BOUNDARIES = [
     ],
     mustAccept: [
       [
+        'the subject space from the fact rule checks',
+        `import { a } from '../gol/ruleSubjects';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/ruleChecks.ts',
+      ],
+      [
         'a shared test helper in a test',
         `import { a } from '../testSupport/goldenBattles';\nexport const q = a;\n`,
         'packages/simulation/src/facts/__boundary_probe__.test.ts',
@@ -393,11 +408,12 @@ const BOUNDARIES = [
     name: 'fact runner off the main barrel (RFC-009 Decision 10)',
     file: 'packages/simulation/src/__boundary_probe__.ts',
     block: 'the two packages/simulation/src/ blocks that carry `runnerModuleBan`',
-    minReject: 24,
+    minReject: 25,
     minAccept: 8,
     mustReject: [
       ['a re-export of the entry', `export { a } from './facts';\n`],
       ['a star re-export of the entry', `export * from './facts/index';\n`],
+      ['a re-export of the rule checks', `export { a } from './facts/ruleChecks';\n`],
       ['a re-export of the runner', `export { a } from './facts/behaviourRun';\n`],
       ['an import of the soup', `import { a } from './facts/soup';\nexport const q = a;\n`],
       [
@@ -514,8 +530,8 @@ const BOUNDARIES = [
     file: 'packages/simulation/src/__boundary_probe__.ts',
     block:
       'the packages/simulation/src/, apps/web or packages/designer/src/ block that bans the analysis modules',
-    minReject: 40,
-    minAccept: 13,
+    minReject: 50,
+    minAccept: 16,
     mustReject: [
       // The main barrel, each file under each spelling that resolves to it.
       ...ANALYSIS_FILES.flatMap((name) => [
@@ -546,7 +562,12 @@ const BOUNDARIES = [
         'packages/simulation/src/facts/__boundary_probe__.ts',
       ],
       ['a shared test helper', `import { a } from './testSupport/x';\nexport const q = a;\n`],
-      // The three files have a block of their own, which must carry the older bans.
+      [
+        'the fact rule checks from the companion entry',
+        `import { a } from '../facts/ruleChecks';\nexport const q = a;\n`,
+        `${STRATEGY_DIR}/strategyAnalysis.ts`,
+      ],
+      // The four files have a block of their own, which must carry the older bans.
       ...ANALYSIS_FILES.flatMap((name) => [
         [
           `the fact runner from ${name}`,
@@ -615,6 +636,16 @@ const BOUNDARIES = [
         `import type { A } from '../facts/types';\nexport type Q = A;\n`,
         `${STRATEGY_DIR}/${name}.ts`,
       ]),
+      [
+        'the rule checks from the companion',
+        `import { a } from './threePhaseRuleChecks';\nexport const q = a;\n`,
+        `${STRATEGY_DIR}/threePhaseAnalysis.ts`,
+      ],
+      [
+        'the subject space from the companion',
+        `import { a } from '../gol/ruleSubjects';\nexport const q = a;\n`,
+        `${STRATEGY_DIR}/threePhaseRuleChecks.ts`,
+      ],
       ['the companion types on the barrel', `export type { A } from './facts/types';\n`],
       ['the session compile on the barrel', `export { a } from './session/compileEvaluators';\n`],
       [
