@@ -4,7 +4,7 @@ baseline_commit: 3ce52deaf8df7bddbddc8eabf50711463829d605
 
 # Story 8.8: Suggest Names in the Editor
 
-Status: in-progress
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -82,7 +82,7 @@ Dismissed, for the record of what was looked at: findings that follow the story'
 
 Closing code review of 2026-12-29 (Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor, on the whole diff, with the commit that implemented the owner's answers, `b7be6ef`, read first). The code does what each of the thirteen answers says, every quoted sentence character for character; no old sentence is left in the app, its tests or the specs. 1 `decision-needed`, 12 `patch` (all applied), 2 `defer`, 15 dismissed.
 
-- [ ] [Review][Decision] A monthly cap reached on the last day of a month is called "its limit for today" — Question 1's answer gives the sentence for a cap that ends within a day as "✨ AI has reached its limit for today and is resting until tomorrow." The client tells the two caps apart by `retryAfterSeconds` alone (`restingUntil`, `designerCopy.ts`), and on a month's last UTC day the monthly cap also ends within a day, so it gets that sentence: "until tomorrow" is true, "for today" names the wrong limit. Before the answer the sentence promised only the day, and was true both ways; the comment that said so is corrected and points here. Not a reopening of the answer: a case its rule does not cover. Reached only when the monthly cap is hit on the last day of the month. Options: (a) keep, accepted as rare; (b) the within-a-day sentence names no period: "✨ AI has reached its limit and is resting until tomorrow."; (c) the endpoint says which cap was reached, and the client words it from that (a change to `@gol/designer` and the Worker, so a story of its own; (a) or (b) holds until then).
+- [x] [Review][Decision] A monthly cap reached on the last day of a month is called "its limit for today" — Question 1's answer gives the sentence for a cap that ends within a day as "✨ AI has reached its limit for today and is resting until tomorrow." The client tells the two caps apart by `retryAfterSeconds` alone (`restingUntil`, `designerCopy.ts`), and on a month's last UTC day the monthly cap also ends within a day, so it gets that sentence: "until tomorrow" is true, "for today" names the wrong limit. Before the answer the sentence promised only the day, and was true both ways; the comment that said so is corrected and points here. Not a reopening of the answer: a case its rule does not cover. Reached only when the monthly cap is hit on the last day of the month. Options: (a) keep, accepted as rare; (b) the within-a-day sentence names no period: "✨ AI has reached its limit and is resting until tomorrow."; (c) the endpoint says which cap was reached, and the client words it from that (a change to `@gol/designer` and the Worker, so a story of its own; (a) or (b) holds until then). **Decided (Sidiar, 2026-12-29): (a)**, keep the sentence, accepted as rare.
 - [x] [Review][Patch] Escape on a blocked ✨ whose reason is empty was swallowed with no tooltip showing — the answer's change dropped the `title === ''` guard; reachable by type only, no block built today has an empty reason [apps/web/components/organisms/editor/ai/AiTriggerButton.tsx:113]
 - [x] [Review][Patch] `restingUntil`'s comment said the rule "is true both ways", which the new sentences made false (the decision above) [apps/web/lib/designer/designerCopy.ts:15]
 - [x] [Review][Patch] The e2e check "Escape is the tooltip's first" could not fail — the draft is unsaved there, so an Escape that reached the Editor would open its prompt and leave the dialog visible, and MUI's Tooltip closes on Escape by itself. It now asserts that no prompt shows after the first Escape and that it does after the second [apps/web/e2e/suggestNames.spec.ts:227]
@@ -510,6 +510,7 @@ Claude Opus 5.6 (`claude-opus-5-6`)
 - 2026-12-28: Code review (Fable 5.2): 8 patches applied, 5 items deferred, 4 decisions left open for the owner. Status `in-progress` until they are answered.
 - 2026-12-29: The owner answered the nine questions and the review's four decisions; implemented (copy, `too_many_conditions`, settle and rethrow, Escape only while disabled). Status `review`.
 - 2026-12-29: Closing code review (Fable 5.2): 12 patches applied, 2 items deferred, 1 decision left open for the owner. Status `in-progress` until it is answered.
+- 2026-12-29: The owner answered it: the sentence stays. Status `done`.
 
 Dev Model: opus   # architecture-shaping: the first ✨ action through the UI; the action-hook shape, the shared "too large to send" predicate, the trigger-block order, the disabled-with-reason control and the events helper are picked here, and Stories 8.13, 8.17 and 8.18 build on them
 Proposed lane gate: none

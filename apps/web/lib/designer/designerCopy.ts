@@ -14,7 +14,7 @@ const DAY_SECONDS = 86_400;
  *
  * The daily cap ends within a day and the monthly one later. On the last day of a month both end
  * tomorrow, and the endpoint does not say which cap it was: "until tomorrow" is true both ways,
- * "for today" is not when it was the monthly one (open for the owner, Story 8.8's closing review).
+ * "for today" is not when it was the monthly one (accepted as rare, owner decision 2026-12-29).
  * A failure may come without its time, and then no day is promised.
  */
 function restingUntil(retryAfterSeconds: number | undefined): string {

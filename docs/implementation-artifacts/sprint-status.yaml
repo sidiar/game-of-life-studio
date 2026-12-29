@@ -210,7 +210,7 @@ development_status:
   8-5-eval-suite-names-model-pin: done
   8-6-browser-client-injected-port: done
   8-7-the-ai-tab: done
-  8-8-suggest-names-in-the-editor: in-progress
+  8-8-suggest-names-in-the-editor: done
   8-9-fact-runner: backlog
   8-10-rule-firing-analysis-rival-run: backlog
   8-11-rule-checks: backlog
