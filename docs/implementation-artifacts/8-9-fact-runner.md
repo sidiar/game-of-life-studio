@@ -360,3 +360,18 @@ Modified:
 
 Dev Model: opus   # architecture-shaping: picks the runner's step seam, the `GridFacts`/protocol split, the canonical form and the repo's first subpath export, which Stories 8.10, 8.11, 8.13 and 8.14 build on
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 19s | 19s | 16 | 6,725 | 9,313 | 478,471 | 494,525 |
+| Step 1 — create | fable-5-2 | 1 | 8m 19s | 8m 19s | 88 | 111,700 | 489,001 | 4,892,127 | 5,492,916 |
+| Step 2 — implement | opus-5-6 | 1 | 16m 11s | 16m 11s | 148 | 109,846 | 680,802 | 10,663,256 | 11,454,052 |
+| Step 3 — review + PR | fable-5-2 | 4 | 28m 56s | 28m 56s | 222 | 201,203 | 917,264 | 11,216,712 | 12,335,401 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 44 | 15,584 | 27,703 | 1,297,310 | 1,340,641 |
+| **Total (create → PR ready)** | | 6 | **53m 45s** | 53m 45s | 474 | 429,474 | 2,096,380 | 27,250,566 | **29,776,894** |
+
+Run started 2026-12-29 13:28 CET; wall clock runs to the point the run stopped for the owner's review. No idle gaps were excluded; Active and Wall clock agree. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
