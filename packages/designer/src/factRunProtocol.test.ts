@@ -40,7 +40,10 @@ describe('FACT_RUN_RIVAL', () => {
   });
 });
 
-describe('the real runner under the real protocol', () => {
+// The real protocol is 600 generations of 50×30, 1200 with the rival run, and coverage instruments
+// every cell of it: the rival-run test took 3.7 s locally and 5.3 s on CI's runner, past Vitest's 5 s
+// default (PR #130's first run). The budget is widened for these runs, not for the file.
+describe('the real runner under the real protocol', { timeout: 30_000 }, () => {
   // Built here, not imported: @gol/test-utils depends on this package.
   const SEEDS: FactRunOrganism = {
     id: 'seeds',
