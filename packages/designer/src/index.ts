@@ -60,6 +60,8 @@ export {
   NAME_SUGGESTION_COUNT,
 } from './limits';
 
+export { FACT_RUN_PROTOCOL } from './factRunProtocol';
+
 export { DESIGN_PATH, STATUS_PATH } from './routes';
 
 export { utf8ByteLength } from './utf8ByteLength';

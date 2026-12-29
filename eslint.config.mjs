@@ -142,6 +142,92 @@ const endpointImportBoundary = [
   rules: { 'no-restricted-imports': ['error', { patterns: endpointImportBans(bans) }] },
 }));
 
+// The facts layer's import bans (RFC-009 Decision 6), shared by the two blocks that cover its files:
+// `no-restricted-imports` does not merge across flat-config blocks.
+const FACTS_LAYER_BANS = [
+  {
+    // The directory as a path SEGMENT, wherever it appears, so `./../strategy/x` and
+    // `../grid/../strategy/x` are caught like the plain form.
+    regex: '(^|/)(strategy(?!/rng$)|session|loop)(/|$)',
+    message:
+      'src/facts/ never imports strategy, session or loop code (RFC-009 Decision 6): the ' +
+      'runner receives its step as `CreateFactRunStep`. Only ../strategy/rng is allowed.',
+  },
+  {
+    // The barrel under every spelling: `..` and `../index`, a path that ends on a `..` segment, a
+    // `.` segment after the first (`../.`, `.././index`), two levels up (`../../src`, which leaves
+    // the layer's package directory and comes back), an empty segment (`..//index`: no pattern
+    // above sees past it, and no import needs one), and the package's own name.
+    regex:
+      '(^|/)\\.\\.(/|/index(\\.[a-z]+)?)?$|/\\.(/|$)|//|(^|/)\\.\\./\\.\\.(/|$)|^@gol/simulation(/|$)',
+    message:
+      "src/facts/ never imports the package's own barrel: it re-exports the strategy " +
+      '(RFC-009 Decision 6), and it would pull the engine into the facts chunk.',
+  },
+];
+
+// The fact runner's modules: everything under `facts/` but the two files the main barrel exports
+// from. Matches `./facts`, `./facts/index`, `../facts/behaviourRun` and `@gol/simulation/facts`.
+// ⚠️ Whatever follows `facts/` is banned unless it is exactly one of the two names. This was one
+// segment (`[^/]*`) until the second review of Story 8.9, and `./facts/./soup`, `./facts//soup`,
+// `./facts/types/../soup` and any future `./facts/sub/x` re-exported the runner with lint green.
+const RUNNER_MODULE_PATH = '(^|/)facts(/(?!(types|canonicalFactValue)$).*)?$';
+// From inside the layer the runner is a sibling (`./soup`) or the entry itself as a bare `.`
+// (`facts/index.ts`): any but those two names.
+const RUNNER_SIBLING_PATH = '^\\.(/(?!(types|canonicalFactValue)$)|$)';
+const runnerModuleBan = (regex) => ({
+  regex,
+  message:
+    'The fact runner ships from `@gol/simulation/facts` only (RFC-009 Decision 10): the main ' +
+    'barrel, and the modules it exports from, never import it, or it lands in the first-load JS ' +
+    'of every route. `facts/types` and `facts/canonicalFactValue` are the two exceptions.',
+});
+
+// A test file is exempt from a runner ban, so a source file that imports one would reach the runner
+// through it with lint green. For the source blocks that carry such a ban, never for their tests.
+const TEST_FILE_BAN = {
+  regex: '\\.(test|spec)(\\.[a-z]+)?$',
+  message:
+    'Source never imports a test file: tests are exempt from the fact-runner ban (RFC-009 ' +
+    'Decision 10), so the import would carry the runner, and Vitest, into whatever imports this.',
+};
+
+// @gol/designer's import bans (RFC-009 Decision 2), shared by the two blocks that cover its files:
+// `no-restricted-imports` does not merge across flat-config blocks.
+const DESIGNER_IMPORT_BANS = [
+  {
+    group: ['@gol/*', '!@gol/domain', '!@gol/simulation'],
+    message:
+      '@gol/designer may depend on @gol/domain and @gol/simulation only (RFC-009 ' +
+      'Decision 2). @gol/test-utils depends on this package, so importing it back is a ' +
+      'dependency cycle; build test fixtures locally.',
+  },
+  {
+    group: ['@anthropic-ai/*', 'openai', 'openai/*'],
+    message:
+      'No provider SDK in @gol/designer (RFC-009 Decision 2): this package is in the ' +
+      "browser's dependency tree. The provider client lives in apps/designer-endpoint.",
+  },
+  {
+    // Any `..` path segment, wherever it appears (see the engine block's comment on
+    // './../' specifiers). The package keeps its sources flat in src/, so no legitimate
+    // import needs one.
+    regex: '(^|/)\\.\\.($|/)',
+    message:
+      'A relative path out of packages/designer/src reaches code this package may not ' +
+      'depend on without tripping the package-name bans above. Import by package name.',
+  },
+];
+// Source files only, with `TEST_FILE_BAN`. The `!@gol/simulation` exception above lets the subpath
+// through as well.
+const DESIGNER_RUNNER_BAN = {
+  group: ['@gol/simulation/facts', '@gol/simulation/facts/**'],
+  message:
+    '@gol/designer source never imports the fact runner (RFC-009 Decision 10): apps/web imports ' +
+    "this package statically, so the runner would land in a route's first-load JS. Take the " +
+    'measurement as a parameter; types and `canonicalFactValue` are on `@gol/simulation`.',
+};
+
 export default tseslint.config(
   {
     // Build artefacts, caches, and generated files are never linted. next-env.d.ts
@@ -276,6 +362,15 @@ export default tseslint.config(
                 'RFC-009 Decision 1): the key and the spend cap cannot live in a page. The app ' +
                 'reaches the designer through the injected OrganismDesigner port only.',
             },
+            {
+              // This rule does not see `import()`, and here that is the mechanism, not a hole: a
+              // dynamic import is the one way app code may reach the runner.
+              group: ['@gol/simulation/facts', '@gol/simulation/facts/**'],
+              message:
+                "The fact runner stays out of every route's first-load JS (RFC-009 Decision 10): " +
+                "load it with `import('@gol/simulation/facts')` on first use. Its types, " +
+                '`canonicalFactValue` and the active step are on `@gol/simulation`.',
+            },
           ],
         },
       ],
@@ -343,6 +438,82 @@ export default tseslint.config(
     },
   },
 
+  // Import boundary: the facts layer (packages/simulation/src/facts/) RECEIVES its step and never
+  // imports the three-phase code (RFC-009 Decision 6). An import of `threePhaseStep` or
+  // `compileSession` here compiles and measures the same facts today; it is Story 8.10's counting
+  // step, or a second strategy, that would then be silently ignored. `../strategy/rng` is allowed: a
+  // generic seedable generator, not strategy code. Tests are exempt: they need the active step.
+  //
+  // ⚠️ An independent block: not the engine block above, which bans every parent path.
+  {
+    files: ['packages/simulation/src/facts/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: FACTS_LAYER_BANS }],
+      // no-restricted-imports cannot see `import()` (see the engine block above), and the layer is
+      // synchronous: there is no legitimate dynamic import here, so the syntax is banned outright.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression',
+          message:
+            'No dynamic import() in src/facts/: no-restricted-imports cannot see it, so it would ' +
+            'reach the strategy past the ban above (RFC-009 Decision 6).',
+        },
+        {
+          // `type X = import('../strategy/threePhaseStep').Y` is neither of the two forms above.
+          selector: 'TSImportType',
+          message:
+            'No import() type in src/facts/: no-restricted-imports cannot see it, so it would ' +
+            'name the strategy past the ban above (RFC-009 Decision 6). Use `import type`.',
+        },
+        ...nextPublicReadBans(),
+      ],
+    },
+  },
+
+  // The two facts modules the main barrel exports from (types, and the canonical form the
+  // designer's validators compare with) import no other module of the layer: one import of the
+  // runner here puts it on the barrel every route imports statically (RFC-009 Decision 10).
+  //
+  // ⚠️ After the facts block and carrying its bans: `no-restricted-imports` does not merge.
+  {
+    files: [
+      'packages/simulation/src/facts/types.ts',
+      'packages/simulation/src/facts/canonicalFactValue.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...FACTS_LAYER_BANS,
+            runnerModuleBan(`${RUNNER_MODULE_PATH}|${RUNNER_SIBLING_PATH}`),
+          ],
+        },
+      ],
+    },
+  },
+
+  // The same rule from the other side: nothing else in the package imports the runner, the main
+  // barrel first of all. Only `@gol/simulation/facts` exports it, and `apps/web` reaches that entry
+  // by `import()` (the apps/web block above). The bundle gate would not notice: the runner is
+  // smaller than its growth allowance. Tests are exempt. `src/engine/` keeps its own, stricter block.
+  {
+    files: ['packages/simulation/src/**/*.ts'],
+    ignores: [
+      'packages/simulation/src/facts/**',
+      'packages/simulation/src/engine/**',
+      '**/*.test.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [runnerModuleBan(RUNNER_MODULE_PATH), TEST_FILE_BAN] },
+      ],
+    },
+  },
+
   // Import boundary: @gol/designer is the contract the browser, the endpoint and the eval suite
   // share (RFC-009 Decision 2). It may reach @gol/domain and @gol/simulation and nothing else of
   // ours, and never a provider SDK: the package is in apps/web's dependency tree, so a provider
@@ -352,7 +523,8 @@ export default tseslint.config(
   // relative-path ban below keeps this package from reaching into apps/.
   //
   // Test files are NOT exempt (unlike the apps/web blocks): a test that imports @gol/test-utils
-  // creates the same package edge as source does.
+  // creates the same package edge as source does. The one exception is the fact runner, in the
+  // block after this one.
   //
   // ⚠️ A FOURTH, independent block. Do not merge it into the engine block above: that one bans
   // every @gol/* import, this one allows two, and their failure messages cite different rules.
@@ -362,30 +534,7 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              group: ['@gol/*', '!@gol/domain', '!@gol/simulation'],
-              message:
-                '@gol/designer may depend on @gol/domain and @gol/simulation only (RFC-009 ' +
-                'Decision 2). @gol/test-utils depends on this package, so importing it back is a ' +
-                'dependency cycle; build test fixtures locally.',
-            },
-            {
-              group: ['@anthropic-ai/*', 'openai', 'openai/*'],
-              message:
-                'No provider SDK in @gol/designer (RFC-009 Decision 2): this package is in the ' +
-                "browser's dependency tree. The provider client lives in apps/designer-endpoint.",
-            },
-            {
-              // Any `..` path segment, wherever it appears (see the engine block's comment on
-              // './../' specifiers). The package keeps its sources flat in src/, so no legitimate
-              // import needs one.
-              regex: '(^|/)\\.\\.($|/)',
-              message:
-                'A relative path out of packages/designer/src reaches code this package may not ' +
-                'depend on without tripping the package-name bans above. Import by package name.',
-            },
-          ],
+          patterns: [...DESIGNER_IMPORT_BANS, DESIGNER_RUNNER_BAN, TEST_FILE_BAN],
         },
       ],
       // no-restricted-imports cannot see `import()` (see the engine block above). The contract is
@@ -427,6 +576,16 @@ export default tseslint.config(
         })),
       ],
     },
+  },
+
+  // The designer's tests may import the fact runner: `factRunProtocol.test.ts` runs the real one
+  // under the real protocol, and a test reaches no bundle. Only `no-restricted-imports` is set here,
+  // so the block above keeps its other rules on them.
+  //
+  // ⚠️ After that block and carrying its other import bans: this list replaces that one.
+  {
+    files: ['packages/designer/src/**/*.test.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: DESIGNER_IMPORT_BANS }] },
   },
 
   // apps/designer-endpoint (RFC-009, Decision L.2): a Cloudflare Worker, pure TS, no React. Without

@@ -53,3 +53,14 @@ export type {
   FakeDesignerMethod,
   FakeDesignerScript,
 } from './fakeDesigner';
+
+// Organisms with a known behaviour, for the fact runner's measured cases (Story 8.9).
+export {
+  createFloodOrganism,
+  createLongLivedConway,
+  createPhoenixOrganism,
+  createRulelessOrganism,
+  createSeedsOrganism,
+  createSparseOrganism,
+  createStatueOrganism,
+} from './factFixtures';
