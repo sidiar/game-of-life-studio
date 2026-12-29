@@ -37,6 +37,16 @@ describe('canonicalFactValue', () => {
     expect(() => canonicalFactValue('maxAge', {} as never)).toThrow('non-negative integer');
   });
 
+  it('refuses a per-seed value that is no array, or has a hole', () => {
+    expect(() => canonicalFactValue('extinction', 'none' as never)).toThrow('one value per seed');
+    expect(() => canonicalFactValue('oscillation', null as never)).toThrow('one value per seed');
+    expect(() => canonicalFactValue('extinction', new Array(2))).toThrow('non-negative integer');
+    // eslint-disable-next-line no-sparse-arrays -- the hole is the case
+    expect(() => canonicalFactValue('oscillation', [2, , 3] as never)).toThrow(
+      'non-negative integer',
+    );
+  });
+
   it.each(['ruleFired', 'toString', 'constructor'])('refuses the unknown fact %s', (fact) => {
     expect(() => canonicalFactValue(fact as never, 'stable' as never)).toThrow('unknown fact');
   });
@@ -61,5 +71,6 @@ describe('factValuesEqual', () => {
   it('never calls two broken values equal', () => {
     expect(() => factValuesEqual('trend', undefined as never, undefined as never)).toThrow();
     expect(() => factValuesEqual('maxAge', NaN, NaN)).toThrow();
+    expect(() => factValuesEqual('extinction', new Array(2), new Array(2))).toThrow();
   });
 });

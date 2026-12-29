@@ -156,9 +156,10 @@ const FACTS_LAYER_BANS = [
   {
     // The barrel under every spelling: `..` and `../index`, a path that ends on a `..` segment, a
     // `.` segment after the first (`../.`, `.././index`), two levels up (`../../src`, which leaves
-    // the layer's package directory and comes back), and the package's own name.
+    // the layer's package directory and comes back), an empty segment (`..//index`: no pattern
+    // above sees past it, and no import needs one), and the package's own name.
     regex:
-      '(^|/)\\.\\.(/|/index(\\.[a-z]+)?)?$|/\\.(/|$)|(^|/)\\.\\./\\.\\.(/|$)|^@gol/simulation(/|$)',
+      '(^|/)\\.\\.(/|/index(\\.[a-z]+)?)?$|/\\.(/|$)|//|(^|/)\\.\\./\\.\\.(/|$)|^@gol/simulation(/|$)',
     message:
       "src/facts/ never imports the package's own barrel: it re-exports the strategy " +
       '(RFC-009 Decision 6), and it would pull the engine into the facts chunk.',
@@ -167,9 +168,13 @@ const FACTS_LAYER_BANS = [
 
 // The fact runner's modules: everything under `facts/` but the two files the main barrel exports
 // from. Matches `./facts`, `./facts/index`, `../facts/behaviourRun` and `@gol/simulation/facts`.
-const RUNNER_MODULE_PATH = '(^|/)facts(/(?!(types|canonicalFactValue)$)[^/]*)?$';
-// From inside the layer the runner is a sibling (`./soup`): any but those two.
-const RUNNER_SIBLING_PATH = '^\\./(?!(types|canonicalFactValue)$)';
+// ⚠️ Whatever follows `facts/` is banned unless it is exactly one of the two names. This was one
+// segment (`[^/]*`) until the second review of Story 8.9, and `./facts/./soup`, `./facts//soup`,
+// `./facts/types/../soup` and any future `./facts/sub/x` re-exported the runner with lint green.
+const RUNNER_MODULE_PATH = '(^|/)facts(/(?!(types|canonicalFactValue)$).*)?$';
+// From inside the layer the runner is a sibling (`./soup`) or the entry itself as a bare `.`
+// (`facts/index.ts`): any but those two names.
+const RUNNER_SIBLING_PATH = '^\\.(/(?!(types|canonicalFactValue)$)|$)';
 const runnerModuleBan = (regex) => ({
   regex,
   message:
@@ -177,6 +182,15 @@ const runnerModuleBan = (regex) => ({
     'barrel, and the modules it exports from, never import it, or it lands in the first-load JS ' +
     'of every route. `facts/types` and `facts/canonicalFactValue` are the two exceptions.',
 });
+
+// A test file is exempt from a runner ban, so a source file that imports one would reach the runner
+// through it with lint green. For the source blocks that carry such a ban, never for their tests.
+const TEST_FILE_BAN = {
+  regex: '\\.(test|spec)(\\.[a-z]+)?$',
+  message:
+    'Source never imports a test file: tests are exempt from the fact-runner ban (RFC-009 ' +
+    'Decision 10), so the import would carry the runner, and Vitest, into whatever imports this.',
+};
 
 // @gol/designer's import bans (RFC-009 Decision 2), shared by the two blocks that cover its files:
 // `no-restricted-imports` does not merge across flat-config blocks.
@@ -204,7 +218,8 @@ const DESIGNER_IMPORT_BANS = [
       'depend on without tripping the package-name bans above. Import by package name.',
   },
 ];
-// Source files only. The `!@gol/simulation` exception above lets the subpath through as well.
+// Source files only, with `TEST_FILE_BAN`. The `!@gol/simulation` exception above lets the subpath
+// through as well.
 const DESIGNER_RUNNER_BAN = {
   group: ['@gol/simulation/facts', '@gol/simulation/facts/**'],
   message:
@@ -445,6 +460,13 @@ export default tseslint.config(
             'No dynamic import() in src/facts/: no-restricted-imports cannot see it, so it would ' +
             'reach the strategy past the ban above (RFC-009 Decision 6).',
         },
+        {
+          // `type X = import('../strategy/threePhaseStep').Y` is neither of the two forms above.
+          selector: 'TSImportType',
+          message:
+            'No import() type in src/facts/: no-restricted-imports cannot see it, so it would ' +
+            'name the strategy past the ban above (RFC-009 Decision 6). Use `import type`.',
+        },
         ...nextPublicReadBans(),
       ],
     },
@@ -485,7 +507,10 @@ export default tseslint.config(
       '**/*.test.ts',
     ],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [runnerModuleBan(RUNNER_MODULE_PATH)] }],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [runnerModuleBan(RUNNER_MODULE_PATH), TEST_FILE_BAN] },
+      ],
     },
   },
 
@@ -509,7 +534,7 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [...DESIGNER_IMPORT_BANS, DESIGNER_RUNNER_BAN],
+          patterns: [...DESIGNER_IMPORT_BANS, DESIGNER_RUNNER_BAN, TEST_FILE_BAN],
         },
       ],
       // no-restricted-imports cannot see `import()` (see the engine block above). The contract is

@@ -4,7 +4,7 @@ baseline_commit: 5bf1a1281bcf9a6a4d59314f708a1626760bcd5e
 
 # Story 8.9: Fact Runner
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -70,6 +70,21 @@ Code review of 2026-12-29 (Blind Hunter, Edge Case Hunter, Acceptance Auditor; r
 - [x] [Review][Patch] The app boundary had no probe under `apps/web/app/`, the files the rule is about. Two added (a page, the root layout) [scripts/check-engine-boundary.mjs]
 - [x] [Review][Defer] ↪ Stories 8.13 and 8.14: a cell that lives through the whole run under an age literal of 200 or more measures a plain `maxAge` of 200 [packages/simulation/src/facts/factDefinitions.ts:98] — deferred, a reading for the stories that word and compare it
 - [x] [Review][Defer] ↪ Story 8.13: the three-phase code stays out of the battle routes' first-load JS only because `createActiveFactRunStep` is a function declaration, and nothing gates it [packages/simulation/src/strategy/factRunStep.ts:19] — deferred, no mechanical guard fits inside the bundle gate's allowance
+
+Second code review of 2026-12-29, on `b8c8a24` and `241b188`, which no one had reviewed (Blind Hunter, Edge Case Hunter, Acceptance Auditor; reviewer model Fable, the owner's decision implemented by Opus). 0 `decision-needed`, 8 `patch` (all applied), 4 `defer`, 5 dismissed. Option (a) is implemented as decided: the runner ban is on designer source only, the test block drops that one ban and nothing else (a per-file diff of the effective `no-restricted-*` rules between `5bf1a12` and HEAD shows none lost), and the only importer is `factRunProtocol.test.ts`. The first review's eight patches hold: 16 of 17 mutated configs fail `boundary:check` with the right message (the 17th is the fourth patch below), and the roster-copy, per-seed generator and fill tests each fail without their guard. Every escape below was seen to pass lint on `241b188` and, where it matters, to resolve under the package's own tsconfig; 14 of the new reject probes fail against that commit's config.
+
+- [x] [Review][Patch] The main-barrel ban of the first review matched one path segment after `facts/`: `./facts/./behaviourRun`, `./facts//soup`, `./facts/types/../soup` and any future `./facts/sub/x` re-exported the runner from the barrel with lint and `boundary:check` green. Whatever follows `facts/` is now banned unless it is exactly `types` or `canonicalFactValue`; five probes [eslint.config.mjs, `RUNNER_MODULE_PATH`]
+- [x] [Review][Patch] `facts/types.ts` and `facts/canonicalFactValue.ts`, which the barrel exports from, could import the runner's entry as a bare `'.'` (it resolves to `facts/index.ts`); the sibling pattern needed `./`. Closed, with `../facts/types/../soup` from the same files; three probes [eslint.config.mjs, `RUNNER_SIBLING_PATH`]
+- [x] [Review][Patch] The facts layer's barrel ban, "under every spelling", missed an empty segment: `'..//index'` and `'..//'` resolve to the package barrel. Any `//` is banned in the layer; two probes [eslint.config.mjs, `FACTS_LAYER_BANS`]
+- [x] [Review][Patch] The block for the two barrel-exported facts modules replaces the facts block's list, and only one of the two bans it must carry was probed: with the barrel ban deleted from it, `boundary:check` stayed green. Two probes (`..` and `@gol/simulation` from those files) and one accept case [scripts/check-engine-boundary.mjs]
+- [x] [Review][Patch] `type Q = import('../strategy/threePhaseStep').A` was accepted in `facts/`, where `import type` from the same module is rejected: `TSImportType` is neither form the block saw. Banned as in the designer block; one probe [eslint.config.mjs, the facts block]
+- [x] [Review][Patch] The gap the implementer of `241b188` left open: designer source could import one of its own `*.test.ts` files, which are exempt from the runner ban. Lint and `tsc` accepted it (the tsconfig includes tests, `exports` points at source, `apps/web` transpiles the package); only the build or the bundle gate might have objected, to Vitest, by accident. Source in `packages/designer` and in `packages/simulation` outside `facts/` and `engine/` no longer imports a `*.test` or `*.spec` file; five probes and one accept case (a test may import a test) [eslint.config.mjs, `TEST_FILE_BAN`]
+- [x] [Review][Patch] `canonicalFactValue` wrote a per-seed array with holes as `[null,null]`, so two such values compared equal, the failure the first review's patch closed for the other shapes; a value that is no array threw a bare `TypeError`. Both are refused with the function's own error. Not reachable from parsed JSON, only from a code-built array [packages/simulation/src/facts/canonicalFactValue.ts:35]
+- [x] [Review][Patch] The File List omitted `docs/implementation-artifacts/deferred-work.md`, which the first review changed [this file]
+- [x] [Review][Defer] `apps/web` source reaches the runner statically by a relative path (`'../../../packages/simulation/src/facts'`) or `require()`, past a ban that names packages only [eslint.config.mjs, the `apps/web` import block] — deferred, pre-existing: every ban in that block (`@gol/test-utils` first) has the same two holes
+- [x] [Review][Defer] `packages/domain` and `packages/persistence`, which routes import statically, can import `@gol/simulation/facts` (or any undeclared workspace package: the symlink resolves) with lint green [eslint.config.mjs] — deferred, pre-existing: no rule checks imports against a package's declared dependencies
+- [x] [Review][Defer] A `.tsx`, `.mts` or `.cts` file under `packages/*/src` is not linted at all, so it passes every boundary there [eslint.config.mjs:239] — deferred, pre-existing
+- [x] [Review][Defer] ↪ Story 8.10: "an organism edited between two slices cannot mix" is kept by the injected step, not by the runner. `createBehaviourRun` hands the caller's organism to `createStep`; the copy is in `createActiveFactRunStep` only, and the test that covers it replaces `survivalRules` instead of mutating a rule in place [packages/simulation/src/facts/behaviourRun.ts:54] — deferred, the counting step that replaces the default must make the same copy
 
 ## Dev Notes
 
@@ -344,6 +359,7 @@ New:
 
 Modified:
 
+- `docs/implementation-artifacts/deferred-work.md`
 - `docs/implementation-artifacts/sprint-status.yaml`
 - `docs/project-context.md`
 - `eslint.config.mjs`
@@ -359,6 +375,7 @@ Modified:
 - 2026-12-29: Story 8.9 implemented: the fact runner, its protocol, the canonical form and two lint boundaries. Status: review.
 - 2026-12-29: Code review: 8 patches applied (canonical form refuses a broken trend and an unknown fact; the facts lint block's barrel and `import()` escapes closed; the runner kept off the main barrel by lint; `createSoup` checks its fill; the step copies its roster; two tests and two probes added). 2 items deferred, 1 decision left to the owner (Review Findings). `npm run ci:dev` exit 0 after the patches, `bundle:check` ±0.0 KB on all six routes. Status: in-progress.
 - 2026-12-29: The owner decided the open item, option (a); implemented (designer source may not import the fact runner, its tests may; 14 reject probes added, the accept probe moved to a test path). Every stage of `npm run ci:dev` exit 0, `bundle:check` ±0.0 KB on all six routes, 365 e2e passed and 1 skipped on Chromium. Status: review.
+- 2026-12-29: Second code review, of the first review's patches and the owner decision's implementation: 8 patches applied (the main-barrel ban took one path segment after `facts/`; the two barrel-exported facts modules could import the entry as `'.'`; an empty segment passed the facts barrel ban; `import()` types banned in `facts/`; source may not import a test file, the gap `241b188` left; a per-seed array with holes compared equal; two probes for an unprobed ban; the File List). 4 items deferred, three of them older than this story; no decision open. `npm run ci:dev` exit 0 on the patched tree: `bundle:check` ±0.0 KB on all six routes, `bench:check` within budget, 508 simulation tests, 365 e2e passed and 1 skipped on Chromium. Status: done.
 
 Dev Model: opus   # architecture-shaping: picks the runner's step seam, the `GridFacts`/protocol split, the canonical form and the repo's first subpath export, which Stories 8.10, 8.11, 8.13 and 8.14 build on
 Proposed lane gate: none

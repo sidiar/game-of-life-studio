@@ -238,7 +238,8 @@ a run that matches zero test files now fails, in all four workspaces.
   which routes import statically, never imports it outside `*.test.ts`: take the measurement as a
   parameter (Story 8.9, owner decision 2026-12-29). Never re-export the
   runner from the main barrel, which routes import statically, and import nothing of it into
-  `facts/types.ts` or `facts/canonicalFactValue.ts`, which the barrel exports from. All of it is
+  `facts/types.ts` or `facts/canonicalFactValue.ts`, which the barrel exports from. Tests are exempt
+  from these bans, so source in either package never imports a `*.test.ts` file. All of it is
   lint-enforced and probed by `npm run boundary:check`. The runner's types, `canonicalFactValue`
   and `createActiveFactRunStep` are on the main barrel.
 

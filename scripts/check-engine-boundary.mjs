@@ -92,8 +92,8 @@ const BOUNDARIES = [
     name: 'designer boundary (RFC-009 Decision 2)',
     file: 'packages/designer/src/__boundary_probe__.ts',
     block: 'the packages/designer/src/ block, or the block for its tests',
-    minReject: 21,
-    minAccept: 6,
+    minReject: 24,
+    minAccept: 7,
     mustReject: [
       [
         'test-utils import (a package cycle)',
@@ -124,6 +124,10 @@ const BOUNDARIES = [
         'the fact runner by relative path',
         `import { a } from '../../simulation/src/facts';\nexport const q = a;\n`,
       ],
+      // A test file is exempt from the runner ban, so source must not reach the runner through one.
+      ['a side-effect import of a test file', `import './factRunProtocol.test';\n`],
+      ['a re-export of a test file', `export * from './factRunProtocol.test';\n`],
+      ['a test file by file name', `import { a } from './x.test.ts';\nexport const q = a;\n`],
       // A test may import the runner and nothing else besides: the block that exempts it replaces the
       // source block's import list, so each of that list's bans is probed again on a test path.
       [
@@ -169,6 +173,11 @@ const BOUNDARIES = [
       ],
       ['zod', `import { z } from 'zod';\nexport const q = z;\n`],
       ['sibling module', `import { a } from './limits';\nexport const q = a;\n`],
+      [
+        'a test helper in a test',
+        `import { a } from './helpers.test';\nexport const q = a;\n`,
+        DESIGNER_TEST,
+      ],
     ],
   },
   {
@@ -235,7 +244,7 @@ const BOUNDARIES = [
     name: 'facts boundary (RFC-009 Decision 6)',
     file: 'packages/simulation/src/facts/__boundary_probe__.ts',
     block: 'the packages/simulation/src/facts/ block',
-    minReject: 19,
+    minReject: 22,
     minAccept: 5,
     mustReject: [
       [
@@ -291,6 +300,18 @@ const BOUNDARIES = [
         `export const f = () => import('../strategy/threePhaseStep');\n`,
       ],
       ['a dynamic import of the barrel', `export const f = () => import('..');\n`],
+      [
+        'the barrel behind an empty segment',
+        `import { a } from '..//index';\nexport const q = a;\n`,
+      ],
+      [
+        'the barrel directory behind an empty segment',
+        `import { a } from '..//';\nexport const q = a;\n`,
+      ],
+      [
+        'a type-level import() of the strategy',
+        `export type Q = import('../strategy/threePhaseStep').A;\n`,
+      ],
     ],
     mustAccept: [
       ['the seeded generator', `import { a } from '../strategy/rng';\nexport const q = a;\n`],
@@ -340,8 +361,8 @@ const BOUNDARIES = [
     name: 'fact runner off the main barrel (RFC-009 Decision 10)',
     file: 'packages/simulation/src/__boundary_probe__.ts',
     block: 'the two packages/simulation/src/ blocks that carry `runnerModuleBan`',
-    minReject: 12,
-    minAccept: 7,
+    minReject: 24,
+    minAccept: 8,
     mustReject: [
       ['a re-export of the entry', `export { a } from './facts';\n`],
       ['a star re-export of the entry', `export * from './facts/index';\n`],
@@ -352,6 +373,19 @@ const BOUNDARIES = [
         `import { a } from './facts/factDefinitions';\nexport const q = a;\n`,
       ],
       ['the entry by package name', FACTS_IMPORT],
+      // More than one segment after `facts/`: the pattern matched one, and these got through.
+      ['the runner behind a . segment', `export { a } from './facts/./behaviourRun';\n`],
+      ['the soup behind an empty segment', `export { a } from './facts//soup';\n`],
+      ['the soup through an allowed module', `export { a } from './facts/types/../soup';\n`],
+      ['a module in a directory under facts/', `export { a } from './facts/checks/ruleChecks';\n`],
+      ['the entry by a trailing slash', `export * from './facts/';\n`],
+      // A test is exempt, so it must not be a way in.
+      ['a test file', `export * from './facts/behaviourRun.test';\n`],
+      [
+        'a test file from the strategy',
+        `import { a } from './factRunStep.test';\nexport const q = a;\n`,
+        'packages/simulation/src/strategy/__boundary_probe__.ts',
+      ],
       [
         'the runner from the strategy',
         `import { a } from '../facts/seedRun';\nexport const q = a;\n`,
@@ -378,11 +412,38 @@ const BOUNDARIES = [
         `import { a } from './soup';\nexport const q = a;\n`,
         'packages/simulation/src/facts/types.ts',
       ],
-      // This block replaces the facts block's list for the two files, so it must carry its bans.
+      // The entry itself is a bare `.` from inside the layer.
+      [
+        'the entry as . from the canonical form',
+        `import { a } from '.';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+      [
+        'the entry as . from the types',
+        `export * from '.';\n`,
+        'packages/simulation/src/facts/types.ts',
+      ],
+      [
+        'the soup through an allowed sibling',
+        `import { a } from '../facts/types/../soup';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+      // This block replaces the facts block's list for the two files, so it must carry its bans:
+      // both of them, the strategy and the barrel.
       [
         'the strategy from the canonical form',
         `import { a } from '../strategy/threePhaseStep';\nexport const q = a;\n`,
         'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+      [
+        'the barrel from the canonical form',
+        `import { a } from '..';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
+      [
+        'the barrel by package name from the types',
+        `import { a } from '@gol/simulation';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/types.ts',
       ],
     ],
     mustAccept: [
@@ -408,6 +469,11 @@ const BOUNDARIES = [
         'the runner in a test',
         `import { a } from '../facts/behaviourRun';\nexport const q = a;\n`,
         'packages/simulation/src/strategy/__boundary_probe__.test.ts',
+      ],
+      [
+        'the canonical form from the types',
+        `import type { A } from './canonicalFactValue';\nexport type Q = A;\n`,
+        'packages/simulation/src/facts/types.ts',
       ],
     ],
   },

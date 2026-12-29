@@ -34,8 +34,12 @@ function canonicalTrend(value: TrendValue): string {
 
 /** Seed order is kept: entry i belongs to seed i. */
 function canonicalPerSeed(values: readonly (number | 'none')[]): string {
+  if (!Array.isArray(values)) {
+    throw new Error(`canonicalFactValue: expected one value per seed, got ${String(values)}`);
+  }
+  // `Array.from` and not `map`: `map` skips a hole, and JSON then writes it as `null`.
   return JSON.stringify(
-    values.map((value) => (value === 'none' ? value : canonicalInteger(value))),
+    Array.from(values, (value) => (value === 'none' ? value : canonicalInteger(value))),
   );
 }
 
