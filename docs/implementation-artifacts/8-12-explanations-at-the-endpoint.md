@@ -386,7 +386,7 @@ Claude Opus 5.6 (claude-opus-5-6)
   - **Revision of `explain@1` between runs 1 and 2 (FD12), hash `3a6c4075…`:** report 1's E6 answer said "2 or 3 neighbors", the stale summary's numbers, where the condition says 2 to 4. The case passed in code; its review line forbids it. The system text now says to take a rule's numbers from its conditions. E6 said "2 to 4" in runs 2, 3 and 4.
   - 7.3, on the numbers so far: no `max_tokens` stop, the largest output is 739 of 4,096, and the slowest request that got an answer took 6,520 ms, both calls included. Nothing to change yet; ticked when the runs are complete.
   - For Sidiar's reading of the prose, two sentences that say more than their tag: E8 "slowly disappeared" (report 2; it was gone by generation 3) and E2 "double its size" (report 3; the definition of growing is one and a half times).
-- **Task 8 not started:** it runs on Task 7's final code, which is not settled while a failing run can still lead to a revision. No deploy and no live request was made, so the development Worker is as Story 8.4 left it.
+- **Task 8 not started:** it runs on Task 7's final code, which is not settled while a failing run can still lead to a revision. No deploy and no live request was made: this story has not touched the development Worker, and which version it runs has not been read yet.
 - Full `ci:dev` was last run at `c0cfcc0`; since the revision, the endpoint's tests, typecheck and lint of `src/`. Task 9 runs it again.
 
 ### File List
