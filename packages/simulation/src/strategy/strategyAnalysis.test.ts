@@ -7,6 +7,7 @@ import {
   gridFromPattern,
   placePattern,
 } from '@gol/test-utils';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { FactRunOrganism } from '../facts/types';
 import { cloneGrid, createGrid, gridFromDense } from '../grid/grid';
@@ -22,7 +23,9 @@ import {
   ORDINARY_BIRTH,
   tiedTwins,
 } from '../testSupport/goldenBattles';
+import { twoOrganismsArb } from '../testSupport/ruleArbitraries';
 import { activeStrategyAnalysis } from './strategyAnalysis';
+import { createRng } from './rng';
 import { activeStrategy } from './threePhaseStep';
 
 const LEGEND = { '.': 0, X: 1, A: 1, P: 2, C: 3 };
@@ -68,5 +71,34 @@ describe('activeStrategyAnalysis (AR-41)', () => {
       actual = destination;
       expect(actual).toEqual(expected);
     }
+  });
+
+  // The goldens are nine hand-picked battles. This is the same claim on rosters and grids nobody
+  // picked: random rules, Dominances close enough to tie, and tie-breaks drawn alike on both sides.
+  it('steps exactly as activeStrategy on random rosters and grids', () => {
+    const [width, height] = [6, 5];
+    const cells = fc.array(fc.integer({ min: 0, max: 2 }), {
+      minLength: width * height,
+      maxLength: width * height,
+    });
+    let occupiedAfter = 0;
+    fc.assert(
+      fc.property(twoOrganismsArb, cells, fc.integer(), (roster, occupant, seed) => {
+        const deps = { ...compileSession(roster), organisms: roster, rng: createRng(seed) };
+        const counting = activeStrategyAnalysis.createCountingStep(roster, createRng(seed));
+        let expected = createGrid(width, height);
+        expected.occupant.set(occupant);
+        let actual = cloneGrid(expected);
+        for (let cycle = 0; cycle < 4; cycle++) {
+          expected = activeStrategy(expected, createGrid(width, height), deps);
+          actual = counting.step(actual, createGrid(width, height));
+          expect(actual).toEqual(expected);
+        }
+        occupiedAfter += actual.occupant.filter((cell) => cell !== 0).length;
+      }),
+      { seed: 810, numRuns: 300 },
+    );
+    // Not a comparison of empty grids.
+    expect(occupiedAfter).toBeGreaterThan(0);
   });
 });

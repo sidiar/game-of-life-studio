@@ -11,6 +11,7 @@ import type {
   FactMeasurementInput,
   MeasuredFacts,
   RunFacts,
+  StrategyAnalysis,
 } from './types';
 
 /** Every seed's step counted the same rules, so the first record has all the keys. */
@@ -39,11 +40,16 @@ export function createFactMeasurement({
   const organismId = organism.id;
   const rivalId = rival.id;
 
+  // Called on the analysis, never detached from it: the contract is a method, and an implementation
+  // that reads `this` would otherwise throw here.
+  const createStep: StrategyAnalysis['createCountingStep'] = (organisms, rng) =>
+    analysis.createCountingStep(organisms, rng);
+
   // First: compiling validates the rules, and the lines below read them.
   const solo = planSeeds({
     protocol,
     roster: [organism],
-    createStep: analysis.createCountingStep,
+    createStep,
     share: (soup) => [soup],
   });
   const rules = ruleShapes(organism.survivalRules);
@@ -59,7 +65,7 @@ export function createFactMeasurement({
             ? { ...rival, id: reservedRivalId(organism.survivalRules, rivalId) }
             : rival,
         ],
-        createStep: analysis.createCountingStep,
+        createStep,
         share: (soup) => splitSoup(soup, rivalSplitSeed),
       })
     : [];

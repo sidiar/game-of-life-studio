@@ -142,6 +142,18 @@ const endpointImportBoundary = [
   rules: { 'no-restricted-imports': ['error', { patterns: endpointImportBans(bans) }] },
 }));
 
+// A test file is exempt from a runner ban, so a source file that imports one would reach the runner
+// through it with lint green. For the source blocks that carry such a ban, never for their tests.
+// ⚠️ Above `FACTS_LAYER_BANS`, which carries it: the facts blocks are outside the package-wide block
+// that has it, and `facts/types.ts` is on the main barrel (review of Story 8.10).
+const TEST_FILE_BAN = {
+  // `testSupport/` holds what several test files share (packages/simulation, Story 8.10).
+  regex: '\\.(test|spec)(\\.[a-z]+)?$|(^|/)testSupport(/|$)',
+  message:
+    'Source never imports a test file: tests are exempt from the fact-runner ban (RFC-009 ' +
+    'Decision 10), so the import would carry the runner, and Vitest, into whatever imports this.',
+};
+
 // The facts layer's import bans (RFC-009 Decision 6), shared by the two blocks that cover its files:
 // `no-restricted-imports` does not merge across flat-config blocks.
 const FACTS_LAYER_BANS = [
@@ -164,6 +176,7 @@ const FACTS_LAYER_BANS = [
       "src/facts/ never imports the package's own barrel: it re-exports the strategy " +
       '(RFC-009 Decision 6), and it would pull the engine into the facts chunk.',
   },
+  TEST_FILE_BAN,
 ];
 
 // The fact runner's modules: everything under `facts/` but the two files the main barrel exports
@@ -195,16 +208,6 @@ const ANALYSIS_MODULE_BAN = {
     'The counting companion ships from `@gol/simulation/analysis` only (RFC-009 Decision 10): it ' +
     'reaches all three phases, so one import of it on the main barrel puts them in first-load JS. ' +
     'Outside its three files only tests import it. Its types are in `facts/types`.',
-};
-
-// A test file is exempt from a runner ban, so a source file that imports one would reach the runner
-// through it with lint green. For the source blocks that carry such a ban, never for their tests.
-const TEST_FILE_BAN = {
-  // `testSupport/` holds what several test files share (packages/simulation, Story 8.10).
-  regex: '\\.(test|spec)(\\.[a-z]+)?$|(^|/)testSupport(/|$)',
-  message:
-    'Source never imports a test file: tests are exempt from the fact-runner ban (RFC-009 ' +
-    'Decision 10), so the import would carry the runner, and Vitest, into whatever imports this.',
 };
 
 // @gol/designer's import bans (RFC-009 Decision 2), shared by the two blocks that cover its files:

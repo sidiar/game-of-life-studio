@@ -322,4 +322,17 @@ describe('creation', () => {
     }
     expect(isRuleCompilationError(error)).toBe(true);
   });
+
+  it('calls createCountingStep on the analysis it was given, not detached from it', () => {
+    // The contract is a method: an analysis that reads its receiver must work for both runs.
+    const delegating = {
+      inner: activeStrategyAnalysis,
+      createCountingStep(this: { inner: StrategyAnalysis }, organisms, rng) {
+        return this.inner.createCountingStep(organisms, rng);
+      },
+    } satisfies StrategyAnalysis & { inner: StrategyAnalysis };
+    const run = start(createSurroundedConway(), {}, delegating);
+    run.advance(Infinity);
+    expect(run.facts()).toEqual(measure(createSurroundedConway()));
+  });
 });

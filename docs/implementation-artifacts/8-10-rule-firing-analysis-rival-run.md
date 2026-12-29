@@ -4,7 +4,7 @@ baseline_commit: acd37274d5934cf522bc8177a1f82f200847f09d
 
 # Story 8.10: Rule-Firing Analysis & Rival Run
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -57,6 +57,24 @@ so that the app can tell a user that a rule never fires.
   - [x] 7.4 `npm run ci:dev` green; redirect to a file and read `$?`.
   - [x] 7.5 `docs/project-context.md`: extend the `@gol/simulation/facts` bundle rule to `@gol/simulation/analysis`, in the same bullet. `docs/implementation-artifacts/deferred-work.md`: mark the "↪ Story 8.10" entry resolved, with the tests that cover it.
   - [x] 7.6 List the readings this story adds ("Readings" below, as implemented) in the Completion Notes, for the PR (RFC-009 Risk 6).
+
+### Review Findings
+
+Code review of 2026-12-29 (Blind Hunter, Edge Case Hunter, Acceptance Auditor; reviewer model Fable, dev model Opus). 0 `decision-needed`, 5 `patch` (all applied), 4 `defer`, 20 dismissed. No acceptance criterion is violated: AC1–AC7 each have code and a test that asserts them, FD1–FD13 hold item by item, and every row of "Measured cases" has a test. The dev record's deviations were checked: the strip gives 9 contested births and not 11 by arithmetic (an 11×3 grid with hard edges, the two end cells of the empty row have two neighbours), no assertion was weakened or dropped when the three existing test files moved their builders to `testSupport/`, and the relaxed `contentHash` assertion in `factFixtures.test.ts` still fails on a hash shared by two different rules. The six owner questions keep their defaults; the review found none that needs the owner before merge.
+
+**The first `ci:dev` failure, investigated.** The dev record read the `findByRole('dialog')` timeout in `BattlePage.createOrganism.test.tsx` as a load flake without looking further. It holds, and it is older than this story: with eight CPU-bound processes running beside it, the file alone fails every time, on this branch and on the base commit `acd3727` alike (a separate worktree with its own install; 6 runs of 6 on each, alternating), always the same test, "a click opens the editor in create mode", the first in the file to open the editor, with `Unable to find role="dialog" and name "Organism Editor"` at Testing Library's 1 s default. Without the load it passes on both. Nothing this story changes is in that test's module graph but inert additions (a constant in `@gol/designer`, fixtures in `@gol/test-utils`). Deferred below with the recipe.
+
+- [x] [Review][Patch] Source under `facts/` could import `testSupport/` and a `*.test.ts` file with lint green: `TEST_FILE_BAN` was in the package-wide block, which ignores `facts/**`, and not in `FACTS_LAYER_BANS`. `facts/types.ts` (on the main barrel) and `facts/index.ts` (the runner's entry) accepted `'../testSupport/goldenBattles'`, and a facts module accepted `'./factMeasurement.test'`, which imports the companion. `project-context.md` and the Completion Notes said "lint-enforced, with a probe"; the one probe was on `src/__boundary_probe__.ts`. The ban is now part of `FACTS_LAYER_BANS`, which both facts blocks carry; five reject probes and one accept probe (a facts test may import the helper), four of the five fail against the dev commit's config [eslint.config.mjs, `FACTS_LAYER_BANS`; scripts/check-engine-boundary.mjs]
+- [x] [Review][Patch] `packages/simulation/src/testSupport/` was inside the coverage `include`, so two test helpers sat in the per-file 90% floor and in the package's "100%". Excluded, as `*.test.ts` is: tests are the instrument [packages/simulation/vitest.config.ts:28]
+- [x] [Review][Patch] `createFactMeasurement` passed `analysis.createCountingStep` detached from its object, so a `StrategyAnalysis` whose method reads its receiver threw a `TypeError` at creation. The contract declares a method; it is now called on the analysis, with a test that fails on the detached form [packages/simulation/src/facts/factMeasurement.ts:45]
+- [x] [Review][Patch] "Steps exactly as `activeStrategy`" (AC2, RFC-009 Risk 4) rested on nine hand-picked goldens. A fast-check property now compares the two steps' grids, occupant and age, over four cycles on 300 random two-organism rosters and random grids, with tie-breaks seeded alike [packages/simulation/src/strategy/strategyAnalysis.test.ts:78]
+- [x] [Review][Patch] `strategyAnalysis.ts`'s header said no other module of the package imports it, "lint-enforced". True of static imports only (see the deferred item); the comment now says so [packages/simulation/src/strategy/strategyAnalysis.ts:4]
+- [x] [Review][Defer] `BattlePage.createOrganism.test.tsx` fails under CPU contention at `findByRole('dialog', { name: 'Organism Editor' })`'s 1 s default, on `main` as on this branch [apps/web/components/battle/BattlePage.createOrganism.test.tsx:121] — deferred, pre-existing: reproduced on `acd3727`
+- [x] [Review][Defer] A rule whose id is `__proto__` keeps its count through the whole measurement and loses it at `MeasuredFactsSchema`: `RuleFiredSchema` is a `z.record`, the parse succeeds and `ruleFired` comes back `{}` while `neverFired` may still name the id [packages/designer/src/factSchemas.ts] — deferred, pre-existing: the schema is Story 8.9's and "What NOT to build" keeps this story off it; ↪ Story 8.12, the first to parse measured facts
+- [x] [Review][Defer] Inside `packages/simulation`, `import('./strategy/strategyAnalysis')` and an `import()` type of it pass lint in source outside `facts/` and `engine/`: the block that bans the companion sets `no-restricted-imports` only. A lazy chunk, not first-load JS. The new subpath also joins two older entries: `packages/domain`, `packages/persistence` and `packages/test-utils` can import `@gol/simulation/analysis` undeclared, and `require('@gol/simulation/analysis')` passes in `apps/web` [eslint.config.mjs] — deferred, pre-existing: the fact-runner ban of Story 8.9 has the same shape in the same block
+- [x] [Review][Defer] The comment at the top of `factRunStep.test.ts` says every cell between the two lines has three neighbours; the two end cells have two, which is why the strip gives 9 births and FD12's "11" was wrong [packages/simulation/src/strategy/factRunStep.test.ts:10] — deferred, pre-existing: the story lists the file as not to be edited
+
+Dismissed, for the record of what was weighed (each is a reading the story made on purpose, or is answered by code outside the diff): a rule naming `conways-classic` in an organism whose own id is `conways-classic` triggers the rival run (FD9, reading 5; two layers objected that the same rules under another id get no `withRival`, and `behaviour-facts.md`'s sentence is the literal one the story follows); `needsRival` is "fired in the rival run only", whatever the rule's shape (FD11, and `behaviour-facts.md`'s own wording); the seed run observes the whole grid for `oscillation` and never stops at an empty one; `assertProtocol` checks `rivalSplitSeed` for a solo run too (the type requires it); a split may give one side no cell on a grid of a few cells, which the contract protocol cannot produce; `FACT_RUN_RIVAL` is the deep-frozen `CONWAYS_CLASSIC` itself.
 
 ## Dev Notes
 
@@ -407,6 +425,7 @@ Modified:
 - `packages/simulation/src/session/compileEvaluators.ts`
 - `packages/simulation/src/strategy/conflictGoldens.test.ts`
 - `packages/simulation/src/strategy/conwayGoldens.test.ts`
+- `packages/simulation/vitest.config.ts` (review)
 - `packages/test-utils/src/factFixtures.test.ts`
 - `packages/test-utils/src/factFixtures.ts`
 - `packages/test-utils/src/index.ts`
@@ -415,6 +434,7 @@ Modified:
 ### Change Log
 
 - 2026-12-29: Story 8.10 implemented: the three-phase analysis companion with its counting step, the rival run, the three rule lists, the canonical form of the rule facts, and the `@gol/simulation/analysis` subpath with its lint boundary. Status: review.
+- 2026-12-29: Code review: 5 patches applied (the facts layer may not import `testSupport/` or a test file, with six probes; `testSupport/` out of coverage; `createCountingStep` called on its analysis; a random-roster equality test against `activeStrategy`; one comment). 4 items deferred, three of them older than this story; no decision open. The first run's `findByRole('dialog')` failure reproduced on the base commit under load: a pre-existing flake, deferred. `npm run ci:dev` exit 0 on the patched tree. Status: done.
 
 Dev Model: opus   # architecture-shaping: defines the `StrategyAnalysis` companion Story 8.11 extends, the `MeasuredFacts` API Stories 8.12–8.14 consume, and a second subpath entry
 Proposed lane gate: none

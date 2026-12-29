@@ -249,8 +249,8 @@ const BOUNDARIES = [
     name: 'facts boundary (RFC-009 Decision 6)',
     file: 'packages/simulation/src/facts/__boundary_probe__.ts',
     block: 'the packages/simulation/src/facts/ block',
-    minReject: 22,
-    minAccept: 5,
+    minReject: 27,
+    minAccept: 6,
     mustReject: [
       [
         'the active strategy',
@@ -317,8 +317,35 @@ const BOUNDARIES = [
         'a type-level import() of the strategy',
         `export type Q = import('../strategy/threePhaseStep').A;\n`,
       ],
+      // Tests and `testSupport/` are exempt from these bans, so source importing one reaches the
+      // strategy, the companion and Vitest through it (review of Story 8.10).
+      [
+        'a shared test helper',
+        `import { a } from '../testSupport/goldenBattles';\nexport const q = a;\n`,
+      ],
+      ['a test file', `import { a } from './factMeasurement.test';\nexport const q = a;\n`],
+      [
+        'a shared test helper from the runner entry',
+        `import { a } from '../testSupport/goldenBattles';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/index.ts',
+      ],
+      [
+        'a shared test helper from the types the barrel exports',
+        `import { a } from '../testSupport/goldenBattles';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/types.ts',
+      ],
+      [
+        'a test file from the canonical form the barrel exports',
+        `import { a } from '../strategy/x.test';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/canonicalFactValue.ts',
+      ],
     ],
     mustAccept: [
+      [
+        'a shared test helper in a test',
+        `import { a } from '../testSupport/goldenBattles';\nexport const q = a;\n`,
+        'packages/simulation/src/facts/__boundary_probe__.test.ts',
+      ],
       ['the seeded generator', `import { a } from '../strategy/rng';\nexport const q = a;\n`],
       ['the grid layer', `import { a } from '../grid/grid';\nexport const q = a;\n`],
       ['sibling module', `import { a } from './types';\nexport const q = a;\n`],
