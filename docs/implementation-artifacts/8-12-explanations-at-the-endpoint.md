@@ -60,7 +60,7 @@ Epic context (epics.md, Epic 8): twelfth of 18 stories, fourth of the Explain sl
   - [x] 5.2 `npm run ci:dev`, redirected to a file, exit code echoed. **Green before Task 6.** Bundle: every `apps/web` route ±0.0 KB, baseline not refreshed (no app source imports the new code).
 - [x] **Task 6 — Commit and push the story branch** — FD12: a counting run needs a clean tree at a commit the remote holds.
 - [ ] **Task 7 — The live eval runs** (AC: 5) — "Live steps" below, FD12
-  - [ ] 7.1 Preflight: the key is set (never echoed); `npm run check:schemas -w @gol/designer-endpoint -- explain` once (the changed format against the real API).
+  - [x] 7.1 Preflight: the key is set (never echoed); `npm run check:schemas -w @gol/designer-endpoint -- explain` once (the changed format against the real API).
   - [ ] 7.2 Full runs of `--cases E` until three consecutive passes at one commit, or the budget ends. Every report is kept.
   - [ ] 7.3 `explain@1`'s `maxTokens`, `callTimeoutMs` and `minCallMs` checked against the reports' largest output and slowest request; a change is a revision (FD12).
   - [ ] 7.4 Record in Completion Notes: each run's file, commit, verdict, repairs, tokens, cost, slowest request, largest output-token count; total paid requests and calls; the pin's state.
@@ -370,6 +370,24 @@ Claude Opus 5.6 (claude-opus-5-6)
 - Addition to the listed files: `scripts/check-engine-boundary.mjs` probes FD9's ban in its five scopes, and that `eval/` may import both entries.
 - `npm run ci:dev` exit 0. Every `apps/web` route ±0.0 KB, baseline not refreshed.
 - Not written, because they need Task 8: the README checklist rows and figures, RFC-009 Decision 1's sentence, and the B and C figures in `deferred-work.md`'s "Body B's CPU overage".
+- **Task 7, open (2026-12-29): stopped on the network, not on the budget. No three consecutive passes yet; `explain@1` is not pinned.** The orchestrator's instruction was to stop after two runs failed on connect timeouts; runs 1 and 4 did.
+  - Preflight: the key is set; `npm ls --all` exits 0; `check:schemas -- explain` accepted the format (1,534 input and 206 output tokens, about 5,128 micro-USD at the version's prices).
+  - Runs, all `--cases E`, reports in `eval-reports/explain@1/`:
+
+    | Report | Commit | Verdict | Repairs | Tokens in / out | Known cost (micro-USD) | Slowest request | Largest output |
+    |---|---|---|---|---|---|---|---|
+    | `2026-12-29-1` | `27ee9a9` | FAIL 8/9 (E1 `timeout`, 7,823 ms, no tokens) | E11 | 37,311 / 4,367 | 118,292 (+ 1 unknown) | 7,823 ms | 637 |
+    | `2026-12-29-2` | `aab4551` | PASS, counts | E6 | 42,160 / 5,025 | 134,570 | 5,849 ms | 736 |
+    | `2026-12-29-3` | `aab4551` | PASS, counts | E6 | 42,145 / 4,883 | 133,120 | 6,520 ms | 739 |
+    | `2026-12-29-4` | `aab4551` | FAIL 8/9 (E1 `timeout`, 7,822 ms, no tokens) | E11 | 38,052 / 4,635 | 122,454 (+ 1 unknown) | 7,822 ms | 709 |
+
+  - Used: 36 requests and 40 model calls in the runs, plus the format check: 41 calls, 0.514 USD known. The two calls that timed out have no known cost. Left: 4 runs.
+  - The network: free TCP connects to `api.anthropic.com:443` timed out in 1 of 5 before the runs and 3 of 20 after run 4, each at about 7.8 s, the latency of both failed cases; `api.cloudflare.com:443` connected 20 of 20. So the two failures are read as connects that never opened, as in Story 8.5; the failing call's own error was not captured. Both hit E1, the first case of a run. No other case failed in any run.
+  - **Revision of `explain@1` between runs 1 and 2 (FD12), hash `3a6c4075…`:** report 1's E6 answer said "2 or 3 neighbors", the stale summary's numbers, where the condition says 2 to 4. The case passed in code; its review line forbids it. The system text now says to take a rule's numbers from its conditions. E6 said "2 to 4" in runs 2, 3 and 4.
+  - 7.3, on the numbers so far: no `max_tokens` stop, the largest output is 739 of 4,096, and the slowest request that got an answer took 6,520 ms, both calls included. Nothing to change yet; ticked when the runs are complete.
+  - For Sidiar's reading of the prose, two sentences that say more than their tag: E8 "slowly disappeared" (report 2; it was gone by generation 3) and E2 "double its size" (report 3; the definition of growing is one and a half times).
+- **Task 8 not started:** it runs on Task 7's final code, which is not settled while a failing run can still lead to a revision. No deploy and no live request was made, so the development Worker is as Story 8.4 left it.
+- Full `ci:dev` was last run at `c0cfcc0`; since the revision, the endpoint's tests, typecheck and lint of `src/`. Task 9 runs it again.
 
 ### File List
 
@@ -408,6 +426,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - apps/designer-endpoint/test/scriptedFetch.ts
 - docs/implementation-artifacts/8-12-explanations-at-the-endpoint.md (new)
 - docs/implementation-artifacts/deferred-work.md
+- docs/implementation-artifacts/eval-reports/explain@1/2026-12-29-1.md to -4.md (new)
 - docs/implementation-artifacts/sprint-status.yaml
 - docs/project-context.md
 - eslint.config.mjs
@@ -425,6 +444,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 
 - 2026-12-29: Tasks 1–6 implemented (validator, `explain@1`, eval group E, measurement build, docs). Tasks 7–9 open.
 - 2026-12-29: group E's hand-built organisms renamed to neutral names, seven hashes re-pinned (owner-approved).
+- 2026-12-29: `explain@1` revised once (rule numbers come from the conditions); four eval runs, two passes and two connect timeouts; Task 7 open.
 
 Dev Model: opus   # architecture-shaping: the tag-validation semantics Story 8.13 renders, the first engine-measured eval group (the pattern Stories 8.15 and 8.18 build on) and the per-type measurement stub are picked here; it also carries paid live runs and a live CPU stop rule
 Proposed lane gate: none
