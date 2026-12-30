@@ -691,10 +691,14 @@ export default function OrganismEditorModal({
     selfId: subjectId,
     runId,
   });
-  const ruleNumbers = useMemo(
-    () => new Map(draft.survivalRules.map(({ id }, index) => [id, index + 1])),
-    [draft.survivalRules],
-  );
+  const ruleNumbers = useMemo(() => {
+    // The first rule of an id, the one `showRule` finds: an imported organism may repeat an id.
+    const numbers = new Map<string, number>();
+    draft.survivalRules.forEach(({ id }, index) => {
+      if (!numbers.has(id)) numbers.set(id, index + 1);
+    });
+    return numbers;
+  }, [draft.survivalRules]);
   const setColorToken = useCallback(
     (colorToken: string) => setDraft((d) => ({ ...d, colorToken })),
     [],

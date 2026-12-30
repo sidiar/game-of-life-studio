@@ -111,6 +111,34 @@ async function collectingUnhandled(body: (unhandled: ReturnType<typeof vi.fn>) =
   }
 }
 
+/**
+ * The real tools, with the measurement's slices counted: `firstSlice` resolves inside the first
+ * `advance`, so what a test does next happens between two slices, where only the signal stops the run.
+ */
+async function runStoppedAfterItsFirstSlice() {
+  const real = await loadFactTools();
+  let slices = 0;
+  let reached = () => {};
+  const firstSlice = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  vi.mocked(loadFactTools).mockResolvedValueOnce({
+    ...real,
+    createFactMeasurement: (input) => {
+      const measurement = real.createFactMeasurement(input);
+      return {
+        ...measurement,
+        advance: (generations) => {
+          slices += 1;
+          reached();
+          return measurement.advance(generations);
+        },
+      };
+    },
+  });
+  return { firstSlice, slices: () => slices };
+}
+
 describe('useExplanation: request', () => {
   it('opens the tab with both turns before any promise settles (AC1)', async () => {
     const { result, unmount } = mount(held, { draft: { ...SHADOWED, name: ' ' } });
@@ -265,7 +293,7 @@ describe('useExplanation: every other end', () => {
     expect(reportBudgetExhausted.mock.calls).toEqual([[3600]]);
   });
 
-  it('a request over the limits is measured and never sent', async () => {
+  it('more warnings than a request takes: nothing is measured and nothing is sent', async () => {
     const survivalRules = Array.from({ length: 50 }, (_, i) => ({
       ...createNewRuleDraft(`r${i}`),
       conditions: [
@@ -273,11 +301,15 @@ describe('useExplanation: every other end', () => {
       ],
       payload: { summary: '', action: 'die' as const },
     }));
+    const real = await loadFactTools();
+    const createFactMeasurement = vi.fn(real.createFactMeasurement);
+    vi.mocked(loadFactTools).mockResolvedValueOnce({ ...real, createFactMeasurement });
     const { ask, settled, last, port } = mount(held, { draft: { ...SHADOWED, survivalRules } });
     ask();
     await settled();
     expect(last().explanation).toEqual({ state: 'not_sent' });
     expect(last().warnings).toHaveLength(51);
+    expect(createFactMeasurement).not.toHaveBeenCalled();
     expect(port).not.toHaveBeenCalled();
   });
 
@@ -363,11 +395,22 @@ describe('useExplanation: every other end', () => {
     expect(reportBudgetExhausted).not.toHaveBeenCalled();
   });
 
-  it('an unmount during the measurement sends no request', async () => {
+  it('an unmount before the tools have loaded sends no request', async () => {
     const { ask, port, unmount } = mount(held);
     ask();
     unmount();
     await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(port).not.toHaveBeenCalled();
+  });
+
+  it('an unmount during the measurement stops the run and sends no request', async () => {
+    const run = await runStoppedAfterItsFirstSlice();
+    const { ask, port, unmount } = mount(held);
+    ask();
+    await run.firstSlice;
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(run.slices()).toBe(1);
     expect(port).not.toHaveBeenCalled();
   });
 
@@ -378,6 +421,22 @@ describe('useExplanation: every other end', () => {
     expect(last().explanation).toEqual({ state: 'failed', outcome: 'unavailable' });
     expect(result.current.explanation.block).toEqual({ kind: 'panel_failed' });
     await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(port).not.toHaveBeenCalled();
+  });
+
+  it('a panel that fails during the measurement stops the run and keeps the warnings', async () => {
+    const run = await runStoppedAfterItsFirstSlice();
+    const { ask, last, rerender, port } = mount(held);
+    ask();
+    await run.firstSlice;
+    rerender({ panelFailed: true });
+    expect(last()).toEqual({
+      kind: 'explanation',
+      warnings: WARNINGS,
+      explanation: { state: 'failed', outcome: 'unavailable' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(run.slices()).toBe(1);
     expect(port).not.toHaveBeenCalled();
   });
 });

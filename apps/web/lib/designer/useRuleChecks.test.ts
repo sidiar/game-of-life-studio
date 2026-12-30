@@ -8,6 +8,9 @@ import type { AiTriggerBlock } from './useNameSuggestions';
 import { RULE_CHECK_PAUSE_MS, useRuleChecks } from './useRuleChecks';
 
 vi.mock('./factTools', () => ({ loadFactTools: vi.fn() }));
+// WebCrypto answers off the fake clock, after a real time nothing here can wait for exactly. The
+// checks are a mock, so the hashes are read by nobody.
+vi.mock('@/lib/organisms/ruleContentHash', () => ({ ruleContentHash: async () => 'hash' }));
 
 const SHADOWED: OrganismDraft = organismDraftFrom(createShadowedOrganism(), () =>
   crypto.randomUUID(),
@@ -42,12 +45,12 @@ const mount = (initialProps: Props = {}) =>
       useRuleChecks({ active, block, draft, selfId: 'self', runId: 'self' }),
     { initialProps },
   );
-/** `ms` of timers, then real time: the rules are hashed by WebCrypto, off the fake clock. */
+/** `ms` of timers, then one real task: every promise of a check has settled by its end. */
 const realSetTimeout = setTimeout;
 const pass = (ms: number) =>
   act(async () => {
     vi.advanceTimersByTime(ms);
-    await new Promise((resolve) => realSetTimeout(resolve, 20));
+    await new Promise((resolve) => realSetTimeout(resolve, 0));
   });
 const ready = (rules: number) => ({
   state: 'ready',
@@ -138,5 +141,38 @@ describe('useRuleChecks', () => {
     const { result } = mount();
     await pass(0);
     expect(result.current).toEqual({ state: 'failed', reason: REASON });
+  });
+
+  it('checks that throw are a state too, and the error is still unhandled', async () => {
+    const listeners = process.listeners('unhandledRejection');
+    process.removeAllListeners('unhandledRejection');
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      checkRules.mockImplementationOnce(() => {
+        throw new Error('engine bug');
+      });
+      const { result } = mount();
+      await pass(0);
+      expect(result.current).toEqual({ state: 'failed', reason: REASON });
+      await vi.waitFor(() => expect(unhandled).toHaveBeenCalledTimes(1));
+      expect(unhandled.mock.calls[0]?.[0]).toEqual(new Error('engine bug'));
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      listeners.forEach((listener) => process.on('unhandledRejection', listener));
+    }
+  });
+
+  it('comes back loading, never with the answer it held when it went away', async () => {
+    const { result, rerender } = mount();
+    await pass(0);
+    expect(result.current).toEqual(ready(3));
+    rerender({ active: false });
+    expect(result.current).toBeNull();
+    // The rules changed while nothing showed.
+    rerender({ active: true, draft: WITHOUT_LAST });
+    expect(result.current).toEqual({ state: 'loading', reason: REASON });
+    await pass(0);
+    expect(result.current).toEqual(ready(2));
   });
 });

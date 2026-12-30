@@ -13,7 +13,7 @@ export type ExplanationState =
   | { state: 'running' }
   | { state: 'done'; sentences: readonly TaggedSentence[] }
   | { state: 'failed'; outcome: DesignerFailureOutcome; retryAfterSeconds?: number }
-  /** Measured and never sent: the request is over a limit (`buildExplainInput`). */
+  /** Never sent: the request is over a limit (`buildExplainInput`), with or without a measurement. */
   | { state: 'not_sent' };
 
 export type AiTurnContent =

@@ -4,7 +4,7 @@ baseline_commit: 848f261
 
 # Story 8.13: Explain This Organism
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -56,6 +56,26 @@ Epic context (epics.md, Epic 8): thirteenth of 18 stories and the **last of the 
   - [x] 6.2 `npm run build:standalone`, then the lazy-chunk probe on the shipped build (see "Verification"), `npm run bundle:check`; if a route grew, `npm run bundle:baseline` and commit the JSON diff. Record each route's before and after, and the measured run times of FD6.
   - [x] 6.3 Docs: annotate the `deferred-work.md` entries this story settles and add what it hands on; `AiTabPanel.tsx`'s header comment; `entry-points.md` if FD7's block for an unfinished rule stands (one sentence, "Every trigger").
   - [x] 6.4 `npm run ci:dev`, redirected to a file, exit code echoed (never piped). The four-browser e2e is CI's job on the pull request.
+
+### Review Findings
+
+Code review of 2026-12-30 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter and Acceptance Auditor over `848f261..a8f0373`, the whole diff). 5 `decision-needed`, 10 `patch` (all applied), 0 `defer`, 13 dismissed. No acceptance criterion is violated in code.
+
+- [ ] [Review][Decision] An Explain request with 4 to 6 s left is sent although the endpoint is certain to refuse it — `httpDesigner.ts`'s `MIN_SEND_DEADLINE_MS` is 4,000 for every method and mirrors `names@1`; `explain@1` has `minCallMs: 6_000` (`apps/designer-endpoint/src/prompts/explain1.ts:175`). `useExplanation` is the first caller that sends what is left after a measurement, so the band is reachable now: the request goes out, ends as `timeout`, and spends one of the visitor's 10 requests. FD7 step 6 says "no comparison here", which holds only for `names`. Options: (a) a floor per request type in `httpDesigner.ts` (`explain: 6_000`), with its test; (b) the comparison in `useExplanation` before the send, settling `timeout`; (c) leave it: the user sees the same sentence either way, and only a rate-limit slot is lost. [apps/web/lib/designer/httpDesigner.ts:37, apps/web/lib/designer/useExplanation.ts:179]
+- [ ] [Review][Decision] Nothing ends a measurement that outlasts the 15 s, or a load of the fact tools that never answers — `measureInSlices` stops only on an abort, so on a slow device the run goes on past the deadline and the turn then ends as `timeout`, later than 15 s after the click. An `import()` that neither resolves nor rejects leaves the turn running and every ✨ trigger busy until the Editor closes (a rejected load is handled). Options: (a) stop the run once the time left is under the send floor and settle `timeout`, and race the load against the same deadline; (b) leave it: the measured runs take 0.1 to 0.8 s (Debug Log), and a stalled chunk request is the browser's to time out. [apps/web/lib/designer/useExplanation.ts:144-176, apps/web/lib/designer/measureFacts.ts:30]
+- [ ] [Review][Decision] "Use as description" does nothing, and says nothing, while a save is in flight — only when the description is not empty (`if (savingRef.current || replacing !== null) return;`); an empty description is written during the same save. FD10 has two branches, write at once or ask, and this is a third; no test covers it; the Dev Agent Record lists it as a difference. Options: (a) keep it (`<RulesEditor>`'s `isSaving` rule, a short window); (b) `aria-disabled` with a reason on the button while a save runs, for both branches; (c) hold the click and open the dialog once the save has settled. [apps/web/components/organisms/editor/OrganismEditorModal.tsx:926-928]
+- [ ] [Review][Decision] With the designer off, the standing rule checks and their "✨ Explain is off: …" line are not shown for an organism with an unfinished rule or with no rules — `useRuleChecks` adds a `readable` gate to FD13's rule (run when the block is `availability` or `size`), so a half-typed number in Column 2 removes the whole section until the rule parses, and 51 rules with one unfinished show nothing. `entry-points.md` says "the rule checks still run offline and show in the tab". The no-rules half matches FD13's intent; the unfinished-rule half is the dev agent's choice. Options: (a) keep it and state the exception in `entry-points.md`; (b) keep the section with its reason and one line, for example "Finish the rules that have errors to check them."; (c) check the rules that parse and say which were left out. [apps/web/lib/designer/useRuleChecks.ts:45-53]
+- [ ] [Review][Decision] AC2's 50 ms line was reached in the measurements and the cause was not separated — Debug Log: longest gap 47 ms for 50 rules of 8 `age` conditions, then 51 ms and 42 ms near the worst case of `checkRules`, with one long task of 51 ms that "points to the rule checks" but "the two were not timed apart"; `FACT_SLICE_GENERATIONS` stays 25. FD6 says "over 50 ms, lower it and say so"; FD13 asks for the 50-rule `checkRules` time in the browser, which is not recorded by itself. One machine, one or two runs. Options: (a) accept: AC2 names the fact run's slices, and Question 6 already accepts the cost of the checks; (b) time `checkRules` and the longest slice apart in the browser and record both before the story closes; (c) lower `FACT_SLICE_GENERATIONS` now for margin (47 ms is 3 ms under the line). [apps/web/lib/designer/measureFacts.ts:4, apps/web/lib/designer/useExplanation.ts:155]
+- [x] [Review][Patch] The standing rule checks came back with the answer they held when they went away: other rules' warnings shown as `ready` — the answer is now dropped when the section goes, and it returns `loading` [apps/web/lib/designer/useRuleChecks.ts:54]
+- [x] [Review][Patch] 51 warnings were known before the fact run, which ran anyway and always ended `not_sent` — the hook now stops after the warnings are shown; the turn and the result are the same, FD7 step 6's order is not [apps/web/lib/designer/useExplanation.ts:167]
+- [x] [Review][Patch] "an unmount during the measurement" unmounted before the tools had loaded, and no hook test stopped a run between two slices — the test is renamed for what it does; two new ones stop the run after its first slice, by unmount and by `panelFailed`, and both fail when `measureInSlices` ignores the signal [apps/web/lib/designer/useExplanation.test.ts:394]
+- [x] [Review][Patch] `useRuleChecks.test.ts` waited 20 ms of real time for WebCrypto on every assertion — the hash is mocked there (the checks are a mock and read none) and the wait is one task [apps/web/lib/designer/useRuleChecks.test.ts:11]
+- [x] [Review][Patch] The standing checks' rethrow of an engine error had no test [apps/web/lib/designer/useRuleChecks.test.ts:158]
+- [x] [Review][Patch] FD8's "shows no chip" was asserted on the hook only — one assertion on the rendered failed turn [apps/web/components/organisms/editor/ai/AiTabPanel.test.tsx:329]
+- [x] [Review][Patch] With a repeated rule id (an imported organism) the rule button named the last rule of that id and focused the first — `ruleNumbers` now keeps the first, the one `showRule` finds [apps/web/components/organisms/editor/OrganismEditorModal.tsx:694]
+- [x] [Review][Patch] `failure-modes.md` had no Explain wording beside the names wording Story 8.8 added — the three sentences of FD12 are in the "User sees" column (they stay Question 1's) [docs/specs/spec-describe-an-organism/failure-modes.md:9-11]
+- [x] [Review][Patch] `loadPreset.spec.ts`'s axe scan raced the dialog's fade — the dev agent's finding holds: an untouched spec of an untouched page, 13 failures in 30 repeats on this branch before the wait and 0 in 30 after; the `deferred-work.md` entry is annotated [apps/web/e2e/loadPreset.spec.ts:166]
+- [x] [Review][Patch] The Dev Agent Record had no chunk names for the lazy-chunk probe, no account of the first-load growth, and no gate that passed as one command — see "Review record" under Debug Log References [docs/implementation-artifacts/8-13-explain-this-organism.md]
 
 ## Dev Notes
 
@@ -440,6 +460,12 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 - **Run times** (headless Chromium, built app, one machine, one run per organism unless said; "sent" is click to request, "longest gap" the longest time between two yields, which bounds a slice from above): Conway's Classic sent after 103 ms, longest gap 12 ms; 50 rules with a rival run 777 ms and 23 ms; 50 rules mostly of 8 `age` conditions 454 ms and 47 ms.
 - **`checkRules` near its worst case** (50 rules of 8 `age gte` conditions, half Die, half Survive; two runs): longest gap 51 ms and 42 ms, and Chromium logged one long task of 51 ms, 36 ms after the click. Its place at the start of the run points to the rule checks, one synchronous call, and not to a fact slice; the two were not timed apart. `FACT_SLICE_GENERATIONS` stays 25.
 - **Gate:** `npm run ci:dev` never exited 0 as one command. Run 1 stopped at coverage: seven new tests that run the real fact runner passed the 5 s limit (coverage slows it 4–5 times); those four files now have a 30 s `testTimeout`. Run 2 passed every step up to the e2e (3,376 `apps/web` tests, all packages, build, bundle, bench) and stopped on one e2e failure, `loadPreset.spec.ts` axe, a race that the build of `848f261` has too (7 of 30 runs; 12 of 30 here; in `deferred-work.md`). `npm run e2e:chromium` run again alone, on the same code: exit 0, 372 passed, 1 skipped. `turbo run typecheck test --force` failed twice in parallel (first the same new tests; then two untouched endpoint prompt tests that timed out, which cut the `web` run short) and passed at `--concurrency=1`, 14 of 14 tasks. Not run: Firefox, WebKit and tablet e2e, which are CI's.
+- **Review record** (code review, 2026-12-30, after its patches):
+  - **Gate:** `npm run ci:dev` as one command, redirected to a file: exit 0. 3,380 `apps/web` tests in 194 files; build; `bundle:check` at +0.0 KB on every route against the committed baselines; bench; Chromium e2e 372 passed, 1 skipped. The package tasks were replayed from Turbo's cache (no package source changed in the review).
+  - **`loadPreset.spec.ts` axe:** `--repeat-each=30 --workers=4` in Chromium on this branch: 13 of 30 failed before the wait was added (every one a `color-contrast` violation at the scan with the dialog open), 0 of 30 after. The spec and `/settings` are untouched by the story, so the failure is the test's race and not the story's.
+  - **Lazy-chunk probe, chunk names** (fresh `npm run build:standalone`): the fact runner's strings are in `0cckcic4773b-.js`; the rule checks' and the counting session's in `44kp0e2jiymic.js`; the panel's explanation turn in `10x44bit0fwbg.js`; the replace dialog in `2o5z-4m42y2ip.js`; the block reasons in `32dm53oadv8-t.js` and `3hc4udd2m41qr.js`. None of the six is named by a `<script>` of `index.html`, `organisms.html`, `battle.html`, `battle/new.html`, `settings.html` or `about.html`.
+  - **First-load growth** (`/` +813 B, `/battle` +299 B, `/battle/new` +297 B): no chunk that holds a string of this story is in a first load, and no new module is imported statically from `OrganismLibrary.tsx`, `BattlePage.tsx` or `useOrganismEditorModal.ts`. Which shared chunk grew was not traced to a module (that needs a build of `848f261` beside this one).
+  - Not run: Firefox, WebKit and tablet e2e, which are CI's on the pull request.
 
 ### Completion Notes List
 
@@ -477,6 +503,8 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 - `docs/implementation-artifacts/deferred-work.md` (modified)
 - `docs/implementation-artifacts/sprint-status.yaml` (modified)
 - `docs/specs/spec-describe-an-organism/entry-points.md` (modified)
+- `docs/specs/spec-describe-an-organism/failure-modes.md` (modified, review)
+- `apps/web/e2e/loadPreset.spec.ts` (modified, review)
 - `packages/test-utils/src/index.ts` (modified)
 - `scripts/bundle-baselines.json` (modified)
 - `apps/web/components/organisms/editor/ReplaceDescriptionDialog.test.tsx` (new)
@@ -503,6 +531,7 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 ### Change Log
 
 - 2026-12-30: story implemented; status `review`.
+- 2026-12-30: code review; ten patches applied, five decisions left open for the owner (Review Findings); status `in-progress`.
 
 Dev Model: opus   # architecture-shaping: the first measured ✨ action in the app; the fact-tools loader and slice driver, the session-wide busy rule, the browser's second validation and the explanation turn are picked here, and Stories 8.14, 8.17 and 8.18 build on them
 Proposed lane gate: none

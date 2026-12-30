@@ -326,6 +326,9 @@ describe('AiTabPanel', () => {
       const { rerender } = render(panel({ turns: explained(failed, []) }));
       expect(log()).toHaveTextContent('Rule checks found no problems.');
       expect(log()).toHaveTextContent("I couldn't explain this one. Try again.");
+      // An answer that was refused draws nothing from its tags.
+      expect(log().querySelector('[data-chip]')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Use as description' })).toBeNull();
       rerender(panel({ turns: explained(failed, null) }));
       expect(log()).not.toHaveTextContent('Rule checks');
       rerender(panel({ turns: explained({ state: 'not_sent' }, [SHADOWED]) }));

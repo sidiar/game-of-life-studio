@@ -3,6 +3,7 @@ import {
   FACT_RUN_PROTOCOL,
   FACT_RUN_RIVAL,
   MAX_DEADLINE_MS,
+  MAX_RULES_PER_ORGANISM,
   validateExplainOutput,
   type OrganismDesigner,
   type RuleWarning,
@@ -164,6 +165,9 @@ export function useExplanation({
       await yieldToBrowser();
       await yieldToBrowser();
       if (signal.aborted) return null;
+      // More warnings than the contract takes: no measurement can make this request fit, so none
+      // is run (`buildExplainInput` refuses the same list).
+      if (found.length > MAX_RULES_PER_ORGANISM) return { state: 'not_sent' };
 
       const facts = await measureInSlices(
         tools.createFactMeasurement({

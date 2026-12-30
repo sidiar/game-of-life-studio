@@ -51,6 +51,14 @@ export function useRuleChecks({
       ? triggerBlockReason(block)
       : null;
   const wanted = active && readable && reason !== null;
+  // An answer is about the rules the section showed last. Once the section has gone, the rules can
+  // change unseen, so it comes back loading and never with what it held. Adjusted while rendering:
+  // an effect would first commit the old answer.
+  const [wasWanted, setWasWanted] = useState(wanted);
+  if (wanted !== wasWanted) {
+    setWasWanted(wanted);
+    if (!wanted) setChecked(null);
+  }
 
   const check = useEffectEvent(async (): Promise<readonly RuleWarning[] | 'failed'> => {
     const [subject, tools] = await Promise.all([
