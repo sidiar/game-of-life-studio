@@ -4,7 +4,7 @@ baseline_commit: 1f5741d
 
 # Story 8.12: Explanations at the Endpoint
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -64,12 +64,12 @@ Epic context (epics.md, Epic 8): twelfth of 18 stories, fourth of the Explain sl
   - [x] 7.2 Full runs of `--cases E` until three consecutive passes at one commit, or the budget ends. Every report is kept.
   - [x] 7.3 `explain@1`'s `maxTokens`, `callTimeoutMs` and `minCallMs` checked against the reports' largest output and slowest request; a change is a revision (FD12).
   - [x] 7.4 Record in Completion Notes: each run's file, commit, verdict, repairs, tokens, cost, slowest request, largest output-token count; total paid requests and calls; the pin's state.
-- [ ] **Task 8 — The live CPU run** (AC: 6) — FD13, on the final code of Task 7
+- [x] **Task 8 — The live CPU run** (AC: 6) — FD13, on the final code of Task 7
   - [x] 8.1 The six bodies, Story 8.4's method.
   - [x] 8.2 **Always:** `npm run deploy:dev`, the smoke, the `script-settings` re-read, no tail left, captures and `wrangler.measure.jsonc` deleted. Then the verdict.
-  - [ ] 8.3 One paid `explain` request through the deployed development Worker (FD13), with the ops summary read before and after.
+  - [x] 8.3 One paid `explain` request through the deployed development Worker (FD13), with the ops summary read before and after.
   - [x] 8.4 README privacy checklist rows and measurement figures; RFC-009 Decision 1's sentence on the re-measurements (FD15).
-- [ ] **Task 9 — Close** — `npm run ci:dev` again if code changed after 5.2; the readings of "Readings this story adds" listed for the PR as implemented; File List; status `review`.
+- [x] **Task 9 — Close** — `npm run ci:dev` again if code changed after 5.2; the readings of "Readings this story adds" listed for the PR as implemented; File List; status `review`.
 
 ## Dev Notes
 
@@ -361,8 +361,9 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Completion Notes List
 
 - Ultimate context engine analysis completed - comprehensive developer guide created
-- **⚠️ AC6's stop is met: bodies A and D do not fit the 10 ms CPU limit (warm P99 24 and 26 ms, P50 10 and 11 ms; no event `exceededCpu`). Development was restored first. The story waits for Sidiar's decision; Task 8.3 (the live request) and Task 9 are open.**
-- **`explain@1`: three consecutive passes, awaiting Sidiar's confirmation.**
+- **Owner decisions, 2026-12-30 (relayed by the orchestrator).** Sidiar was asked "Do you accept the CPU figures on the 8.4 terms, and do you confirm the `explain@1` pin?" and answered "yes, I do".
+  - **AC6:** bodies A and D do not fit the 10 ms limit (warm P50 10 and 11 ms, P99 24 and 26 ms; no event `exceededCpu`). The figures are accepted on Story 8.4's terms: over 10 ms is accepted while no `exceededCpu` appears, and revisited if it does. The question said that an `explain` of an ordinary size was not measured.
+  - **AC5:** `explain@1` is pinned on reports `2026-12-29-5`, `-6` and `-7`, three consecutive passes at `537de05`. The question named the two loose sentences of report 6.
 - **Approval (Question 1):** the orchestrator relayed Sidiar's approval of Tasks 7 and 8 on 2026-12-29, for FD12's and FD13's budgets on the development Worker only.
 - FD5's properties, each deliberate break seen caught, then restored: canonical comparison replaced by `===` ("a faithful answer is ok"); comparison always true ("a changed value", "a swapped run"); the run check on list facts removed ("a run on a list fact"); `needsTarget` taken off the required lists ("a dropped required tag"); the unmeasured-run check removed ("a swapped run"); the rule-id check removed ("an unknown rule id").
 - FD7: the provider's pricing page was re-read on 2026-12-29 and matches `names@1`'s table. `escapeControls` is a shared module that `explain1.ts` uses; `names1.ts` keeps its own copy, since it is on the "Not touched" list. `names@1`'s hash is unchanged.
@@ -413,11 +414,15 @@ Claude Opus 5.6 (claude-opus-5-6)
     Milliseconds; no event of any body was `exceededCpu`. The Durable Object's events, apart: P99 at most 2, max 4. Story 8.4's accepted figures were B warm P99 15, max 16 and C 9, 10, on a path this story did not change, so this day's figures run higher; A's and D's medians are at the limit all the same.
   - **A was sent twice, on six deploys in all.** Its first run (`c22322a1-…`, sent 20 s after the deploy) had 2 `unavailable` in 121, indices 0 and 2, so it does not count: the summary's `none` count rose by exactly 2, which only the previous version answers to `explain`. Its other 119 events: P50 10, P90 16, P99 34, max 37. A was sent again on the sixth deploy, the same build, a minute and a half after it, and `over` after A, so `over`'s cold figure is of a warm Worker. The README now asks for two minutes.
   - **Where the time goes (local, Node, warmed up: shares only).** Of about 1.1 ms for the steps timed alone: the validator 0.5 to 0.7, half of it the schema parse; the byte count for the reservation 0.19; the message build 0.14; the JSON parse 0.11; the SDK's serialising 0.08; the shape check 0.04. The SDK's client was not timed.
-  - **The options for Sidiar:** (1) accept the figures on Story 8.4's terms for body B, while nothing is killed, with `exceededCpu` as the trigger; (2) less work in the validator and the byte count, then a re-measurement, which cannot be promised to reach 10 ms; (3) a smaller limit for `explain` requests; (4) the paid Workers plan (NFR-6.2).
+  - **The options put to Sidiar** (answered on 2026-12-30: the first): (1) accept the figures on Story 8.4's terms for body B, while nothing is killed, with `exceededCpu` as the trigger; (2) less work in the validator and the byte count, then a re-measurement, which cannot be promised to reach 10 ms; (3) a smaller limit for `explain` requests; (4) the paid Workers plan (NFR-6.2).
   - **The restore, before the verdict.** `npm run deploy:dev` → `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (20:51:45 UTC), 100% of traffic. Read back: the four limit variables and the throttle at their committed values, and the live script holds neither the recorded answer nor the placeholder key. At 20:53:00: status `available`, a query string is a 400. From 20:54:00, with a fresh visitor id: ten `describe` requests `unavailable` (no model call) and the eleventh `rate_limited`. `script-settings`: invocation logs off, traces off, no tail consumer, Logpush off. No tail left; captures and `wrangler.measure.jsonc` deleted.
   - **State written:** spend unchanged (20,316 micro-USD before and after). Counts: `explain@1` `ok` 0 → 361, `names@1` `ok` 773 → 1,136, `none` `unavailable` 606 → 608 (read before the smoke's ten).
-  - The smoke made no paid request: the approval covers `explain` requests only. **Task 8.3 was not sent**, because AC6's stop comes first.
-- `npm run ci:dev` again on this tree, code as at `aab4551`: exit 0, Chromium e2e 365 passed and 1 skipped, every `apps/web` route ±0.0 KB. Task 9 stays open with the owner's decision.
+  - The smoke made no paid request: the approval covers `explain` requests only. Task 8.3 waited for the owner's answer to AC6's stop.
+- **Task 8.3, the live request (2026-12-30, 08:53 UTC):** one `explain` request built from the E2 fixture and its measured facts, a fresh visitor id, to the development Worker (`80b0ae29-…`): HTTP 200, `ok`, `explain@1`, 3.7 s, five sentences. The summary before and after: `explain@1` `ok` 361 → 362, model calls 1,497 → 1,498, spend 20,316 → 31,952 micro-USD (11,636), 3,883 input and 387 output tokens, nothing left reserved. No second request was needed.
+- **Paid for the story in all:** 71 calls, 0.914 USD known, and the two timed-out calls of unknown cost.
+- `npm run ci:dev` again on this tree, code as at `aab4551`: exit 0, Chromium e2e 365 passed and 1 skipped, every `apps/web` route ±0.0 KB.
+- Closing `npm run ci:dev` (2026-12-30): exit 0, Chromium e2e 365 passed and 1 skipped, every `apps/web` route ±0.0 KB, baseline not refreshed.
+- **Readings for the PR (RFC-009 Risk 6), as implemented:** the seven of "Readings this story adds" hold as written. The seventh, "maximum-size" for an `explain` answer: the tags that make it valid, then as many more whole-list `neverFired` tags as fit in 16,384 bytes (4 × `max_tokens`), then the texts filled with what is left. RFC-009 Decision 8: the PR that carries `active.ts`'s line carries reports 5 to 7.
 
 ### File List
 
@@ -477,6 +482,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - 2026-12-29: group E's hand-built organisms renamed to neutral names, seven hashes re-pinned (owner-approved).
 - 2026-12-29: `explain@1` revised once (rule numbers come from the conditions); four eval runs, two passes and two connect timeouts; Task 7 open.
 - 2026-12-29: three consecutive passes at `537de05`; the CPU run made and development restored; stopped at AC6 for the owner's decision.
+- 2026-12-30: CPU figures accepted and `explain@1`'s pin confirmed by Sidiar; the live request `ok`; story to `review`.
 
 Dev Model: opus   # architecture-shaping: the tag-validation semantics Story 8.13 renders, the first engine-measured eval group (the pattern Stories 8.15 and 8.18 build on) and the per-type measurement stub are picked here; it also carries paid live runs and a live CPU stop rule
 Proposed lane gate: none

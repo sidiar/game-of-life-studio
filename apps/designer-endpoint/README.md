@@ -329,7 +329,7 @@ changed or untracked file under `apps/designer-endpoint` or `packages`, or a cha
 `package-lock.json` or `tsconfig.base.json`: this README and a test count. The command says so before
 its first call, and runs all the same. Reports 1, 4 and 5 of
 2026-12-28 say "yes" beside a `-dirty` commit: they were made before that rule. `names@1` is pinned on
-reports 7 to 9, which are clean.
+reports 7 to 9, which are clean. `explain@1` is pinned on its reports 5 to 7 of 2026-12-29 (confirmed by Sidiar, 2026-12-30).
 
 **What a naming run proves.** The designer validates an answer before it says `ok`, and the case runs the
 same validator again, with production's blocklist, so for an `ok` answer the check confirms and does not

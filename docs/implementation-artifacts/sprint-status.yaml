@@ -1,5 +1,5 @@
 # generated: 2026-07-16
-# last_updated: 2026-12-29
+# last_updated: 2026-12-30
 # project: GameOfLife
 # project_key: NOKEY
 # tracking_system: file-system
@@ -35,7 +35,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-07-16
-last_updated: 2026-12-29
+last_updated: 2026-12-30
 project: GameOfLife
 project_key: NOKEY
 tracking_system: file-system
@@ -214,7 +214,7 @@ development_status:
   8-9-fact-runner: done
   8-10-rule-firing-analysis-rival-run: done
   8-11-rule-checks: done
-  8-12-explanations-at-the-endpoint: in-progress
+  8-12-explanations-at-the-endpoint: review
   8-13-explain-this-organism: backlog
   8-14-draft-validation-trait-check: backlog
   8-15-describe-at-the-endpoint: backlog
