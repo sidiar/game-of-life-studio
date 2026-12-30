@@ -20,6 +20,15 @@ import type { CaseContext } from './group';
 
 // Hand-made answers, no model. Each measures its fixture, hence the budget (`fixtures.test.ts`).
 
+// One measurement a fixture for the whole file: a run is deterministic, and one per test was most of
+// the 104 s this file took on CI's runner, under coverage and beside the other packages' tests.
+const measured = new Map<ExplainCaseId, ExplainQuestion>();
+function measuredQuestion(id: ExplainCaseId): ExplainQuestion {
+  const question = measured.get(id) ?? questionOf(id);
+  measured.set(id, question);
+  return question;
+}
+
 type Sentence = ExplainOutput['sentences'][number];
 type Tag = Sentence['tag'];
 
@@ -45,7 +54,7 @@ const ok = (sentences: Sentence[]): DesignerResult<ExplainOutput> => ({
   promptVersion: 'explain@1',
 });
 const judge = (id: ExplainCaseId, change: (sentences: Sentence[]) => Sentence[]) => {
-  const question = questionOf(id);
+  const question = measuredQuestion(id);
   return judgeExplanation(ok(change(faithful(question))), question, TAG_CHECKS[id]);
 };
 
@@ -152,7 +161,7 @@ describe('judgeExplanation', { timeout: 30_000 }, () => {
   });
 
   it('fails an answer that is not ok with its outcome', () => {
-    const question = questionOf('E2');
+    const question = measuredQuestion('E2');
     expect(judgeExplanation({ outcome: 'timeout' }, question, TAG_CHECKS.E2)).toEqual({
       outcome: 'timeout',
       passed: false,
@@ -162,7 +171,10 @@ describe('judgeExplanation', { timeout: 30_000 }, () => {
   });
 });
 
-describe('group E', { timeout: 30_000 }, () => {
+// ⚠️ The cases measure for themselves here, as a run does: nine fixtures and E6's two more, in one
+// test. It timed out at 30 s on CI's runner (pull request #133), where a measurement takes about 2 s
+// under coverage. The time is the measurements' own, so the test gets room.
+describe('group E', { timeout: 120_000 }, () => {
   it('asks each fixture once, with the whole deadline and what was measured', async () => {
     const asked: ExplainInput[] = [];
     const unused = () => Promise.reject(new Error('not an explain request'));
@@ -187,7 +199,7 @@ describe('group E', { timeout: 30_000 }, () => {
     expect(EXPLAIN_GROUP.cases.map(({ id }) => id)).toEqual(Object.keys(EXPLAIN_FIXTURES));
     expect(asked).toEqual(
       EXPLAIN_GROUP.cases.map(({ id }) => ({
-        ...questionOf(id as ExplainCaseId),
+        ...measuredQuestion(id as ExplainCaseId),
         deadlineMs: 15_000,
       })),
     );

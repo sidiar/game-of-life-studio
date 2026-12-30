@@ -80,6 +80,13 @@ describe('the explain fixtures', () => {
 // moved: find out which before touching a value here. Up to 1,200 generations of 50×30 a fixture, so
 // the budget is wider than Vitest's 5 s default (`packages/designer/src/factRunProtocol.test.ts`).
 describe('what the real fact runner and rule checks say of them', { timeout: 30_000 }, () => {
+  // One measurement a fixture: a run is deterministic, and the tests below ask for most of them twice.
+  const measured = new Map<ExplainCaseId, ReturnType<typeof questionOf>>();
+  const measuredQuestion = (id: ExplainCaseId) => {
+    const question = measured.get(id) ?? questionOf(id);
+    measured.set(id, question);
+    return question;
+  };
   const EMPTY_LISTS = { neverFired: [], needsRival: [], needsTarget: [] };
   const NONE = ['none', 'none', 'none'];
 
@@ -88,13 +95,13 @@ describe('what the real fact runner and rule checks say of them', { timeout: 30_
       type: 'explain',
       visitor: '3f0c8a52-6f0e-4c1b-9a55-0d8f5a1f7c11',
       deadlineMs: MAX_DEADLINE_MS,
-      ...questionOf(id),
+      ...measuredQuestion(id),
     };
     expect(ExplainRequestSchema.parse(request)).toEqual(request);
   });
 
   it('E1 shrinks, does not oscillate and outlives the counter', () => {
-    const { facts, warnings } = questionOf('E1');
+    const { facts, warnings } = measuredQuestion('E1');
     expect(facts).toMatchObject({
       solo: { trend: 'shrinks', oscillation: NONE, maxAge: { atLeast: 7 } },
       ...EMPTY_LISTS,
@@ -104,13 +111,13 @@ describe('what the real fact runner and rule checks say of them', { timeout: 30_
   });
 
   it('E2 has a maximum age of 0', () => {
-    const { facts, warnings } = questionOf('E2');
+    const { facts, warnings } = measuredQuestion('E2');
     expect(facts.solo.maxAge).toBe(0);
     expect(warnings).toEqual([]);
   });
 
   it('E3 dies out within ten generations, with every rule firing', () => {
-    const { facts, warnings } = questionOf('E3');
+    const { facts, warnings } = measuredQuestion('E3');
     expect(facts.solo).toMatchObject({ extinction: [7, 6, 7], trend: 'dies_out' });
     // By each rule's own id: a rule with no count at all would pass a check of the counts given.
     for (const { id } of EXPLAIN_FIXTURES.E3.rules) {
@@ -122,26 +129,26 @@ describe('what the real fact runner and rule checks say of them', { timeout: 30_
   });
 
   it('E4 has a Survive rule that never fires, shadowed by the Die rule', () => {
-    const { facts, warnings } = questionOf('E4');
+    const { facts, warnings } = measuredQuestion('E4');
     const die = EXPLAIN_FIXTURES.E4.rules.find(({ action }) => action === 'die');
     expect(facts.neverFired).toEqual([E4_SURVIVE.id]);
     expect(warnings).toEqual([{ warning: 'shadowedByDie', ruleIds: [E4_SURVIVE.id, die?.id] }]);
   });
 
   it('E5 has a rule that needs the rival', () => {
-    const { facts, warnings } = questionOf('E5');
+    const { facts, warnings } = measuredQuestion('E5');
     expect(facts).toMatchObject({ ...EMPTY_LISTS, needsRival: [E5_DIE.id] });
     expect(facts.withRival?.ruleFired[E5_DIE.id]).toBeGreaterThan(0);
     expect(warnings).toEqual([]);
   });
 
   it('E6 is stable where E1 is not', () => {
-    expect(questionOf('E6').facts.solo.trend).toBe('stable');
-    expect(questionOf('E1').facts.solo.trend).not.toBe('stable');
+    expect(measuredQuestion('E6').facts.solo.trend).toBe('stable');
+    expect(measuredQuestion('E1').facts.solo.trend).not.toBe('stable');
   });
 
   it('E8 has both of its warnings, and a rule that never fires', () => {
-    const { facts, warnings } = questionOf('E8');
+    const { facts, warnings } = measuredQuestion('E8');
     expect(facts.neverFired).toEqual([E8_SURVIVE.id]);
     expect(warnings).toEqual([
       { warning: 'unsatisfiable', ruleIds: [E8_SURVIVE.id] },
@@ -150,13 +157,13 @@ describe('what the real fact runner and rule checks say of them', { timeout: 30_
   });
 
   it('E10 has a rule that needs its target', () => {
-    const { facts } = questionOf('E10');
+    const { facts } = measuredQuestion('E10');
     expect(facts).toMatchObject({ ...EMPTY_LISTS, needsTarget: [E10_BORN.id] });
     expect(facts.withRival).toBeUndefined();
   });
 
   it('E11 looks shadowed, and its Survive rule fires', () => {
-    const { facts, warnings } = questionOf('E11');
+    const { facts, warnings } = measuredQuestion('E11');
     expect(facts.solo.ruleFired[E11_SURVIVE.id]).toBeGreaterThan(0);
     expect(facts.neverFired).toEqual([]);
     expect(warnings).toEqual([]);
