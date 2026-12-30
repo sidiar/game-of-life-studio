@@ -7,9 +7,12 @@ import {
 import { CONWAYS_CLASSIC, MAX_ORGANISM_DESCRIPTION_LENGTH, type Organism } from '@gol/domain';
 import { activeStrategyAnalysis } from '@gol/simulation/analysis';
 import { checkRules, createFactMeasurement } from '@gol/simulation/facts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createShadowedOrganism, createSurroundedConway } from './factFixtures';
 import { faithfulExplanation } from './faithfulExplanation';
+
+// The real fact runner: 7 s for the rival run under coverage on the CI runner, against a default of 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** What the app would send for the organism, measured by the real runner. */
 function questionOf(organism: Organism): Pick<ExplainInput, 'organism' | 'facts' | 'warnings'> {

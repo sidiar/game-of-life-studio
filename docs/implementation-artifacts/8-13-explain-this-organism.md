@@ -59,7 +59,7 @@ Epic context (epics.md, Epic 8): thirteenth of 18 stories and the **last of the 
 
 ### Review Findings
 
-Code review of 2026-12-30 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter and Acceptance Auditor over `848f261..a8f0373`, the whole diff). 5 `decision-needed`, 10 `patch` (all applied), 0 `defer`, 13 dismissed. No acceptance criterion is violated in code.
+Code review of 2026-12-30 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter and Acceptance Auditor over `848f261..a8f0373`, the whole diff). 5 `decision-needed`, 11 `patch` (all applied), 0 `defer`, 13 dismissed. No acceptance criterion is violated in code.
 
 - [ ] [Review][Decision] An Explain request with 4 to 6 s left is sent although the endpoint is certain to refuse it — `httpDesigner.ts`'s `MIN_SEND_DEADLINE_MS` is 4,000 for every method and mirrors `names@1`; `explain@1` has `minCallMs: 6_000` (`apps/designer-endpoint/src/prompts/explain1.ts:175`). `useExplanation` is the first caller that sends what is left after a measurement, so the band is reachable now: the request goes out, ends as `timeout`, and spends one of the visitor's 10 requests. FD7 step 6 says "no comparison here", which holds only for `names`. Options: (a) a floor per request type in `httpDesigner.ts` (`explain: 6_000`), with its test; (b) the comparison in `useExplanation` before the send, settling `timeout`; (c) leave it: the user sees the same sentence either way, and only a rate-limit slot is lost. [apps/web/lib/designer/httpDesigner.ts:37, apps/web/lib/designer/useExplanation.ts:179]
 - [ ] [Review][Decision] Nothing ends a measurement that outlasts the 15 s, or a load of the fact tools that never answers — `measureInSlices` stops only on an abort, so on a slow device the run goes on past the deadline and the turn then ends as `timeout`, later than 15 s after the click. An `import()` that neither resolves nor rejects leaves the turn running and every ✨ trigger busy until the Editor closes (a rejected load is handled). Options: (a) stop the run once the time left is under the send floor and settle `timeout`, and race the load against the same deadline; (b) leave it: the measured runs take 0.1 to 0.8 s (Debug Log), and a stalled chunk request is the browser's to time out. [apps/web/lib/designer/useExplanation.ts:144-176, apps/web/lib/designer/measureFacts.ts:30]
@@ -75,6 +75,7 @@ Code review of 2026-12-30 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter and 
 - [x] [Review][Patch] With a repeated rule id (an imported organism) the rule button named the last rule of that id and focused the first — `ruleNumbers` now keeps the first, the one `showRule` finds [apps/web/components/organisms/editor/OrganismEditorModal.tsx:694]
 - [x] [Review][Patch] `failure-modes.md` had no Explain wording beside the names wording Story 8.8 added — the three sentences of FD12 are in the "User sees" column (they stay Question 1's) [docs/specs/spec-describe-an-organism/failure-modes.md:9-11]
 - [x] [Review][Patch] `loadPreset.spec.ts`'s axe scan raced the dialog's fade — the dev agent's finding holds: an untouched spec of an untouched page, 13 failures in 30 repeats on this branch before the wait and 0 in 30 after; the `deferred-work.md` entry is annotated [apps/web/e2e/loadPreset.spec.ts:166]
+- [x] [Review][Patch] CI's `quality` job was red on the first run of the pull request: `faithfulExplanation.test.ts`'s rival-run case took 7.0 s under coverage on the runner against the default 5 s — the dev commit raised the limit in four `apps/web` files and not in this one, and the local gate replayed the package from Turbo's cache; it now has the same 30 s, and so has `factTools.test.ts`, which runs the same runner (about 3 s there) [packages/test-utils/src/faithfulExplanation.test.ts:15]
 - [x] [Review][Patch] The Dev Agent Record had no chunk names for the lazy-chunk probe, no account of the first-load growth, and no gate that passed as one command — see "Review record" under Debug Log References [docs/implementation-artifacts/8-13-explain-this-organism.md]
 
 ## Dev Notes
@@ -505,6 +506,7 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 - `docs/specs/spec-describe-an-organism/entry-points.md` (modified)
 - `docs/specs/spec-describe-an-organism/failure-modes.md` (modified, review)
 - `apps/web/e2e/loadPreset.spec.ts` (modified, review)
+- `apps/web/lib/designer/factTools.test.ts` (modified, review)
 - `packages/test-utils/src/index.ts` (modified)
 - `scripts/bundle-baselines.json` (modified)
 - `apps/web/components/organisms/editor/ReplaceDescriptionDialog.test.tsx` (new)
@@ -531,7 +533,7 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 ### Change Log
 
 - 2026-12-30: story implemented; status `review`.
-- 2026-12-30: code review; ten patches applied, five decisions left open for the owner (Review Findings); status `in-progress`.
+- 2026-12-30: code review; eleven patches applied (one after the pull request's first CI run), five decisions left open for the owner (Review Findings); status `in-progress`.
 
 Dev Model: opus   # architecture-shaping: the first measured ✨ action in the app; the fact-tools loader and slice driver, the session-wide busy rule, the browser's second validation and the explanation turn are picked here, and Stories 8.14, 8.17 and 8.18 build on them
 Proposed lane gate: none

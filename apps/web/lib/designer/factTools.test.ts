@@ -1,7 +1,10 @@
 import { FACT_RUN_PROTOCOL, FACT_RUN_RIVAL } from '@gol/designer';
 import { createShadowedOrganism } from '@gol/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadFactTools } from './factTools';
+
+// The real fact runner: seconds of work under coverage on a busy machine, against a default of 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe('loadFactTools', () => {
   it('gives the runner and the checks with the active strategy in both', async () => {
