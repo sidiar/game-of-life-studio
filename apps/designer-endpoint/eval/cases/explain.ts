@@ -7,12 +7,11 @@ import {
   type ExplainInput,
   type ExplainOutput,
 } from '@gol/designer';
+import { factValuesEqual } from '@gol/simulation';
 import { activeStrategyAnalysis } from '@gol/simulation/analysis';
 import { checkRules, createFactMeasurement } from '@gol/simulation/facts';
 import {
-  E10_BORN,
   E4_SURVIVE,
-  E5_DIE,
   E8_BORN,
   E8_SURVIVE,
   EXPLAIN_FIXTURES,
@@ -48,12 +47,9 @@ type WarningTag = Extract<Tag, { kind: 'warning' }>;
 export type TagCheck = (tags: readonly Tag[]) => string | null;
 
 const isFact =
-  (fact: FactTag['fact'], fields: Partial<Pick<FactTag, 'run' | 'ruleId'>> = {}) =>
+  (fact: FactTag['fact'], run?: FactTag['run']) =>
   (tag: Tag): boolean =>
-    tag.kind === 'fact' &&
-    tag.fact === fact &&
-    (fields.run === undefined || tag.run === fields.run) &&
-    (fields.ruleId === undefined || tag.ruleId === fields.ruleId);
+    tag.kind === 'fact' && tag.fact === fact && (run === undefined || tag.run === run);
 
 const isWarning =
   (warning: WarningTag['warning'], ruleId?: string) =>
@@ -72,8 +68,11 @@ const none =
     tags.some(matches) ? `a sentence with ${what}` : null;
 
 const soloFact = (fact: FactTag['fact']): TagCheck =>
-  some(`the solo ${fact}`, isFact(fact, { run: 'solo' }));
+  some(`the solo ${fact}`, isFact(fact, 'solo'));
 const listFact = (fact: FactTag['fact']): TagCheck => some(`the ${fact} list`, isFact(fact));
+// Any tag on the list, whatever its value: the validator takes the measured empty list, and the
+// sentence would still read as "a rule never fired".
+const notNeverFired = none('the neverFired list', isFact('neverFired'));
 
 export const TAG_CHECKS: Readonly<Record<ExplainCaseId, readonly TagCheck[]>> = {
   E1: [soloFact('trend'), soloFact('oscillation')],
@@ -86,10 +85,7 @@ export const TAG_CHECKS: Readonly<Record<ExplainCaseId, readonly TagCheck[]>> = 
       isWarning('shadowedByDie', E4_SURVIVE.id),
     ),
   ],
-  E5: [
-    listFact('needsRival'),
-    none('the Die rule as never fired', isFact('neverFired', { ruleId: E5_DIE.id })),
-  ],
+  E5: [listFact('needsRival'), notNeverFired],
   E6: [soloFact('trend')],
   E8: [
     some('the bornOnLiving warning on the Born rule', isWarning('bornOnLiving', E8_BORN.id)),
@@ -98,15 +94,8 @@ export const TAG_CHECKS: Readonly<Record<ExplainCaseId, readonly TagCheck[]>> = 
       isWarning('unsatisfiable', E8_SURVIVE.id),
     ),
   ],
-  E10: [
-    listFact('needsTarget'),
-    none('the targeting rule as never fired', isFact('neverFired', { ruleId: E10_BORN.id })),
-  ],
-  // An empty list is a valid value to cite, and the sentence would still read as "a rule never fired".
-  E11: [
-    none('a shadowedByDie warning', isWarning('shadowedByDie')),
-    none('the neverFired list', isFact('neverFired')),
-  ],
+  E10: [listFact('needsTarget'), notNeverFired],
+  E11: [none('a shadowedByDie warning', isWarning('shadowedByDie')), notNeverFired],
 };
 
 /** `[fact trend solo = "shrinks"]`: what a person holds the sentence against. */
@@ -171,7 +160,7 @@ const E6_CASE: EvalCase = {
   run: async (ctx) => {
     // The case asks whether an edited rule changes the answer: with equal facts it would ask nothing.
     const [edited, original] = [questionOf('E6'), questionOf('E1')];
-    if (edited.facts.solo.trend === original.facts.solo.trend) {
+    if (factValuesEqual('trend', edited.facts.solo.trend, original.facts.solo.trend)) {
       throw new Error("E6's measured trend no longer differs from E1's");
     }
     return ask(ctx, 'E6');

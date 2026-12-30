@@ -342,10 +342,10 @@ whether N4's are safe beyond the list is for the person who reads the report.
 rule checks, in Node, as the app will in the browser, and sends what they say. The designer has already
 held the answer to those facts, so there too the validator confirms; what a case adds is a check on the
 tags: that a sentence is there for the fact the case is about, and that none says what must not be said
-(E11's rule is not called shadowed). A tag proves what a sentence cites, never what its words say: the
-report prints each sentence behind its tag, and a person compares the two. `fixtures.test.ts` pins the
-fixtures' texts and what the runner measures on each; a red one there means that the engine or the
-protocol moved.
+(no `neverFired` tag in E5, E10 and E11; E11's rule is not called shadowed). A tag proves what a sentence
+cites, never what its words say: the report prints each sentence behind its tag, and a person compares the
+two. `fixtures.test.ts` pins the fixtures' texts and what the runner measures on each; a red one there means
+that the engine or the protocol moved.
 
 **From GitHub Actions:** the workflow "Eval designer" (`.github/workflows/eval-designer.yml`), started by
 hand with the same two inputs. The report goes to the job summary and an artifact; the job commits

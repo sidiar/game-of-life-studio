@@ -1,9 +1,7 @@
 import type { DesignerResult, ExplainInput, ExplainOutput } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import {
-  E10_BORN,
   E4_SURVIVE,
-  E5_DIE,
   E8_BORN,
   E8_SURVIVE,
   EXPLAIN_FIXTURES,
@@ -89,11 +87,6 @@ describe('judgeExplanation', { timeout: 30_000 }, () => {
       (sentences) => sentences.filter(({ tag }) => tag.kind !== 'warning'),
     ],
     ['E5', 'no sentence with the needsRival list', without('needsRival')],
-    [
-      'E5',
-      'a sentence with the Die rule as never fired',
-      plus({ kind: 'fact', fact: 'neverFired', value: [E5_DIE.id], ruleId: E5_DIE.id }),
-    ],
     ['E6', 'no sentence with the solo trend', without('trend')],
     [
       'E8',
@@ -109,16 +102,6 @@ describe('judgeExplanation', { timeout: 30_000 }, () => {
     ],
     ['E10', 'no sentence with the needsTarget list', without('needsTarget')],
     [
-      'E10',
-      'a sentence with the targeting rule as never fired',
-      plus({ kind: 'fact', fact: 'neverFired', value: [E10_BORN.id], ruleId: E10_BORN.id }),
-    ],
-    [
-      'E11',
-      'a sentence with the neverFired list',
-      plus({ kind: 'fact', fact: 'neverFired', value: [] }),
-    ],
-    [
       'E11',
       'a sentence with a shadowedByDie warning',
       plus({ kind: 'warning', warning: 'shadowedByDie', ruleIds: [E4_SURVIVE.id] }),
@@ -127,6 +110,12 @@ describe('judgeExplanation', { timeout: 30_000 }, () => {
     const verdict = judge(id, change);
     expect(verdict.passed).toBe(false);
     expect(verdict.failures).toContain(failure);
+  });
+
+  // The one failure: the validator takes the empty list, so only the case's own check can catch it.
+  it.each<ExplainCaseId>(['E5', 'E10', 'E11'])('fails %s on the empty neverFired list', (id) => {
+    const verdict = judge(id, plus({ kind: 'fact', fact: 'neverFired', value: [] }));
+    expect(verdict.failures).toEqual(['a sentence with the neverFired list']);
   });
 
   it('fails on what the validator says, a changed value among it', () => {
