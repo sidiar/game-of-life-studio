@@ -119,6 +119,53 @@ describe('shadowedByDie', () => {
   );
 });
 
+describe('asked for some warnings only', () => {
+  // The shadow check reads the Die rules once more per age, on behalf of a Survive rule. Nothing else
+  // reads a rule for another rule, so an equal number of reads means it did not run.
+  it('does not run the shadow check unless `shadowedByDie` is asked for', () => {
+    let reads = 0;
+    const die1 = die('d', neighbors('gte', 2));
+    const watched: SurvivalRule = {
+      ...die1,
+      get conditions() {
+        reads++;
+        return die1.conditions;
+      },
+    };
+    const rules = [survive('s', state('alive'), neighbors('eq', 2)), watched];
+    const readsFor = (check: () => unknown) => {
+      reads = 0;
+      check();
+      return reads;
+    };
+    const alone = readsFor(() => checkThreePhaseRules([watched], 'me', ['notOwnCell']));
+    const beside = readsFor(() =>
+      checkThreePhaseRules(rules, 'me', ['unsatisfiable', 'notOwnCell']),
+    );
+    expect(beside).toBe(alone);
+    expect(readsFor(() => checkThreePhaseRules(rules, 'me'))).toBeGreaterThan(alone);
+
+    expect(checkThreePhaseRules(rules, 'me')).toEqual([
+      { warning: 'shadowedByDie', ruleIds: ['s', 'd'] },
+    ]);
+    expect(checkThreePhaseRules(rules, 'me', ['unsatisfiable', 'notOwnCell'])).toEqual([]);
+  });
+
+  it('reads no rule at all when none of its warnings is asked for', () => {
+    const unread = new Proxy(BIRTH.conditions, {
+      get() {
+        throw new Error('read');
+      },
+    });
+    const rules = [born('b', state('alive')), survive('s', state('empty'))].map((rule) => ({
+      ...rule,
+      conditions: unread,
+    }));
+    expect(checkThreePhaseRules(rules, 'me', ['unsatisfiable', 'noBornRule'])).toEqual([]);
+    expect(() => checkThreePhaseRules(rules, 'me')).toThrow('read');
+  });
+});
+
 describe('notOwnCell', () => {
   it.each([
     [createSquatterConway(), 'fact-rule-squatter-survive'],

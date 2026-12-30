@@ -3,7 +3,7 @@
 //
 // At most one warning per rule, and none for a rule no cell can meet: that one is `unsatisfiable`,
 // which `facts/ruleChecks.ts` reports.
-import type { RuleWarning } from '../facts/types';
+import type { RuleWarning, RuleWarningId } from '../facts/types';
 import {
   ageRepresentatives,
   foreignCellSubjects,
@@ -91,8 +91,19 @@ function shadowingDieRules(
   return dieRules.filter((_, index) => creditedIndexes.has(index));
 }
 
-/** `notOwnCell`, then `bornOnLiving`, then `shadowedByDie`, each in rule order. */
-export function checkThreePhaseRules(rules: SurvivalRules, selfId: string | null): RuleWarning[] {
+/**
+ * `notOwnCell`, then `bornOnLiving`, then `shadowedByDie`, each in rule order. `only` leaves the
+ * others out, with their work: `shadowedByDie` is by far the dearest of the three.
+ */
+export function checkThreePhaseRules(
+  rules: SurvivalRules,
+  selfId: string | null,
+  only?: readonly RuleWarningId[],
+): RuleWarning[] {
+  const asked = (warning: RuleWarningId) => only === undefined || only.includes(warning);
+  const wantsNotOwnCell = asked('notOwnCell');
+  const wantsBornOnLiving = asked('bornOnLiving');
+  const wantsShadowedByDie = asked('shadowedByDie');
   const notOwnCell: RuleWarning[] = [];
   const bornOnLiving: RuleWarning[] = [];
   const shadowedByDie: RuleWarning[] = [];
@@ -106,10 +117,16 @@ export function checkThreePhaseRules(rules: SurvivalRules, selfId: string | null
   };
 
   for (const rule of rules) {
+    const { action } = rule.payload;
+    const isAsked =
+      action === 'born'
+        ? wantsBornOnLiving
+        : wantsNotOwnCell || (action === 'survive' && wantsShadowedByDie);
+    if (!isAsked) continue;
     const onOwnCell = matchesSome(rule, ownCellSubjects([rule], selfId));
     // Born: satisfiable, and only by the organism's own cells, which covers both a
     // `cellState: alive` condition and an `organismType` naming the organism itself.
-    if (rule.payload.action === 'born') {
+    if (action === 'born') {
       if (onOwnCell && !matchesSome(rule, foreignCellSubjects([rule], selfId))) {
         bornOnLiving.push({ warning: 'bornOnLiving', ruleIds: [rule.id] });
       }
@@ -118,12 +135,12 @@ export function checkThreePhaseRules(rules: SurvivalRules, selfId: string | null
     // Die and Survive act on the organism's own cells only: Phase 1 asks a cell's occupant, and
     // Phase 2 drops a `survive` from a non-incumbent.
     if (!onOwnCell) {
-      if (matchesSome(rule, foreignCellSubjects([rule], selfId))) {
+      if (wantsNotOwnCell && matchesSome(rule, foreignCellSubjects([rule], selfId))) {
         notOwnCell.push({ warning: 'notOwnCell', ruleIds: [rule.id] });
       }
       continue;
     }
-    if (rule.payload.action !== 'survive') continue;
+    if (action !== 'survive' || !wantsShadowedByDie) continue;
     const shadowing = shadowingDieRules(rule, dieRules, selfId, deaths);
     if (shadowing !== null) {
       shadowedByDie.push({

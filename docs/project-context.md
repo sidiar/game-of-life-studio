@@ -244,7 +244,8 @@ a run that matches zero test files now fails, in all four workspaces.
   never imports a `*.test.ts` file or `packages/simulation/src/testSupport/`. All of it is
   lint-enforced and probed by `npm run boundary:check`. Their types, `canonicalFactValue` and
   `createActiveFactRunStep` are on the main barrel. The rule checks' `checkRules`
-  ships from the facts entry, so `@gol/designer` takes it as a parameter too (Story 8.11).
+  ships from the facts entry, so `@gol/designer` takes it as a parameter too (Story 8.11); it can
+  be asked for a subset of the warnings, and then does not pay for the others (Story 8.14).
   `apps/designer-endpoint` imports both entries only under `eval/`, which runs in Node: the Worker
   never measures (RFC-009 Decision 1).
 

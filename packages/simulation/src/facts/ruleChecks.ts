@@ -3,7 +3,7 @@
 // strategy's precedence come from its analysis companion, received like the counting step.
 import { matchesSome, ruleSubjects } from '../gol/ruleSubjects';
 import type { SurvivalRules } from '../gol/survivalRules';
-import type { RuleWarning, StrategyAnalysis } from './types';
+import type { RuleWarning, RuleWarningId, StrategyAnalysis } from './types';
 
 /**
  * `unsatisfiable` in rule order, then `noBornRule`, then the companion's warnings in its order. One
@@ -14,19 +14,27 @@ import type { RuleWarning, StrategyAnalysis } from './types';
  * reported `unsatisfiable`, but a number the sweep refuses (an age of 2.5) is taken as written.
  *
  * @param selfId the organism's own library id, or null for a draft that has none yet.
+ * @param only the warnings to look for, all of them when absent. The answer is the full one without
+ *   the others, and what only they need is not computed.
  */
 export function checkRules(
   rules: SurvivalRules,
   selfId: string | null,
   analysis: StrategyAnalysis,
+  only?: readonly RuleWarningId[],
 ): RuleWarning[] {
-  const warnings: RuleWarning[] = rules
-    .filter((rule) => !matchesSome(rule, ruleSubjects([rule], selfId)))
-    .map(({ id }) => ({ warning: 'unsatisfiable', ruleIds: [id] }));
+  const asked = (warning: RuleWarningId) => only === undefined || only.includes(warning);
+  const warnings: RuleWarning[] = [];
+  if (asked('unsatisfiable')) {
+    for (const rule of rules) {
+      if (matchesSome(rule, ruleSubjects([rule], selfId))) continue;
+      warnings.push({ warning: 'unsatisfiable', ruleIds: [rule.id] });
+    }
+  }
   // A reading of the rule list: a Born rule that can never match still counts, and has its own entry.
-  if (!rules.some(({ payload }) => payload.action === 'born')) {
+  if (asked('noBornRule') && !rules.some(({ payload }) => payload.action === 'born')) {
     warnings.push({ warning: 'noBornRule', ruleIds: [] });
   }
   // Called on the analysis, never detached from it: the contract is a method.
-  return [...warnings, ...analysis.checkRules(rules, selfId)];
+  return [...warnings, ...analysis.checkRules(rules, selfId, only)];
 }

@@ -87,6 +87,15 @@ export { MAX_ORGANISM_NAME_LENGTH };
 export const MAX_RULE_SUMMARY_LENGTH = 120;
 
 /**
+ * The highest numbers a generated rule may compare with: a cell has 8 neighbours (FR-5.8), and the
+ * Editor accepts an age up to 999. `@gol/domain` allows 65534 for both, but a draft over these opens
+ * in the Editor with Save blocked. The Editor's own constants are in `apps/web`, whose
+ * `describedOrganism.test.ts` pins the two pairs equal.
+ */
+export const MAX_GENERATED_NEIGHBOR_COUNT = 8;
+export const MAX_GENERATED_AGE = 999;
+
+/**
  * Per-seed fact arrays (`oscillation`, `extinction`) hold one value per seed of the fact run. The
  * protocol runs 3 seeds today (`behaviour-facts.md`), but that is Stories 8.9-8.10's constant, not
  * the schema's, so the schema bounds the array by a small ceiling instead of pinning the count.

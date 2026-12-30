@@ -131,8 +131,16 @@ export interface StrategyAnalysis {
   /**
    * The warnings that hold only under this strategy's precedence (RFC-009 Decision 7).
    * `selfId` is the organism's own library id, or null for a draft that has none yet.
+   *
+   * `only` narrows the answer to those warnings, in the same order, and the work for the others is
+   * not done: a caller on a CPU limit (Story 8.14) must not pay for warnings it does not read.
+   * Absent means every warning.
    */
-  checkRules(rules: SurvivalRules, selfId: string | null): RuleWarning[];
+  checkRules(
+    rules: SurvivalRules,
+    selfId: string | null,
+    only?: readonly RuleWarningId[],
+  ): RuleWarning[];
 }
 
 export interface BehaviourRunInput {

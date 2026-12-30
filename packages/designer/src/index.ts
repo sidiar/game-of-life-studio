@@ -47,6 +47,8 @@ export {
   MAX_EXPLAIN_SENTENCE_LENGTH,
   MAX_EXPLAIN_SENTENCES,
   MAX_FACT_SEEDS,
+  MAX_GENERATED_AGE,
+  MAX_GENERATED_NEIGHBOR_COUNT,
   MAX_HISTORY_TURN_LENGTH,
   MAX_HISTORY_TURNS,
   MAX_INSTRUCTION_LENGTH,
@@ -143,6 +145,24 @@ export type {
   NamesOutput,
   TaggedSentence,
 } from './resultSchemas';
+
+export { describeWithTraitCheck } from './describeWithTraitCheck';
+export type {
+  DescribeWithTraitCheckDeps,
+  DescribeWithTraitCheckRequest,
+  DescribeWithTraitCheckResult,
+  MeasureTraits,
+} from './describeWithTraitCheck';
+
+export { compareClaims } from './traitClaims';
+export type { ClaimComparison, TraitMismatch } from './traitClaims';
+
+export { createDescribeValidator, validateDescribeOutput } from './validateDescribeOutput';
+export type {
+  DescribeRuleChecks,
+  DescribeValidationContext,
+  DescribeVerdict,
+} from './validateDescribeOutput';
 
 export { createExplainValidator, validateExplainOutput } from './validateExplainOutput';
 export type { ExplainValidationContext, ExplainVerdict } from './validateExplainOutput';
