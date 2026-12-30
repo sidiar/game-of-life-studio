@@ -52,7 +52,8 @@ const FOLD = `@media (max-width: ${EDITOR_BREAKPOINTS.fold - 0.02}px)`;
 // as the shell's `TITLE_ID`.
 const BASIC_ID = 'organism-editor-basic-info';
 const RULES_ID = 'organism-editor-rules';
-const PREVIEW_TAB_ID = 'organism-editor-tab-preview';
+/** Exported for the modal, which moves the focus here from a control in the ✨ AI panel. */
+export const PREVIEW_TAB_ID = 'organism-editor-tab-preview';
 const PREVIEW_PANEL_ID = 'organism-editor-panel-preview';
 const AI_TAB_ID = 'organism-editor-tab-ai';
 const AI_PANEL_ID = 'organism-editor-panel-ai';

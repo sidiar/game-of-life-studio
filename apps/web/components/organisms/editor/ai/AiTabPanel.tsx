@@ -1,11 +1,21 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { styled } from '@mui/material/styles';
-import type { AiTurn } from '@/lib/designer/aiSession';
-import { availabilityMessage, failureMessage } from '@/lib/designer/designerCopy';
+import { FACT_RUN_PROTOCOL, type RuleWarning, type TaggedSentence } from '@gol/designer';
+import type { AiTurn, AiTurnContent } from '@/lib/designer/aiSession';
+import {
+  availabilityMessage,
+  factChipRuleIds,
+  factChipText,
+  failureMessage,
+  triggerBlockReason,
+  warningSentence,
+} from '@/lib/designer/designerCopy';
+import { descriptionFromExplanation } from '@/lib/designer/explanationText';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import type { AiTriggerBlock } from '@/lib/designer/useNameSuggestions';
+import type { RuleChecksView } from '@/lib/designer/useRuleChecks';
 import AiTriggerButton from './AiTriggerButton';
 
 /**
@@ -13,7 +23,9 @@ import AiTriggerButton from './AiTriggerButton';
  * `clinical-lab-theme/ai-features.html:169-203, 327-331`.
  *
  * It runs no action: the empty state's shortcuts repeat the Column 1 triggers, and what they do is
- * the modal's (Story 8.8's Suggest names; Explain comes with Story 8.13).
+ * the modal's (Suggest names from Story 8.8, Explain from Story 8.13). Nor does it write anything: a
+ * pick, a description, a move to a rule are callbacks. The rule checks it shows without an
+ * explanation (`ruleChecks`) are computed by `useRuleChecks`.
  */
 export interface AiTabPanelProps {
   availability: DesignerAvailability;
@@ -26,6 +38,18 @@ export interface AiTabPanelProps {
   onPickName(turnId: string, name: string): void;
   /** The unsaved name, which marks the suggestion it equals. */
   currentName: string;
+  /** The Explain shortcut: the same block as the Column 1 trigger. */
+  explain: { block: AiTriggerBlock | null; onRequest(): void };
+  /** The user wants this turn's explanation as the description. */
+  onUseAsDescription(turnId: string): void;
+  onTryInPreview(): void;
+  onShowRule(ruleId: string): void;
+  /** The unsaved description, which marks the explanation it was taken from. */
+  currentDescription: string;
+  /** Rule id → its position in the draft NOW, from 1: a rule may have moved since the explanation. */
+  ruleNumbers: ReadonlyMap<string, number>;
+  /** The rule checks by themselves, while Explain cannot be asked for. */
+  ruleChecks: RuleChecksView;
 }
 
 /** How far from the end, in px, still counts as being at the end. */
@@ -164,10 +188,297 @@ const InName = styled('span')({
   fontSize: '10px',
 });
 
-type TurnBodyProps = { turn: AiTurn } & Pick<AiTabPanelProps, 'onPickName' | 'currentName'>;
+// `.warn`. Not the mock's red tint: `--gol-danger` text is under AA on one (`themeTokens.test.ts`), so
+// the block has the column's own background, a pair that is gated.
+const WarningBlock = styled('div')({
+  margin: '10px 0',
+  padding: '9px 10px',
+  borderLeft: '2px solid var(--gol-danger)',
+  background: 'var(--gol-bg-secondary)',
+  fontSize: '12px',
+  lineHeight: 1.5,
+  color: 'var(--gol-text-primary)',
+  overflowWrap: 'anywhere',
+});
+// `.wid`.
+const WarningId = styled('span')({
+  display: 'block',
+  marginBottom: '2px',
+  fontFamily: 'ui-monospace, Menlo, monospace',
+  fontSize: '10px',
+  color: 'var(--gol-danger)',
+});
+// `.warn a`.
+const RuleLink = styled('button')({
+  padding: 0,
+  border: 'none',
+  background: 'transparent',
+  font: 'inherit',
+  color: 'inherit',
+  textDecoration: 'underline',
+  cursor: 'pointer',
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '2px',
+  },
+});
+
+const Sentences = styled('ul')({
+  listStyle: 'none',
+  margin: '10px 0 0',
+  padding: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+});
+// `.cite`.
+const Chip = styled('span')({
+  fontFamily: 'ui-monospace, Menlo, monospace',
+  fontSize: '10px',
+  color: 'var(--gol-ai)',
+  borderBottom: '1px dotted var(--gol-ai)',
+});
+
+// `.turn-actions`, `.btn-mini`.
+const TurnActions = styled('div')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '8px',
+  marginTop: '12px',
+});
+const MiniButton = styled('button')({
+  background: 'transparent',
+  border: '1px solid var(--gol-ai-border)',
+  color: 'var(--gol-ai)',
+  padding: '6px 10px',
+  fontSize: '11px',
+  fontWeight: 600,
+  fontFamily: 'inherit',
+  textTransform: 'uppercase',
+  letterSpacing: '0.4px',
+  cursor: 'pointer',
+  '&:hover:not([aria-disabled="true"])': {
+    background: 'var(--gol-ai-hover)',
+  },
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '2px',
+  },
+  '&[aria-disabled="true"]': {
+    opacity: 0.6,
+    cursor: 'not-allowed',
+  },
+});
+const InDescription = styled('span')({
+  marginLeft: '8px',
+  fontSize: '10px',
+  textTransform: 'none',
+});
+const Note = styled('p')({
+  margin: '8px 0 0',
+  fontSize: '12px',
+  lineHeight: 1.5,
+  color: 'var(--gol-text-secondary)',
+});
+
+const RuleChecks = styled('section')({
+  marginBottom: '14px',
+  fontSize: '13px',
+  lineHeight: 1.55,
+  color: 'var(--gol-text-primary)',
+});
+const RuleChecksLabel = styled('p')({
+  margin: '0 0 4px',
+  fontSize: '10px',
+  textTransform: 'uppercase',
+  letterSpacing: '0.5px',
+  color: 'var(--gol-text-secondary)',
+});
+
+const NO_PROBLEMS = 'Rule checks found no problems.';
+
+type RuleLinksProps = { ruleIds: readonly string[] } & Pick<
+  AiTabPanelProps,
+  'ruleNumbers' | 'onShowRule'
+>;
+
+/** A button per rule, called by its position now. Its id would mean nothing, so it never shows. */
+function RuleLinks({ ruleIds, ruleNumbers, onShowRule }: RuleLinksProps) {
+  return ruleIds.map((id, index) => {
+    const number = ruleNumbers.get(id);
+    return (
+      // An imported organism's list may name an id twice.
+      <span key={index}>
+        {' '}
+        {number === undefined ? (
+          'a removed rule'
+        ) : (
+          <RuleLink type="button" onClick={() => onShowRule(id)}>
+            Rule {number}
+          </RuleLink>
+        )}
+        {index < ruleIds.length - 1 && ','}
+      </span>
+    );
+  });
+}
+
+type RuleLookup = Omit<RuleLinksProps, 'ruleIds'>;
+
+function Warnings({ warnings, ...rules }: { warnings: readonly RuleWarning[] } & RuleLookup) {
+  return warnings.map(({ warning, ruleIds }, index) => (
+    <WarningBlock key={index} data-warning={warning}>
+      <WarningId>{warning}</WarningId>
+      {warningSentence(warning)}
+      <RuleLinks ruleIds={ruleIds} {...rules} />
+    </WarningBlock>
+  ));
+}
+
+function TagChip({ tag, ...rules }: { tag: TaggedSentence['tag'] } & RuleLookup) {
+  switch (tag.kind) {
+    case 'fact':
+      return (
+        <Chip data-chip="fact">
+          {factChipText(tag)}
+          <RuleLinks ruleIds={factChipRuleIds(tag)} {...rules} />
+        </Chip>
+      );
+    case 'rule':
+      return (
+        <Chip data-chip="rule">
+          <RuleLinks ruleIds={[tag.ruleId]} {...rules} />
+        </Chip>
+      );
+    case 'warning':
+      return (
+        <Chip data-chip="warning">
+          {tag.warning}
+          <RuleLinks ruleIds={tag.ruleIds} {...rules} />
+        </Chip>
+      );
+  }
+}
+
+type ExplanationActions = RuleLookup &
+  Pick<AiTabPanelProps, 'onUseAsDescription' | 'onTryInPreview' | 'currentDescription'>;
+
+/** The sentences with a chip each, and what can be done with them. */
+function Explained({
+  turnId,
+  sentences,
+  onUseAsDescription,
+  onTryInPreview,
+  currentDescription,
+  ...rules
+}: { turnId: string; sentences: readonly TaggedSentence[] } & ExplanationActions) {
+  const noteId = useId();
+  const description = descriptionFromExplanation(sentences);
+  const inDescription = description !== null && description.text === currentDescription;
+  // Said before the click: what is left out of the description is never a surprise.
+  let note: string | null = null;
+  if (description === null) {
+    note = 'The first sentence is too long for a description.';
+  } else if (description.used < description.total) {
+    note =
+      description.used === 1
+        ? 'Only the first sentence fits in a description.'
+        : `Only the first ${description.used} of ${description.total} sentences fit in a description.`;
+  }
+
+  return (
+    <>
+      <Sentences>
+        {sentences.map(({ text, tag }, index) => (
+          <li key={index}>
+            {text} <TagChip tag={tag} {...rules} />
+          </li>
+        ))}
+      </Sentences>
+      <TurnActions>
+        <MiniButton
+          type="button"
+          // The focus comes back here after the dialog that asks (`<OrganismEditorModal>`).
+          data-use-description={turnId}
+          aria-pressed={inDescription}
+          aria-disabled={description === null || undefined}
+          aria-describedby={note === null ? undefined : noteId}
+          onClick={description === null ? undefined : () => onUseAsDescription(turnId)}
+        >
+          Use as description
+          {/* Hidden: `aria-pressed` says it already, and the button keeps its name. */}
+          {inDescription && <InDescription aria-hidden="true">✓ in Description</InDescription>}
+        </MiniButton>
+        <MiniButton type="button" onClick={onTryInPreview}>
+          <span aria-hidden="true">▶ </span>Try it in Preview
+        </MiniButton>
+      </TurnActions>
+      {note !== null && <Note id={noteId}>{note}</Note>}
+    </>
+  );
+}
+
+function ExplanationTurn({
+  turnId,
+  content: { warnings, explanation },
+  ...actions
+}: {
+  turnId: string;
+  content: Extract<AiTurnContent, { kind: 'explanation' }>;
+} & ExplanationActions) {
+  const { ruleNumbers, onShowRule } = actions;
+  const missing = explanation.state === 'failed' || explanation.state === 'not_sent';
+  return (
+    <>
+      {warnings !== null && (
+        <Warnings warnings={warnings} ruleNumbers={ruleNumbers} onShowRule={onShowRule} />
+      )}
+      {missing && warnings?.length === 0 && <Note>{NO_PROBLEMS}</Note>}
+      {explanation.state === 'running' && (
+        <div>
+          <Progress>
+            Running {FACT_RUN_PROTOCOL.seeds.length} test dishes, then explaining…
+          </Progress>
+        </div>
+      )}
+      {missing && (
+        <div>
+          {explanation.state === 'failed'
+            ? failureMessage('explain', explanation.outcome, explanation.retryAfterSeconds)
+            : triggerBlockReason({ kind: 'size', block: 'too_large' })}
+        </div>
+      )}
+      {explanation.state === 'done' && (
+        <Explained turnId={turnId} sentences={explanation.sentences} {...actions} />
+      )}
+    </>
+  );
+}
+
+/** The checks that need no AI, while ✨ Explain is off (Decision L.1). */
+function StandingRuleChecks({ view, ...rules }: { view: RuleChecksView } & RuleLookup) {
+  const labelId = useId();
+  if (view === null) return null;
+  return (
+    <RuleChecks aria-labelledby={labelId}>
+      <RuleChecksLabel id={labelId}>Rule checks · no AI needed</RuleChecksLabel>✨ Explain is off:{' '}
+      {view.reason}
+      {view.state === 'failed' && <Note>The rule checks could not be loaded.</Note>}
+      {view.state === 'ready' &&
+        (view.warnings.length === 0 ? (
+          <Note>{NO_PROBLEMS}</Note>
+        ) : (
+          <Warnings warnings={view.warnings} {...rules} />
+        ))}
+    </RuleChecks>
+  );
+}
+
+type TurnBodyProps = { turn: AiTurn } & Pick<AiTabPanelProps, 'onPickName' | 'currentName'> &
+  ExplanationActions;
 
 // No `default`: a content kind added to the union is a compile error here.
-function TurnBody({ turn, onPickName, currentName }: TurnBodyProps): React.JSX.Element {
+function TurnBody({ turn, onPickName, currentName, ...actions }: TurnBodyProps): React.JSX.Element {
   const { id, content } = turn;
   switch (content.kind) {
     case 'text':
@@ -176,6 +487,8 @@ function TurnBody({ turn, onPickName, currentName }: TurnBodyProps): React.JSX.E
       return <Progress>{content.text}</Progress>;
     case 'failure':
       return <>{failureMessage(content.action, content.outcome, content.retryAfterSeconds)}</>;
+    case 'explanation':
+      return <ExplanationTurn turnId={id} content={content} {...actions} />;
     case 'names':
       if (content.names.length === 0) {
         return <>No new names this time. Ask again.</>;
@@ -210,6 +523,13 @@ export default function AiTabPanel({
   suggestNames,
   onPickName,
   currentName,
+  explain,
+  onUseAsDescription,
+  onTryInPreview,
+  onShowRule,
+  currentDescription,
+  ruleNumbers,
+  ruleChecks,
 }: AiTabPanelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const message = availabilityMessage(availability.status);
@@ -271,17 +591,27 @@ export default function AiTabPanel({
       <HeadLine>
         Results from ✨ actions on this organism. This history is cleared when you close the editor.
       </HeadLine>
+      <StandingRuleChecks view={ruleChecks} ruleNumbers={ruleNumbers} onShowRule={onShowRule} />
       {turns.length === 0 && (
         <EmptyState>
           <EmptyGlyph aria-hidden="true">✨</EmptyGlyph>
           AI can explain how this organism behaves or suggest names for it.
           <Shortcuts>
             <AiTriggerButton
+              label="Explain this organism"
+              variant="labelled"
+              block={explain.block}
+              onTrigger={() => {
+                // The first turn removes this button: without this the focus falls out of the tab.
+                scroller()?.focus();
+                explain.onRequest();
+              }}
+            />
+            <AiTriggerButton
               label="Suggest names"
               variant="labelled"
               block={suggestNames.block}
               onTrigger={() => {
-                // The first turn removes this button: without this the focus falls out of the tab.
                 scroller()?.focus();
                 suggestNames.onRequest();
               }}
@@ -295,7 +625,16 @@ export default function AiTabPanel({
             {turns.map((turn) => (
               <Turn key={turn.id} data-turn={turn.from}>
                 <TurnLabel>{turn.label}</TurnLabel>
-                <TurnBody turn={turn} onPickName={onPickName} currentName={currentName} />
+                <TurnBody
+                  turn={turn}
+                  onPickName={onPickName}
+                  currentName={currentName}
+                  onUseAsDescription={onUseAsDescription}
+                  onTryInPreview={onTryInPreview}
+                  onShowRule={onShowRule}
+                  currentDescription={currentDescription}
+                  ruleNumbers={ruleNumbers}
+                />
               </Turn>
             ))}
           </TurnList>

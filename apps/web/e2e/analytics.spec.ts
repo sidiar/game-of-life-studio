@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { faithfulExplanation } from '@gol/test-utils';
 import { routeDesigner } from './support/designerRoute';
 import { test, expect } from './support/test';
 
@@ -108,6 +109,47 @@ test.describe('visit analytics (GoatCounter)', () => {
     expect(await page.evaluate(() => (window as { __events?: unknown[] }).__events)).toEqual([
       { path: 'ai/use/names', title: 'ai/use/names', event: true },
       { path: 'ai/kept/names', title: 'ai/kept/names', event: true },
+    ]);
+  });
+
+  test('an explanation is counted once as used, and once as kept (Story 8.13)', async ({
+    page,
+    baseURL,
+  }) => {
+    await routeDesigner(
+      page,
+      { statusFallback: { status: 'available' } },
+      { explain: (input) => ({ outcome: 'ok', result: faithfulExplanation(input) }) },
+    );
+    await asProductionHost(page, baseURL!);
+    await page.route(COUNT_JS, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: `window.__events = [];
+          window.goatcounter = { count: (v) => { if (v.event) window.__events.push(v); } };`,
+      }),
+    );
+    await page.route('**/workspaces/index.json', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+    );
+    await page.goto(`${PROD}/organisms`);
+    await page.waitForFunction(() => '__events' in window);
+    await page.getByRole('button', { name: "Edit Conway's Classic" }).click();
+    const dialog = page.getByRole('dialog', { name: 'Organism Editor' });
+    const description = dialog.getByRole('textbox', { name: 'Description' });
+    await description.fill('');
+    await dialog.getByRole('button', { name: '✨ Explain this organism' }).first().click();
+    const use = dialog.getByRole('button', { name: 'Use as description' });
+    await use.click();
+    await expect(description).not.toHaveValue('');
+    // Emptied and taken again: a change of mind, not a second kept result.
+    await description.fill('');
+    await use.click();
+    await expect(description).not.toHaveValue('');
+
+    expect(await page.evaluate(() => (window as { __events?: unknown[] }).__events)).toEqual([
+      { path: 'ai/use/explain', title: 'ai/use/explain', event: true },
+      { path: 'ai/kept/explain', title: 'ai/kept/explain', event: true },
     ]);
   });
 });

@@ -14,6 +14,16 @@ import {
 const text: AiTurnContent = { kind: 'text', text: 'Five names' };
 const progress: AiTurnContent = { kind: 'progress', text: 'Thinking of names' };
 const names: AiTurnContent = { kind: 'names', names: ['Reef'] };
+const explaining: AiTurnContent = {
+  kind: 'explanation',
+  warnings: [],
+  explanation: { state: 'running' },
+};
+const explained: AiTurnContent = {
+  kind: 'explanation',
+  warnings: [],
+  explanation: { state: 'not_sent' },
+};
 const failure: AiTurnContent = { kind: 'failure', action: 'names', outcome: 'timeout' };
 
 const turn = (id: string, from: AiTurn['from'], content: AiTurnContent): AiTurn => ({
@@ -67,6 +77,8 @@ describe('aiSessionReducer: the dot (AC4)', () => {
     ['a failure', 'preview', 'ai', failure, true],
     ['names', 'preview', 'ai', names, true],
     ['progress', 'preview', 'ai', progress, false],
+    ['an explanation that still runs', 'preview', 'ai', explaining, false],
+    ['an explanation that ended', 'preview', 'ai', explained, true],
     ['a user turn', 'preview', 'user', text, false],
     ['a result', 'ai', 'ai', text, false],
     ['a failure', 'ai', 'ai', failure, false],
@@ -118,6 +130,19 @@ describe('aiSessionReducer: aiOpened', () => {
 });
 
 describe('useAiSession', () => {
+  it.each([
+    [progress, names],
+    [explaining, explained],
+  ])('is busy while a turn runs, and not after (%o)', (running, ended) => {
+    const { result } = renderHook(() => useAiSession());
+    expect(result.current.busy).toBe(false);
+    act(() => result.current.addTurn(turn('a', 'ai', running)));
+    act(() => result.current.addTurn(turn('b', 'ai', failure)));
+    expect(result.current.busy).toBe(true);
+    act(() => result.current.settleTurn('a', ended));
+    expect(result.current.busy).toBe(false);
+  });
+
   it('starts on Preview & Test with no turns, and a new mount starts again', () => {
     const { result, unmount } = renderHook(() => useAiSession());
     expect(result.current).toMatchObject({ tab: 'preview', turns: [], hasNew: false });

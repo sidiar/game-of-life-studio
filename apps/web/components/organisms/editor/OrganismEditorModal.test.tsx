@@ -518,9 +518,9 @@ describe('OrganismEditorModal', () => {
   });
 
   // Story 4.6 / 4.7 / 4.8 AC6: the tab order inside Basic Information is name -> description
-  // (Story 7.2) -> the "Change Color" button (the palette is collapsed, FD7) -> slider -> numeric input -> switch. The
+  // (Story 7.2) -> the "Change Color" button (the palette is collapsed, FD7) -> slider -> numeric input -> switch -> ✨ Explain (Story 8.13). The
   // field's own test covers the open palette's extra stop; this is the real column.
-  it('tabs from the name field to the Change Color button, the dominance slider, its textbox, then the aging switch (Story 4.6, Story 4.7, Story 4.8)', async () => {
+  it('tabs from the name field to the Change Color button, the dominance slider, its textbox, the aging switch, then ✨ Explain (Story 4.6, Story 4.7, Story 4.8, Story 8.13)', async () => {
     const user = userEvent.setup();
     mountModal();
 
@@ -538,6 +538,9 @@ describe('OrganismEditorModal', () => {
     expect(screen.getByRole('textbox', { name: 'Dominance value' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('switch', { name: 'Aging Degradation' })).toHaveFocus();
+    // Story 8.13: disabled with its reason in a session with no rules, and still a stop.
+    await user.tab();
+    expect(screen.getByRole('button', { name: '✨ Explain this organism' })).toHaveFocus();
   });
 
   it('open={false} renders no dialog at all (MUI unmounts by default)', () => {

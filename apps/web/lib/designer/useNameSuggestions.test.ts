@@ -110,6 +110,22 @@ describe('aiTriggerBlock', () => {
       { kind: 'availability', status: { status: 'budget_exhausted', retryAfterSeconds: 1 } },
     ],
     [
+      'no rules after the availability',
+      { ...free, status: unavailable, rules: 'none' },
+      { kind: 'availability', status: unavailable },
+    ],
+    [
+      'no rules before the size',
+      { ...free, size: 'too_large', rules: 'none' },
+      { kind: 'no_rules' },
+    ],
+    [
+      'a rule that does not parse after the size',
+      { ...free, size: 'too_large', rules: 'invalid' },
+      { kind: 'size', block: 'too_large' },
+    ],
+    ['a rule that does not parse', { ...free, rules: 'invalid' }, { kind: 'rules_invalid' }],
+    [
       'then the size',
       { ...free, size: 'too_many_rules' },
       { kind: 'size', block: 'too_many_rules' },
@@ -144,6 +160,22 @@ describe('useNameSuggestions: request', () => {
     expect(contents()[1]).toEqual({ kind: 'names', names: FIRST });
     expect(result.current.session.turns[1]?.label).toBe('✨ AI · names');
     expect(result.current.names.block).toBeNull();
+  });
+
+  it('is blocked while another ✨ action runs (Story 8.13)', () => {
+    const { designer, suggestNames } = heldDesigner();
+    const { result, ask } = mount(designer);
+    act(() =>
+      result.current.session.addTurn({
+        id: 'other',
+        from: 'ai',
+        label: '✨ AI',
+        content: { kind: 'explanation', warnings: null, explanation: { state: 'running' } },
+      }),
+    );
+    expect(result.current.names.block).toEqual({ kind: 'busy' });
+    ask();
+    expect(suggestNames).not.toHaveBeenCalled();
   });
 
   it('names the organism as it is called now', () => {

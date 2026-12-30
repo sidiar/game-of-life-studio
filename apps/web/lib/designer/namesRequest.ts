@@ -3,27 +3,18 @@ import {
   MAX_EXCLUDED_NAMES,
   MAX_LIBRARY_NAMES,
   MAX_REQUEST_BODY_BYTES,
-  MAX_RULE_SUMMARY_LENGTH,
   nameKey,
   utf8ByteLength,
   type NamesInput,
 } from '@gol/designer';
-import { MAX_ORGANISM_DESCRIPTION_LENGTH, MAX_ORGANISM_NAME_LENGTH } from '@gol/domain';
 import type { OrganismDraft } from '@/lib/organisms/organismDraft';
 import { parseRuleDraft } from '@/lib/organisms/ruleDraft';
-
-/**
- * The contract's rule for request text (`packages/designer/src/resultSchemas.ts`), which it does not
- * export; `namesRequest.test.ts` pins the two against `NamesRequestSchema`.
- */
-const REFUSED_CONTROL = /[^\P{Cc}\n\r\t]/u;
-
-const isSendable = (text: string, maxLength: number) =>
-  text.length <= maxLength && !REFUSED_CONTROL.test(text);
-const isSendableName = (name: string) => isSendable(name, MAX_ORGANISM_NAME_LENGTH);
-
-/** As long as the visitor token the client adds, so that the byte count is the sent body's. */
-const VISITOR_PLACEHOLDER = '0'.repeat(36);
+import {
+  isSendableName,
+  sendableNameAndDescription,
+  sendableSummary,
+  VISITOR_PLACEHOLDER,
+} from './requestText';
 
 /**
  * The draft as a names request carries it. What the schema would refuse is left out, not a reason to
@@ -43,17 +34,11 @@ export function namesOrganismOf({
       {
         conditions: rule.conditions,
         action,
-        summary: isSendable(summary, MAX_RULE_SUMMARY_LENGTH) ? summary : '',
+        summary: sendableSummary(summary),
       },
     ];
   });
-  return {
-    name: isSendableName(name) ? name : '',
-    ...(description !== '' && isSendable(description, MAX_ORGANISM_DESCRIPTION_LENGTH)
-      ? { description }
-      : {}),
-    rules,
-  };
+  return { ...sendableNameAndDescription({ name, description }), rules };
 }
 
 /**
