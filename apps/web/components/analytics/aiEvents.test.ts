@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { countAiEvent } from './aiEvents';
+import { countAiEvent, type AiEvent } from './aiEvents';
 
 const onHost = (hostname: string) => vi.stubGlobal('location', { hostname });
 
@@ -11,16 +11,17 @@ afterEach(() => {
 
 describe('countAiEvent', () => {
   // The whole argument: without its own title count.js would send the page's, a battle's name.
-  it('counts the path and nothing the user wrote', () => {
-    onHost('game-of-life-studio.com');
-    document.title = 'My secret battle';
-    const count = vi.fn();
-    window.goatcounter = { count };
-    countAiEvent('ai/use/names');
-    expect(count.mock.calls).toEqual([
-      [{ path: 'ai/use/names', title: 'ai/use/names', event: true }],
-    ]);
-  });
+  it.each<AiEvent>(['ai/use/names', 'ai/kept/names', 'ai/use/explain', 'ai/kept/explain'])(
+    'counts the path and nothing the user wrote: %s',
+    (event) => {
+      onHost('game-of-life-studio.com');
+      document.title = 'My secret battle';
+      const count = vi.fn();
+      window.goatcounter = { count };
+      countAiEvent(event);
+      expect(count.mock.calls).toEqual([[{ path: event, title: event, event: true }]]);
+    },
+  );
 
   it('counts nothing off the production host', () => {
     onHost('localhost');

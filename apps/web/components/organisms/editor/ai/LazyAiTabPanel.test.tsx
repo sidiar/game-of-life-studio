@@ -25,6 +25,14 @@ async function lazyPanel({ fails = false } = {}) {
       suggestNames={{ block: null, onRequest: vi.fn() }}
       onPickName={vi.fn()}
       currentName=""
+      explain={{ block: null, onRequest: vi.fn() }}
+      onUseAsDescription={vi.fn()}
+      onTryInPreview={vi.fn()}
+      onShowRule={vi.fn()}
+      currentDescription=""
+      isSaving={false}
+      ruleNumbers={new Map()}
+      ruleChecks={null}
     />
   );
   return { element, loads, onLoadFailed };

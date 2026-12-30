@@ -164,6 +164,11 @@ test.describe('load preset from settings (Story 7.5)', () => {
 
     await page.getByRole('button', { name: 'Load preset workspace' }).click();
     await expect(page.getByRole('dialog', { name: TITLE })).toBeVisible();
+    // Visible is not settled: the dialog fades in, and its buttons run a colour transition of their
+    // own (`deleteBattle.spec.ts` has the measurements). A scan before both end reads half-faded
+    // text as a contrast failure.
+    await expect(page.locator('.MuiDialog-container')).toHaveCSS('opacity', '1');
+    await page.waitForTimeout(300);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 });

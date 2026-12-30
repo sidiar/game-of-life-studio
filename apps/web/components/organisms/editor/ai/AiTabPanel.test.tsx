@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
-import type { AiTurn } from '@/lib/designer/aiSession';
+import type { TaggedSentence } from '@gol/designer';
+import type { AiTurn, AiTurnContent } from '@/lib/designer/aiSession';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import AiTabPanel, { type AiTabPanelProps } from './AiTabPanel';
 
@@ -54,6 +55,14 @@ const panel = (props: Partial<AiTabPanelProps> = {}) => (
       suggestNames={{ block: null, onRequest: vi.fn() }}
       onPickName={vi.fn()}
       currentName=""
+      explain={{ block: null, onRequest: vi.fn() }}
+      onUseAsDescription={vi.fn()}
+      onTryInPreview={vi.fn()}
+      onShowRule={vi.fn()}
+      currentDescription=""
+      isSaving={false}
+      ruleNumbers={new Map()}
+      ruleChecks={null}
       {...props}
     />
   </div>
@@ -65,14 +74,16 @@ afterEach(() => {
 
 describe('AiTabPanel', () => {
   it.each([[AVAILABLE], [{ ...AVAILABLE, status: null }]])(
-    'with no turns says what the tab does, with no reason and its one shortcut (%o)',
+    'with no turns says what the tab does, with no reason and its two shortcuts (%o)',
     (availability) => {
       render(panel({ availability }));
       expect(screen.getByText(EMPTY)).toBeInTheDocument();
       expect(screen.getByText(/This history is cleared when you close/)).toBeInTheDocument();
       expect(screen.getByRole('status')).toBeEmptyDOMElement();
-      expect(screen.getAllByRole('button')).toHaveLength(1);
-      expect(screen.getByRole('button')).toHaveAccessibleName('✨ Suggest names');
+      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+        '✨ Explain this organism',
+        '✨ Suggest names',
+      ]);
     },
   );
 
@@ -165,10 +176,13 @@ describe('AiTabPanel', () => {
     expect(scroller.scrollTop).toBe(500);
   });
 
-  it('the shortcut asks, and the focus stays in the tab it leaves', async () => {
+  it.each([
+    ['suggestNames', '✨ Suggest names'],
+    ['explain', '✨ Explain this organism'],
+  ])('the %s shortcut asks, and the focus stays in the tab it leaves', async (prop, name) => {
     const onRequest = vi.fn();
-    render(panel({ suggestNames: { block: null, onRequest } }));
-    await userEvent.click(screen.getByRole('button', { name: '✨ Suggest names' }));
+    render(panel({ [prop]: { block: null, onRequest } }));
+    await userEvent.click(screen.getByRole('button', { name }));
     expect(onRequest).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('tabpanel')).toHaveFocus();
   });
@@ -210,6 +224,184 @@ describe('AiTabPanel', () => {
     render(panel({ turns: [namesTurn([])] }));
     expect(screen.getByText('No new names this time. Ask again.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  describe('an explanation (Story 8.13)', () => {
+    type Content = Extract<AiTurnContent, { kind: 'explanation' }>;
+    const explained = (
+      explanation: Content['explanation'],
+      warnings: Content['warnings'] = [],
+    ): AiTurn[] => [
+      {
+        id: 'e',
+        from: 'ai',
+        label: '✨ AI',
+        content: { kind: 'explanation', warnings, explanation },
+      },
+    ];
+    const SHADOWED = { warning: 'shadowedByDie' as const, ruleIds: ['s', 'gone'] };
+    const NUMBERS = new Map([
+      ['d', 1],
+      ['s', 2],
+    ]);
+    const SENTENCES: TaggedSentence[] = [
+      {
+        text: 'It <b>grows</b>.',
+        tag: { kind: 'fact', fact: 'trend', run: 'solo', value: 'grows' },
+      },
+      { text: 'It dies.', tag: { kind: 'rule', ruleId: 'd' } },
+      { text: 'It is shadowed.', tag: { kind: 'warning', ...SHADOWED } },
+      { text: 'Unused.', tag: { kind: 'fact', fact: 'neverFired', value: ['s'] } },
+    ];
+    const log = () => screen.getByRole('log');
+
+    it('shows the warnings while it runs, with a button per rule that is still there', async () => {
+      const onShowRule = vi.fn();
+      const turns = explained({ state: 'running' }, [SHADOWED]);
+      render(panel({ turns, ruleNumbers: NUMBERS, onShowRule }));
+      expect(log()).toHaveTextContent('shadowedByDieThis Survive rule never applies');
+      expect(log()).toHaveTextContent('Rule 2, a removed rule');
+      expect(log()).toHaveTextContent('Running 3 test dishes, then explaining…');
+      expect(log()).not.toHaveTextContent('gone');
+      await userEvent.click(screen.getByRole('button', { name: 'Rule 2' }));
+      expect(onShowRule.mock.calls).toEqual([['s']]);
+    });
+
+    it('shows each sentence as text, with its chip', () => {
+      render(
+        panel({ turns: explained({ state: 'done', sentences: SENTENCES }), ruleNumbers: NUMBERS }),
+      );
+      expect(
+        within(log())
+          .getAllByRole('listitem')
+          .slice(1)
+          .map((item) => item.textContent.replace(/\s+/g, ' ')),
+      ).toEqual([
+        'It <b>grows</b>. trend: grows',
+        'It dies. Rule 1',
+        'It is shadowed. shadowedByDie Rule 2, a removed rule',
+        'Unused. neverFired Rule 2',
+      ]);
+      expect(log()).not.toHaveTextContent('Rule checks found no problems.');
+    });
+
+    it('offers the description and the preview, and marks the description it equals', async () => {
+      const onUseAsDescription = vi.fn();
+      const onTryInPreview = vi.fn();
+      const turns = explained({ state: 'done', sentences: SENTENCES.slice(1, 3) });
+      const props = { turns, ruleNumbers: NUMBERS, onUseAsDescription, onTryInPreview };
+      const { rerender } = render(panel(props));
+      const use = screen.getByRole('button', { name: 'Use as description' });
+      expect(use).toHaveAttribute('aria-pressed', 'false');
+      expect(use).not.toHaveAccessibleDescription();
+      await userEvent.click(use);
+      expect(onUseAsDescription.mock.calls).toEqual([['e']]);
+      await userEvent.click(screen.getByRole('button', { name: 'Try it in Preview' }));
+      expect(onTryInPreview).toHaveBeenCalledTimes(1);
+
+      rerender(panel({ ...props, currentDescription: 'It dies. It is shadowed.' }));
+      expect(screen.getByRole('button', { pressed: true })).toBe(use);
+      expect(use).toHaveAccessibleName('Use as description');
+      expect(use).toHaveTextContent('✓ in Description');
+    });
+
+    const long = (length: number, count: number) =>
+      Array.from({ length: count }, () => ({ ...SENTENCES[1]!, text: 'x'.repeat(length) }));
+    it.each([
+      ['Only the first 2 of 3 sentences fit in a description.', long(100, 3), false],
+      ['Only the first sentence fits in a description.', long(200, 2), false],
+      ['The first sentence is too long for a description.', long(281, 1), true],
+    ])('says it before the click: %s', async (note, sentences, disabled) => {
+      const onUseAsDescription = vi.fn();
+      render(panel({ turns: explained({ state: 'done', sentences }), onUseAsDescription }));
+      expect(screen.getByText(note)).toBeInTheDocument();
+      const use = screen.getByRole('button', { name: 'Use as description' });
+      expect(use).toHaveAccessibleDescription(note);
+      expect(use.getAttribute('aria-disabled')).toBe(disabled ? 'true' : null);
+      await userEvent.click(use);
+      expect(onUseAsDescription).toHaveBeenCalledTimes(disabled ? 0 : 1);
+    });
+
+    it.each([
+      ['alone', SENTENCES, ''],
+      ['after the note', long(100, 3), 'Only the first 2 of 3 sentences fit in a description. '],
+    ])(
+      'while a save runs it is disabled with the reason, %s, and keeps its node',
+      async (_label, sentences, note) => {
+        const onUseAsDescription = vi.fn();
+        const props = { turns: explained({ state: 'done', sentences }), onUseAsDescription };
+        const { rerender } = render(panel(props));
+        const use = screen.getByRole('button', { name: 'Use as description' });
+        rerender(panel({ ...props, isSaving: true }));
+        expect(screen.getByRole('button', { name: 'Use as description' })).toBe(use);
+        expect(use).toHaveAttribute('aria-disabled', 'true');
+        expect(use).toHaveAccessibleDescription(`${note}Wait until the organism is saved.`);
+        // Not in the log's readable text, which would announce it on every save.
+        expect(screen.getByText('Wait until the organism is saved.')).not.toBeVisible();
+        await userEvent.click(use);
+        expect(onUseAsDescription).not.toHaveBeenCalled();
+        // Drawn inside the log, and hidden from it: the description above is what is read.
+        const tooltip = await screen.findByRole('tooltip', { hidden: true });
+        expect(tooltip).toHaveTextContent('Wait until the organism is saved.');
+        expect(tooltip).toBeVisible();
+        expect(screen.getByRole('log')).toContainElement(tooltip);
+        expect(tooltip).toHaveAttribute('aria-hidden', 'true');
+        rerender(panel({ ...props, isSaving: false }));
+        expect(use).not.toHaveAttribute('aria-disabled');
+        await userEvent.click(use);
+        expect(onUseAsDescription).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('without an explanation, says whether the checks found anything, if they ran', () => {
+      const failed = { state: 'failed', outcome: 'invalid_output' } as const;
+      const { rerender } = render(panel({ turns: explained(failed, []) }));
+      expect(log()).toHaveTextContent('Rule checks found no problems.');
+      expect(log()).toHaveTextContent("I couldn't explain this one. Try again.");
+      // An answer that was refused draws nothing from its tags.
+      expect(log().querySelector('[data-chip]')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Use as description' })).toBeNull();
+      rerender(panel({ turns: explained(failed, null) }));
+      expect(log()).not.toHaveTextContent('Rule checks');
+      rerender(panel({ turns: explained({ state: 'not_sent' }, [SHADOWED]) }));
+      expect(log()).toHaveTextContent(
+        /because Die rules run before Survive rules\..*This organism is too large for the AI designer/,
+      );
+    });
+
+    it('shows the standing rule checks outside the log', () => {
+      const reason = 'Off.';
+      const { rerender } = render(panel({ ruleChecks: { state: 'loading', reason } }));
+      const section = screen.getByRole('region', { name: 'Rule checks · no AI needed' });
+      expect(section).toHaveTextContent('✨ Explain is off: Off.');
+      expect(log()).toBeEmptyDOMElement();
+      rerender(panel({ ruleChecks: { state: 'failed', reason } }));
+      expect(section).toHaveTextContent('The rule checks could not be loaded.');
+      rerender(panel({ ruleChecks: { state: 'unfinished', reason } }));
+      expect(section).toHaveTextContent(
+        '✨ Explain is off: Off.Finish the rules that have errors to check them.',
+      );
+      rerender(panel({ ruleChecks: { state: 'ready', reason, warnings: [] } }));
+      expect(section).toHaveTextContent('Rule checks found no problems.');
+      rerender(
+        panel({
+          ruleChecks: { state: 'ready', reason, warnings: [SHADOWED] },
+          ruleNumbers: NUMBERS,
+        }),
+      );
+      expect(within(section).getByRole('button', { name: 'Rule 2' })).toBeInTheDocument();
+    });
+
+    it('has no axe violations', async () => {
+      const { container } = render(
+        panel({
+          turns: explained({ state: 'done', sentences: SENTENCES }, [SHADOWED]),
+          ruleNumbers: NUMBERS,
+          ruleChecks: { state: 'ready', reason: 'Off.', warnings: [SHADOWED] },
+        }),
+      );
+      expect((await axe(container)).violations).toEqual([]);
+    });
   });
 
   it.each([

@@ -1,17 +1,32 @@
 import { useCallback, useMemo, useReducer } from 'react';
-import type { DesignerFailureOutcome } from '@gol/designer';
+// ⚠️ `import type` only: the Editor's layout imports this file.
+import type { DesignerFailureOutcome, RuleWarning, TaggedSentence } from '@gol/designer';
 
 /** The Editor's right column: which of its two tabs is showing. */
 export type EditorSideTab = 'preview' | 'ai';
 
 /** What the user had asked for: `designerCopy.ts` words some failures by it. */
-export type FailedAction = 'names' | 'describe';
+export type FailedAction = 'names' | 'describe' | 'explain';
+
+/** How far the explanation of an ✨ Explain turn has come. Its rule checks arrive before it. */
+export type ExplanationState =
+  | { state: 'running' }
+  | { state: 'done'; sentences: readonly TaggedSentence[] }
+  | { state: 'failed'; outcome: DesignerFailureOutcome; retryAfterSeconds?: number }
+  /** Never sent: the request is over a limit (`buildExplainInput`), with or without a measurement. */
+  | { state: 'not_sent' };
 
 export type AiTurnContent =
   | { kind: 'text'; text: string }
   | { kind: 'progress'; text: string }
   /** Suggestions to pick from. Empty when every returned name was in the library or shown before. */
   | { kind: 'names'; names: readonly string[] }
+  /** `warnings`: `null` when the rules were not checked, `[]` when the checks found nothing. */
+  | {
+      kind: 'explanation';
+      warnings: readonly RuleWarning[] | null;
+      explanation: ExplanationState;
+    }
   | {
       kind: 'failure';
       action: FailedAction;
@@ -47,8 +62,16 @@ export function createAiSession(tab: EditorSideTab): AiSessionState {
   return { tab, turns: [], hasNew: false, aiOpened: tab === 'ai' };
 }
 
+/** Whether a turn's request is still running, even if part of its result shows already. */
+export function isRunning(content: AiTurnContent): boolean {
+  return (
+    content.kind === 'progress' ||
+    (content.kind === 'explanation' && content.explanation.state === 'running')
+  );
+}
+
 /** A result or a failure, not something the user wrote or a request still running. */
-const isOutcome = (turn: AiTurn) => turn.from === 'ai' && turn.content.kind !== 'progress';
+const isOutcome = (turn: AiTurn) => turn.from === 'ai' && !isRunning(turn.content);
 
 export function aiSessionReducer(state: AiSessionState, action: AiSessionAction): AiSessionState {
   const withArrival = (turns: readonly AiTurn[], arrived: AiTurn): AiSessionState => ({
@@ -81,6 +104,8 @@ export function aiSessionReducer(state: AiSessionState, action: AiSessionAction)
 }
 
 export interface AiSession extends AiSessionState {
+  /** A ✨ request is running, whichever action it is: there is one at a time. */
+  readonly busy: boolean;
   selectTab(tab: EditorSideTab): void;
   addTurn(turn: AiTurn): void;
   /** Replaces a turn's content in place, and its label if given: a progress turn becomes its result. */
@@ -102,7 +127,13 @@ export function useAiSession(initialTab: EditorSideTab = 'preview'): AiSession {
     [],
   );
   return useMemo(
-    () => ({ ...state, selectTab, addTurn, settleTurn }),
+    () => ({
+      ...state,
+      busy: state.turns.some(({ content }) => isRunning(content)),
+      selectTab,
+      addTurn,
+      settleTurn,
+    }),
     [state, selectTab, addTurn, settleTurn],
   );
 }

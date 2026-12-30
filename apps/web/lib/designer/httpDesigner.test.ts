@@ -305,19 +305,41 @@ describe('failures resolve, each with its own cause (AC3)', () => {
 });
 
 describe('a request that is a certain timeout is not sent', () => {
-  it.each([MIN_SEND_DEADLINE_MS - 1, 0, -5])('deadlineMs %d', async (deadlineMs) => {
-    const { designer, fetchSpy, visitorToken, diagnostics, signal } = setup();
-    expect(await designer.suggestNames({ ...NAMES_INPUT, deadlineMs }, signal)).toEqual({
-      outcome: 'timeout',
+  it('has the floor of each request type', () => {
+    expect(MIN_SEND_DEADLINE_MS).toEqual({
+      describe: 4_000,
+      refine: 4_000,
+      names: 4_000,
+      explain: 6_000,
     });
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(visitorToken).not.toHaveBeenCalled();
-    expect(diagnostics).toEqual([{ method: 'suggestNames', cause: 'deadline_too_short' }]);
   });
 
-  it('exactly the minimum is sent', async () => {
+  const suggestNames = (designer: OrganismDesigner, deadlineMs: number, signal: AbortSignal) =>
+    designer.suggestNames({ ...NAMES_INPUT, deadlineMs }, signal);
+  const explain = (designer: OrganismDesigner, deadlineMs: number, signal: AbortSignal) =>
+    designer.explain({ ...EXPLAIN_INPUT, deadlineMs }, signal);
+
+  it.each([
+    ['suggestNames', MIN_SEND_DEADLINE_MS.names - 1, suggestNames],
+    ['suggestNames', 0, suggestNames],
+    ['suggestNames', -5, suggestNames],
+    ['explain', MIN_SEND_DEADLINE_MS.explain - 1, explain],
+    // Enough for a names request, and a certain refusal for this one.
+    ['explain', MIN_SEND_DEADLINE_MS.names, explain],
+  ] as const)('%s with %d ms left', async (method, deadlineMs, call) => {
+    const { designer, fetchSpy, visitorToken, diagnostics, signal } = setup();
+    expect(await call(designer, deadlineMs, signal)).toEqual({ outcome: 'timeout' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(visitorToken).not.toHaveBeenCalled();
+    expect(diagnostics).toEqual([{ method, cause: 'deadline_too_short' }]);
+  });
+
+  it.each([
+    ['suggestNames', MIN_SEND_DEADLINE_MS.names, suggestNames],
+    ['explain', MIN_SEND_DEADLINE_MS.explain, explain],
+  ] as const)('%s with exactly its minimum, %d ms, is sent', async (_method, deadlineMs, call) => {
     const { designer, fetchSpy, signal } = setup();
-    await designer.suggestNames({ ...NAMES_INPUT, deadlineMs: MIN_SEND_DEADLINE_MS }, signal);
+    await call(designer, deadlineMs, signal);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

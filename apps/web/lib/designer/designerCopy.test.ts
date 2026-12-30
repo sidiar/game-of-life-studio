@@ -1,6 +1,19 @@
-import { WIRE_FAILURE_OUTCOMES, type DesignerStatus } from '@gol/designer';
+import {
+  FACT_RUN_PROTOCOL,
+  RuleWarningIdSchema,
+  WIRE_FAILURE_OUTCOMES,
+  type DesignerStatus,
+} from '@gol/designer';
 import { describe, expect, it } from 'vitest';
-import { availabilityMessage, failureMessage, triggerBlockReason } from './designerCopy';
+import {
+  availabilityMessage,
+  factChipRuleIds,
+  factChipText,
+  failureMessage,
+  triggerBlockReason,
+  warningSentence,
+  type FactTag,
+} from './designerCopy';
 import type { FailedAction } from './aiSession';
 import type { AiTriggerBlock } from './useNameSuggestions';
 
@@ -67,13 +80,15 @@ describe('triggerBlockReason', () => {
       "One of this organism's rules has too many conditions for the AI designer",
     ],
     [{ kind: 'size', block: 'too_large' }, 'This organism is too large for the AI designer'],
+    [{ kind: 'no_rules' }, "Add a rule first: there's nothing to explain yet."],
+    [{ kind: 'rules_invalid' }, 'Finish or remove the rules that have errors first.'],
   ])('%o', (block, reason) => {
     expect(triggerBlockReason(block)).toBe(reason);
   });
 });
 
 describe('failureMessage', () => {
-  const ACTIONS: FailedAction[] = ['names', 'describe'];
+  const ACTIONS: FailedAction[] = ['names', 'describe', 'explain'];
   it.each(
     ACTIONS.flatMap((action) => WIRE_FAILURE_OUTCOMES.map((outcome) => [action, outcome] as const)),
   )('%s, %s: has a sentence that shows no outcome id', (action, outcome) => {
@@ -100,6 +115,14 @@ describe('failureMessage', () => {
   });
 
   it.each([
+    ['unsafe', "I can't explain this one. Try changing its name or description."],
+    ['off_topic', 'I can only explain organisms. Try changing its name or description.'],
+    ['invalid_output', "I couldn't explain this one. Try again."],
+  ] as const)('%s: an explanation has its own words', (outcome, sentence) => {
+    expect(failureMessage('explain', outcome)).toBe(sentence);
+  });
+
+  it.each([
     [60, 'limit for today and is resting until tomorrow'],
     [86_400, 'limit for today and is resting until tomorrow'],
     [86_401, 'limit for this month and is resting until next month'],
@@ -108,5 +131,51 @@ describe('failureMessage', () => {
     expect(failureMessage('names', 'budget_exhausted', seconds)).toBe(
       `✨ AI has reached its ${when}. You can still build and edit organisms by hand.`,
     );
+  });
+});
+
+describe('warningSentence', () => {
+  it('has a sentence for every warning, that names no id', () => {
+    const sentences = RuleWarningIdSchema.options.map(warningSentence);
+    expect(new Set(sentences).size).toBe(RuleWarningIdSchema.options.length);
+    for (const sentence of sentences) {
+      expect(sentence).toMatch(/\.$/);
+      for (const id of RuleWarningIdSchema.options) expect(sentence).not.toContain(id);
+    }
+  });
+});
+
+describe('factChipText', () => {
+  const solo = (fact: FactTag['fact'], value: FactTag['value']): FactTag => ({
+    kind: 'fact',
+    fact,
+    run: 'solo',
+    value,
+  });
+  const list = (fact: FactTag['fact'], value: string[]): FactTag => ({ kind: 'fact', fact, value });
+  const { generations } = FACT_RUN_PROTOCOL;
+
+  it.each<[FactTag, string, string[]]>([
+    [solo('trend', 'grows'), 'trend: grows', []],
+    [solo('extinction', [3, 4, 4]), 'extinction: 3, 4, 4', []],
+    [solo('oscillation', ['none', 'none', 2]), 'oscillation: none, none, 2', []],
+    [solo('maxAge', { atLeast: 7 }), 'maxAge: ≥ 7', []],
+    [solo('maxAge', 3), 'maxAge: 3', []],
+    [solo('maxAge', generations), `maxAge: ${generations} (the whole run)`, []],
+    [solo('extinction', [generations]), `extinction: ${generations}`, []],
+    [{ ...solo('trend', 'dies_out'), run: 'withRival' }, 'with a rival · trend: dies_out', []],
+    [{ ...solo('ruleFired', 12), ruleId: 'r1' }, 'fired: 12', ['r1']],
+    [
+      { ...solo('ruleFired', 0), run: 'withRival', ruleId: 'r1' },
+      'with a rival · fired: 0',
+      ['r1'],
+    ],
+    [list('neverFired', ['r1', 'r2']), 'neverFired', ['r1', 'r2']],
+    [list('needsRival', ['r1']), 'needsRival', ['r1']],
+    [list('needsTarget', ['r1']), 'needsTarget', ['r1']],
+    [list('neverFired', []), 'neverFired: none', []],
+  ])('%o', (tag, text, ruleIds) => {
+    expect(factChipText(tag)).toBe(text);
+    expect(factChipRuleIds(tag)).toEqual(ruleIds);
   });
 });

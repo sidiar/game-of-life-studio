@@ -32,6 +32,10 @@ import { sortLibrary } from '@/lib/organisms/sortLibrary';
 import { NO_RULES_WARNING, ORGANISM_SAVED } from '@/lib/organisms/saveOutcome';
 import OrganismLibrary from './OrganismLibrary';
 
+// Whole Editor sessions through `userEvent`: the longest takes over 2 s under coverage locally and has
+// passed the default 5 s on CI's runner, where every file shares the cores.
+vi.setConfig({ testTimeout: 30_000 });
+
 // jsdom normalises an inline `hsl(...)` `style.background` to `rgb(...)` on the way in
 // (`OrganismRoster.test.tsx`'s identical comment) — round-tripping through a throwaway element
 // gives the same normalisation the component's own inline style went through.

@@ -5,6 +5,9 @@ import {
   STATUS_PATH,
   type DesignerAbortSignal,
   type DesignerRequest,
+  type DesignerResult,
+  type ExplainInput,
+  type ExplainOutput,
 } from '@gol/designer';
 import { createFakeDesigner, type FakeDesigner, type FakeDesignerScript } from '@gol/test-utils';
 import { E2E_DESIGNER_ENDPOINT } from './designerEndpoint';
@@ -14,6 +17,20 @@ const NEVER_ABORTED: DesignerAbortSignal = {
   addEventListener: () => {},
   removeEventListener: () => {},
 };
+
+/** Answers computed from the request, where a script cannot know them. */
+export interface DesignerAnswers {
+  /**
+   * The app checks an explanation against what it measured, so its answer has to be made from the
+   * request (`faithfulExplanation`). Used instead of the script's `explain`.
+   */
+  explain?(input: ExplainInput): DesignerResult<ExplainOutput>;
+}
+
+export interface RoutedDesigner extends FakeDesigner {
+  /** What `answers.explain` was asked, in order. The fake's `calls` do not hold these. */
+  readonly explainInputs: readonly ExplainInput[];
+}
 
 /**
  * Answers the designer endpoint from a `createFakeDesigner` script (RFC-009 Decision 2), so an e2e
@@ -27,8 +44,24 @@ const NEVER_ABORTED: DesignerAbortSignal = {
  * which fails the test. Every answer carries the CORS headers the Worker sends (RFC-009
  * Decision 1): the endpoint is another origin, and without them the browser discards the answer.
  */
-export async function routeDesigner(page: Page, script: FakeDesignerScript): Promise<FakeDesigner> {
-  const fake = createFakeDesigner(script);
+export async function routeDesigner(
+  page: Page,
+  script: FakeDesignerScript,
+  answers: DesignerAnswers = {},
+): Promise<RoutedDesigner> {
+  const explainInputs: ExplainInput[] = [];
+  const scripted = createFakeDesigner(script);
+  const { explain } = answers;
+  const fake: RoutedDesigner = {
+    ...scripted,
+    explainInputs,
+    ...(explain && {
+      async explain(input: ExplainInput) {
+        explainInputs.push(input);
+        return explain(input);
+      },
+    }),
+  };
   await page.route(`${E2E_DESIGNER_ENDPOINT}/**`, async (route) => {
     const request = route.request();
     // The request's own `Origin`, as the Worker echoes it, and never `page.url()`: that is still

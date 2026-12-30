@@ -54,6 +54,9 @@ export type {
   FakeDesignerScript,
 } from './fakeDesigner';
 
+// An `explain` answer that is true of what the app measured (Story 8.13): the app checks it.
+export { faithfulExplanation } from './faithfulExplanation';
+
 // Organisms with a known behaviour, for the fact runner's measured cases (Stories 8.9-8.10).
 export {
   ABSENT_ORGANISM_ID,

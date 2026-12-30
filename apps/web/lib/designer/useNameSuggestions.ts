@@ -12,7 +12,10 @@ export type AiTriggerBlock =
   | { kind: 'busy' }
   | { kind: 'panel_failed' }
   | { kind: 'availability'; status: DesignerStatus }
-  | { kind: 'size'; block: DesignerSizeBlock };
+  | { kind: 'size'; block: DesignerSizeBlock }
+  /** Explain's own two: there is nothing to explain, or a rule cannot be read yet. */
+  | { kind: 'no_rules' }
+  | { kind: 'rules_invalid' };
 
 /** The first reason that applies, or `null` when the trigger can be used. */
 export function aiTriggerBlock({
@@ -20,6 +23,7 @@ export function aiTriggerBlock({
   panelFailed,
   status,
   size,
+  rules = null,
 }: {
   busy: boolean;
   /** The ✨ AI panel's code could not be loaded, so no result could be shown. */
@@ -27,11 +31,15 @@ export function aiTriggerBlock({
   /** `null` until the first answer, which disables nothing (RFC-009 Decision 10). */
   status: DesignerStatus | null;
   size: DesignerSizeBlock | null;
+  /** What is wrong with the rules, for an action that needs all of them. */
+  rules?: 'none' | 'invalid' | null;
 }): AiTriggerBlock | null {
   if (busy) return { kind: 'busy' };
   if (panelFailed) return { kind: 'panel_failed' };
   if (status !== null && status.status !== 'available') return { kind: 'availability', status };
+  if (rules === 'none') return { kind: 'no_rules' };
   if (size !== null) return { kind: 'size', block: size };
+  if (rules === 'invalid') return { kind: 'rules_invalid' };
   return null;
 }
 
@@ -39,7 +47,7 @@ export interface NameSuggestionsArgs {
   /** The injected port (Decision L.3). */
   designer: OrganismDesigner;
   availability: DesignerAvailability;
-  session: Pick<AiSession, 'selectTab' | 'addTurn' | 'settleTurn'>;
+  session: Pick<AiSession, 'selectTab' | 'addTurn' | 'settleTurn' | 'busy'>;
   draft: OrganismDraft;
   /** The library without the organism under edit: its own saved name is not a duplicate. */
   libraryNames: readonly string[];
@@ -89,7 +97,13 @@ export function useNameSuggestions({
     const organism = namesOrganismOf({ name, description, survivalRules });
     return buildNamesInput({ organism, libraryNames: [], shown: [] }) === null ? 'too_large' : null;
   }, [name, description, survivalRules]);
-  const block = aiTriggerBlock({ busy, panelFailed, status: availability.status, size });
+  const block = aiTriggerBlock({
+    // The session's as well: one ✨ request at a time, whichever action sent it.
+    busy: session.busy || busy,
+    panelFailed,
+    status: availability.status,
+    size,
+  });
 
   useEffect(
     () => () => {

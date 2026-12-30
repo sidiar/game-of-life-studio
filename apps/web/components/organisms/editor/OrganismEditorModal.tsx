@@ -21,7 +21,7 @@ import type { OrganismRepository } from '@gol/persistence';
 // a nested lazy boundary would split a chunk for nothing. ❌ None of these may be imported from
 // `OrganismLibrary.tsx` or `useOrganismEditorModal.ts` — that would pull them into `/organisms`'s
 // first load (the bundle gate is the measurement).
-import OrganismEditorLayout from './OrganismEditorLayout';
+import OrganismEditorLayout, { PREVIEW_TAB_ID } from './OrganismEditorLayout';
 import OrganismNameField from './OrganismNameField';
 import OrganismDescriptionField from './OrganismDescriptionField';
 import ColorPickerField from './ColorPickerField';
@@ -34,6 +34,7 @@ import AiTriggerButton from './ai/AiTriggerButton';
 import LazyAiTabPanel from './ai/LazyAiTabPanel';
 import UsageIndicator, { type UsageIndicatorHandle } from './UsageIndicator';
 import EditorUnsavedChangesDialog from './EditorUnsavedChangesDialog';
+import ReplaceDescriptionDialog from './ReplaceDescriptionDialog';
 import SmallScreenGate from '@/components/layout/SmallScreenGate';
 import { NoticeButton } from '@/components/layout/Notice';
 import { useSmallScreenGated } from '@/lib/layout/smallScreen';
@@ -52,8 +53,11 @@ import { projectOrganismForSave } from '@/lib/organisms/organismRecord';
 import { saveFailureMessage } from '@/lib/saveFailureMessage';
 import { ORGANISM_DELETE_GONE, saveOutcomeMessage } from '@/lib/organisms/saveOutcome';
 import { useAiSession } from '@/lib/designer/aiSession';
+import { descriptionFromExplanation } from '@/lib/designer/explanationText';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
+import { useExplanation } from '@/lib/designer/useExplanation';
 import { useNameSuggestions } from '@/lib/designer/useNameSuggestions';
+import { useRuleChecks } from '@/lib/designer/useRuleChecks';
 import { useInertBackground } from '@/lib/useInertBackground';
 import {
   PROTECTED_DELETE_MESSAGE,
@@ -351,6 +355,9 @@ const SaveErrorLine = styled('p')({
   background: 'var(--gol-bg-secondary)',
   borderBottom: '1px solid var(--gol-border)',
 });
+
+// The space above ✨ Explain, the same as Delete's below it.
+const ExplainAction = styled('div')({ marginTop: '30px' });
 
 // Story 4.16, FD5 / Task 11 (2026-09-22): the "toast" is the house's in-flow status line, moved
 // INTO the editor now that Save no longer closes it — verbatim from `<OrganismLibrary>`, which no
@@ -664,6 +671,34 @@ export default function OrganismEditorModal({
     (description: string) => setDraft((d) => ({ ...d, description })),
     [],
   );
+  // The fact runner needs an id even for a draft that has none. Minted, because an imported rule's
+  // `organismType` could hold any constant.
+  const [draftRunId] = useState(() => crypto.randomUUID());
+  const runId = subjectId ?? draftRunId;
+  const explanation = useExplanation({
+    designer,
+    availability,
+    session,
+    draft,
+    selfId: subjectId,
+    runId,
+    panelFailed,
+  });
+  const ruleChecks = useRuleChecks({
+    active: tab === 'ai',
+    block: explanation.block,
+    draft,
+    selfId: subjectId,
+    runId,
+  });
+  const ruleNumbers = useMemo(() => {
+    // The first rule of an id, the one `showRule` finds: an imported organism may repeat an id.
+    const numbers = new Map<string, number>();
+    draft.survivalRules.forEach(({ id }, index) => {
+      if (!numbers.has(id)) numbers.set(id, index + 1);
+    });
+    return numbers;
+  }, [draft.survivalRules]);
   const setColorToken = useCallback(
     (colorToken: string) => setDraft((d) => ({ ...d, colorToken })),
     [],
@@ -871,6 +906,68 @@ export default function OrganismEditorModal({
   // subtree is a silent no-op. The module-level claims registry (`useInertBackground.ts`, since
   // Story 4.22) is what makes this nested window safe over the editor's own.
   useInertBackground(confirming);
+
+  // "Use as description" over a description the user has asks first. `<RulesEditor>`'s three-phase
+  // shape: `replacing` is the mounted window (open or still fading), `replaceOpen` drives the fade
+  // alone, and the outcome is read only once the fade has finished.
+  const [replacing, setReplacing] = useState<{ turnId: string; text: string } | null>(null);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const replaceConfirmedRef = useRef(false);
+  const replaceFocusTurnRef = useRef<string | null>(null);
+  // Above the effect that restores the focus, for the reason given at the call above.
+  useInertBackground(replacing !== null);
+
+  const takeAsDescription = (turnId: string) => {
+    // The panel disables the button while a save runs; this is the click that lands before that
+    // render. The dialog over a write in flight would make the region its outcome lands in inert, and
+    // it would be announced to nobody (`<RulesEditor>`'s `isSaving` rule).
+    if (savingRef.current || replacing !== null) return;
+    const content = turns.find(({ id }) => id === turnId)?.content;
+    if (content?.kind !== 'explanation' || content.explanation.state !== 'done') return;
+    const text = descriptionFromExplanation(content.explanation.sentences)?.text;
+    if (text === undefined || text === draft.description) return;
+    if (draft.description.trim() === '') {
+      setDescription(text);
+      explanation.keep(turnId);
+      return;
+    }
+    // An open usage panel would take the dialog's Escape.
+    usageIndicatorRef.current?.closePanel();
+    setReplacing({ turnId, text });
+    setReplaceOpen(true);
+  };
+  const handleReplaceExited = () => {
+    if (replacing === null) return;
+    const confirmed = replaceConfirmedRef.current;
+    replaceConfirmedRef.current = false;
+    replaceFocusTurnRef.current = replacing.turnId;
+    setReplacing(null);
+    if (!confirmed) return;
+    setDescription(replacing.text);
+    explanation.keep(replacing.turnId);
+  };
+  useEffect(() => {
+    const turnId = replaceFocusTurnRef.current;
+    if (replacing !== null || turnId === null) return;
+    replaceFocusTurnRef.current = null;
+    shellRef.current
+      ?.querySelector<HTMLElement>(`[data-use-description="${CSS.escape(turnId)}"]`)
+      ?.focus();
+  }, [replacing]);
+
+  const tryInPreview = () => {
+    selectTab('preview');
+    // The button that was pressed is about to be inside a hidden panel.
+    shellRef.current?.querySelector<HTMLElement>(`#${PREVIEW_TAB_ID}`)?.focus();
+  };
+  const showRule = (ruleId: string) => {
+    const card = shellRef.current?.querySelector<HTMLElement>(
+      `[data-rule-id="${CSS.escape(ruleId)}"]`,
+    );
+    card?.scrollIntoView({ block: 'center' });
+    // The focus ring is the highlight.
+    card?.querySelector<HTMLElement>('[data-rule-summary]')?.focus({ preventScroll: true });
+  };
 
   // Story 4.16, AC3, Task 12 (owner's review decision, 2026-09-22, option (b)); Story 4.23 (AC2,
   // AC6, AC7, AC8, FD6-FD11): the ONE guarded close channel every user path (Back, ✕, Escape, the
@@ -1194,6 +1291,14 @@ export default function OrganismEditorModal({
                       onChange={setAgingEnabled}
                       colorToken={draft.colorToken}
                     />
+                    <ExplainAction>
+                      <AiTriggerButton
+                        label="Explain this organism"
+                        variant="labelled"
+                        block={explanation.block}
+                        onTrigger={explanation.request}
+                      />
+                    </ExplainAction>
                     {/* Story 4.22 (FD1 (a), FD10, FD11): the bottom of Column 1, edit sessions only.
                     `data-editor-delete-organism` is the focus-restore key after a stacked dialog
                     closes (FD8). Disabled while a save is in flight — a delete must not race the
@@ -1275,6 +1380,14 @@ export default function OrganismEditorModal({
                     }}
                     onPickName={nameSuggestions.pick}
                     currentName={draft.name}
+                    explain={{ block: explanation.block, onRequest: explanation.request }}
+                    onUseAsDescription={takeAsDescription}
+                    onTryInPreview={tryInPreview}
+                    onShowRule={showRule}
+                    currentDescription={draft.description}
+                    isSaving={isSaving}
+                    ruleNumbers={ruleNumbers}
+                    ruleChecks={ruleChecks}
                     onLoadFailed={() => setPanelFailed(true)}
                   />
                 }
@@ -1309,6 +1422,20 @@ export default function OrganismEditorModal({
           onDiscard={handleConfirmDiscard}
           onSave={handleConfirmSave}
           onExited={handleConfirmationExited}
+        />
+      )}
+      {replacing !== null && (
+        <ReplaceDescriptionDialog
+          open={replaceOpen}
+          text={replacing.text}
+          onCancel={() => setReplaceOpen(false)}
+          onConfirm={() => {
+            // A click during the fade of a Cancel comes too late.
+            if (!replaceOpen) return;
+            replaceConfirmedRef.current = true;
+            setReplaceOpen(false);
+          }}
+          onExited={handleReplaceExited}
         />
       )}
     </>
