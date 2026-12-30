@@ -112,7 +112,11 @@ describe('what the real fact runner and rule checks say of them', { timeout: 30_
   it('E3 dies out within ten generations, with every rule firing', () => {
     const { facts, warnings } = questionOf('E3');
     expect(facts.solo).toMatchObject({ extinction: [7, 6, 7], trend: 'dies_out' });
-    expect(Object.values(facts.solo.ruleFired).every((count) => count > 0)).toBe(true);
+    // By each rule's own id: a rule with no count at all would pass a check of the counts given.
+    for (const { id } of EXPLAIN_FIXTURES.E3.rules) {
+      expect(Object.hasOwn(facts.solo.ruleFired, id), id).toBe(true);
+      expect(facts.solo.ruleFired[id], id).toBeGreaterThan(0);
+    }
     expect(facts.neverFired).toEqual([]);
     expect(warnings).toEqual([]);
   });

@@ -688,7 +688,7 @@ const BOUNDARIES = [
     name: 'endpoint measuring boundary (RFC-009 Decisions 1 and 6)',
     file: ENDPOINT_SCOPES[0],
     block: '`endpointImportBans` and the scopes that pass it `facts`',
-    minReject: 12,
+    minReject: 20,
     minAccept: 3,
     mustReject: [
       ...ENDPOINT_SCOPES.flatMap((file) => [
@@ -700,6 +700,24 @@ const BOUNDARIES = [
         `import { a } from '@gol/simulation/facts/soup';\nexport const q = a;\n`,
       ],
       ['a re-export of the runner', `export { a } from '@gol/simulation/facts';\n`],
+      // `no-restricted-imports` has no handler for `import()`: the scopes ban the syntax.
+      ...ENDPOINT_SCOPES.map((file) => [
+        `a dynamic import of the runner in ${file}`,
+        `export const q = import('@gol/simulation/facts');\n`,
+        file,
+      ]),
+      [
+        'a dynamic import by a template literal',
+        'export const q = import(`@gol/simulation/analysis`);\n',
+      ],
+      [
+        'the runner by a relative path',
+        `import { a } from '../../../packages/simulation/src/facts/index';\nexport const q = a;\n`,
+      ],
+      [
+        'the companion by a relative path',
+        `import { a } from '../../../packages/simulation/src/analysis';\nexport const q = a;\n`,
+      ],
     ],
     mustAccept: [
       ['the main barrel', `import { a } from '@gol/simulation';\nexport const q = a;\n`],

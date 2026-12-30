@@ -103,7 +103,7 @@ it.each([
 });
 
 describe('the recorded explanations', () => {
-  it('stop at the sentence limit, each text filled before the next', () => {
+  it('stop at the sentence limit when the tags are short, and the texts are filled in order', () => {
     const { facts } = nodeDenseExplain() as ExplainInput;
     const short = { ...facts, neverFired: ['r1'], needsTarget: ['r1'] };
     const { sentences } = largestExplanation({ facts: short, warnings: [] });

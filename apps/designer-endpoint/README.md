@@ -288,7 +288,8 @@ npm run eval -w @gol/designer-endpoint -- --cases E
   implemented group, which today are `N` (naming) and `E` (explaining); the other letters are refused with the story that adds
   them.
 - `--prompt-version`: a version of `src/prompts/released.ts`, to try one before it is active. Default: the
-  active version of each group's request type.
+  active version of each group's request type. A version runs only groups of its own request type, so
+  give it with `--cases`: alone it is refused, because the default is both groups.
 
 It calls the provider designer the Worker uses (`createProviderDesigner`), in Node, with the key from
 `ANTHROPIC_API_KEY`. It never calls a Worker, so it takes nothing from the spend ledger or a visitor's

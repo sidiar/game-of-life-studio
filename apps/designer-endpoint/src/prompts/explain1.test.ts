@@ -105,7 +105,7 @@ describe('explain@1, the message', () => {
     expect(message).toContain('"ruleFired":{"__proto__":4,"constructor":5}');
   });
 
-  it('builds a request at the body cap', () => {
+  it('keeps the whole document of a body at the cap, in the repair message too', () => {
     const body = nodeDenseExplain() as ExplainInput;
     expect(utf8ByteLength(EXPLAIN_1.buildRepairMessage(body, '{}', ['e']))).toBeGreaterThan(
       MAX_REQUEST_BODY_BYTES - 4096,

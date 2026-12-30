@@ -158,8 +158,9 @@ Give a corrected answer: the whole explanation again, with none of these faults.
  * Model and effort: RFC-009 Decision 4 starts every type on this model; the task is copying measured
  * values into tagged sentences, and thinking cannot be turned off for it, so effort is the only depth
  * control. `maxTokens`: thinking counts toward it, and a dozen sentences with 36-character rule ids
- * are about 1,000 tokens. `minCallMs` is above `names@1`'s 4 s because the answer is longer: a first
- * guess, until the eval reports give the latencies.
+ * are about 1,000 tokens. `minCallMs` is above `names@1`'s 4 s because the answer is longer. Both
+ * held against the eval reports the version was pinned on: the largest output of one call was 754 tokens,
+ * and the slowest answered request took 6,651 ms with its repair.
  *
  * Prices: the provider's list, read 2026-12-29 (platform.claude.com, "Pricing"): $2 input, $10
  * output, $0.10 cache read, $2.50 five-minute cache write, per million tokens.

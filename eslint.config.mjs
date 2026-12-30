@@ -115,6 +115,12 @@ function endpointImportBans({ sdk, testUtils, facts }) {
               'The Worker never measures (RFC-009 Decisions 1 and 6): a fact run or a rule check ' +
               'does not fit its 10 ms of CPU. Only eval/, which runs in Node, imports these entries.',
           },
+          {
+            // The same two entries by a relative path, which the group above does not match.
+            regex: '(^|/)packages/simulation/src/(facts|analysis)(/|$)',
+            message:
+              'The Worker never measures (RFC-009 Decisions 1 and 6), by a relative path either.',
+          },
         ]
       : []),
     {
@@ -169,7 +175,21 @@ const endpointImportBoundary = [
 ].map(({ files, ignores, ...bans }) => ({
   files,
   ...(ignores ? { ignores } : {}),
-  rules: { 'no-restricted-imports': ['error', { patterns: endpointImportBans(bans) }] },
+  rules: {
+    'no-restricted-imports': ['error', { patterns: endpointImportBans(bans) }],
+    // no-restricted-imports cannot see `import()` (see the engine block below), so the bans above
+    // would not hold for one. Nothing in the Worker, its tests or the measurement entry loads code
+    // lazily. No other `no-restricted-syntax` list matches these files, so this one replaces none.
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector: 'ImportExpression',
+        message:
+          'No dynamic import() in the endpoint: no-restricted-imports cannot see it, so it would ' +
+          'bypass the import bans of this scope (RFC-009 Decisions 1 and 6, Decision L.5).',
+      },
+    ],
+  },
 }));
 
 // A test file is exempt from a runner ban, so a source file that imports one would reach the runner
