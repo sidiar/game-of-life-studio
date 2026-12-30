@@ -538,3 +538,18 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 
 Dev Model: opus   # architecture-shaping: the first measured ✨ action in the app; the fact-tools loader and slice driver, the session-wide busy rule, the browser's second validation and the explanation turn are picked here, and Stories 8.14, 8.17 and 8.18 build on them
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 8s | 8s | 6 | 593 | 4,078 | 176,958 | 181,635 |
+| Step 1 — create | fable-5-2 | 1 | 11m 17s | 11m 17s | 138 | 145,886 | 515,346 | 10,773,093 | 11,434,463 |
+| Step 2 — implement | opus-5-6 | 1 | 37m 39s | 37m 39s | 258 | 248,367 | 1,921,547 | 23,913,580 | 26,083,752 |
+| Step 3 — review + PR | fable-5-2 | 4 | 1h 22m | 1h 22m | 456 | 252,177 | 1,518,260 | 34,676,923 | 36,447,816 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 40 | 12,352 | 143,786 | 1,150,068 | 1,306,246 |
+| **Total (create → PR ready)** | | 6 | **2h 12m** | 2h 12m | 858 | 647,023 | 3,959,231 | 69,540,554 | **74,147,666** |
+
+Run started 2026-12-30 11:39 CET; wall clock runs to the point the run stopped for the owner's review. No idle gaps were excluded; Active and Wall clock agree. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
