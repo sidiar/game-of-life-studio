@@ -44,6 +44,8 @@ export {
   MAX_CONDITIONS_PER_RULE,
   MAX_DEADLINE_MS,
   MAX_EXCLUDED_NAMES,
+  MAX_EXPLAIN_SENTENCE_LENGTH,
+  MAX_EXPLAIN_SENTENCES,
   MAX_FACT_SEEDS,
   MAX_HISTORY_TURN_LENGTH,
   MAX_HISTORY_TURNS,
@@ -141,6 +143,9 @@ export type {
   NamesOutput,
   TaggedSentence,
 } from './resultSchemas';
+
+export { createExplainValidator, validateExplainOutput } from './validateExplainOutput';
+export type { ExplainValidationContext, ExplainVerdict } from './validateExplainOutput';
 
 export {
   createNamesValidator,

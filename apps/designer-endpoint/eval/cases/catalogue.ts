@@ -1,4 +1,5 @@
 import type { DesignerRequestType } from '@gol/designer';
+import { EXPLAIN_GROUP } from './explain';
 import type { EvalGroup, GroupLetter } from './group';
 import { NAMES_GROUP } from './names';
 
@@ -54,7 +55,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     title: 'Explain (CAP-9)',
     requestType: 'explain',
     threshold: '100%',
-    implemented: { story: 'Story 8.12' },
+    implemented: EXPLAIN_GROUP,
   },
   {
     letter: 'D',

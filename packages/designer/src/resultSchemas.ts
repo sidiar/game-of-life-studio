@@ -12,6 +12,8 @@ import {
 import {
   MAX_COLOR_TOKEN_LENGTH,
   MAX_CONDITIONS_PER_RULE,
+  MAX_EXPLAIN_SENTENCE_LENGTH,
+  MAX_EXPLAIN_SENTENCES,
   MAX_ORGANISM_NAME_LENGTH,
   MAX_ORGANISM_TYPE_PATTERN_LENGTH,
   MAX_RULE_SUMMARY_LENGTH,
@@ -146,16 +148,17 @@ export type NamesOutput = z.infer<typeof NamesOutputSchema>;
 /**
  * One sentence of a CAP-9 explanation and what it is about: a measured fact (with the value it
  * asserts), a rule, or a rule-check warning. The app renders the chips from the tags, and an
- * untagged sentence or a fact the model was not given is `invalid_output` (Story 8.12).
+ * untagged sentence or a fact the model was not given is `invalid_output`
+ * (`validateExplainOutput`).
  */
 export const TaggedSentenceSchema = z.object({
-  text: z.string().min(1),
+  text: noControlCharacters(z.string().min(1).max(MAX_EXPLAIN_SENTENCE_LENGTH)),
   tag: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('fact'),
       fact: FactIdSchema,
       // Required on a per-run fact, absent on a `CROSS_RUN_FACTS` one. Optional here so the model
-      // is never made to invent a run; Story 8.12's `validateExplainOutput` enforces the rule.
+      // is never made to invent a run; `validateExplainOutput` enforces the rule.
       run: FactRunSchema.optional(),
       value: FactValueSchema,
       ruleId: RuleIdSchema.optional(),
@@ -171,6 +174,6 @@ export const TaggedSentenceSchema = z.object({
 export type TaggedSentence = z.infer<typeof TaggedSentenceSchema>;
 
 export const ExplainOutputSchema = z.object({
-  sentences: z.array(TaggedSentenceSchema).min(1),
+  sentences: z.array(TaggedSentenceSchema).min(1).max(MAX_EXPLAIN_SENTENCES),
 });
 export type ExplainOutput = z.infer<typeof ExplainOutputSchema>;

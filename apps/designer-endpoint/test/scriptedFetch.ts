@@ -1,3 +1,4 @@
+import type { ExplainOutput } from '@gol/designer';
 import type { ProviderFetch } from '../src/provider/providerDesigner';
 
 // The provider, scripted BELOW the real SDK: at its client's `fetch` option. So the SDK's request
@@ -87,6 +88,19 @@ export function message(
 
 export const namesAnswer = (names: readonly unknown[] = FIVE_NAMES): Step =>
   message(JSON.stringify({ names }));
+
+/** A valid explanation of `minimalRequests().explain`. */
+export const EXPLANATION: ExplainOutput = {
+  sentences: [
+    {
+      text: 'It keeps about the same size.',
+      tag: { kind: 'fact', fact: 'trend', run: 'solo', value: 'stable' },
+    },
+    { text: 'New cells appear beside three neighbours.', tag: { kind: 'rule', ruleId: 'r1' } },
+  ],
+};
+export const explainAnswer = (output: unknown = EXPLANATION): Step =>
+  message(JSON.stringify(output));
 
 /** An HTTP error of the provider's, in its error shape. */
 export function providerError(status: number, type = 'api_error'): Step {

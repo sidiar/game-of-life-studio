@@ -18,6 +18,7 @@ import {
   URL_BASE,
   VISITOR,
 } from '../test/requests';
+import { explainAnswer, namesAnswer } from '../test/scriptedFetch';
 import { RESPONSE_SCHEMAS } from './dispatch';
 import { handleRequest, IP_THROTTLE_RETRY_SECONDS, type EndpointDeps } from './handleRequest';
 import { worstCaseMicroUsd } from './ledger/cost';
@@ -79,30 +80,36 @@ function expectNoRequestData(ledger: FakeLedger) {
 
 describe('POST /v1/design, the order of the checks', () => {
   it('reaches the throttle, the visitor windows, the ledger and the counts, in that order', async () => {
-    const { deps, ledger, throttle } = createTestDeps();
+    const { deps, ledger, throttle } = createTestDeps({
+      script: [namesAnswer(), explainAnswer()],
+    });
     for (const [type, body] of Object.entries(minimalRequests())) {
       const response = await send(design(JSON.stringify(body)), deps);
       const json: unknown = await response.json();
       expect(RESPONSE_SCHEMAS[type as keyof typeof RESPONSE_SCHEMAS].safeParse(json).success).toBe(
         true,
       );
-      expect(json).toMatchObject({ outcome: type === 'names' ? 'ok' : 'unavailable' });
+      const served = type === 'names' || type === 'explain';
+      expect(json).toMatchObject({ outcome: served ? 'ok' : 'unavailable' });
     }
     expect(throttle.keys).toEqual(Array(4).fill(`design:${IP}`));
-    // Only `names` is served, so only it reserves; every type is visited and counted.
+    // Only a served type reserves; every type is visited and counted.
     const notServed = ['visitors.recordVisit', 'ledger:2026-12.recordRequest'];
-    expect(ledger.calls.map(({ instance, method }) => `${instance}.${method}`)).toEqual([
-      ...notServed,
-      ...notServed,
+    const served = [
       'visitors.recordVisit',
       'ledger:2026-12.reserve',
       'ledger:2026-12.settle',
       'ledger:2026-12.recordRequest',
+    ];
+    expect(ledger.calls.map(({ instance, method }) => `${instance}.${method}`)).toEqual([
       ...notServed,
+      ...notServed,
+      ...served,
+      ...served,
     ]);
-    // 1,000 tokens in and 200 out, at the version's prices.
+    // Two calls, each 1,000 tokens in and 200 out, at the version's prices.
     expect(ledger.storage('ledger:2026-12').get('day:2026-12-24')).toEqual({
-      spentMicroUsd: 4000,
+      spentMicroUsd: 8000,
       open: {},
     });
     expectNoRequestData(ledger);

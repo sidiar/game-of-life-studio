@@ -1,34 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { parseArgs, readApiKey } from './args';
 import { CATALOGUE } from './cases/catalogue';
+import { EXPLAIN_GROUP } from './cases/explain';
 import { NAMES_GROUP } from './cases/names';
 import { RELEASED } from '../src/prompts/released';
 
 const NAMES_PLAN = { ok: true, plan: [{ group: NAMES_GROUP, version: RELEASED['names@1'] }] };
 
-/** The catalogue as it will be once Explain is built: a second type, with no released version. */
-const withExplain = CATALOGUE.map((entry) =>
-  entry.letter === 'E'
-    ? {
-        ...entry,
-        implemented: { ...NAMES_GROUP, letter: 'E' as const, requestType: 'explain' as const },
-      }
-    : entry,
-);
+const EXPLAIN_PLAN = { ok: true, plan: [{ group: EXPLAIN_GROUP, version: RELEASED['explain@1'] }] };
 
 describe('parseArgs', () => {
   it('runs every implemented group on its active version by default', () => {
-    expect(parseArgs([])).toEqual(NAMES_PLAN);
+    expect(parseArgs([])).toEqual({
+      ok: true,
+      plan: [...NAMES_PLAN.plan, ...EXPLAIN_PLAN.plan],
+    });
   });
 
   it.each([
     [['--cases', 'N']],
-    [['--prompt-version', 'names@1']],
     [['--prompt-version', 'names@1', '--cases', 'N']],
     [['--cases', 'N', '--prompt-version', 'names@1']],
   ])('accepts %j', (argv) => {
     expect(parseArgs(argv)).toEqual(NAMES_PLAN);
   });
+
+  it.each([[['--cases', 'E']], [['--cases', 'E', '--prompt-version', 'explain@1']]])(
+    'accepts %j',
+    (argv) => {
+      expect(parseArgs(argv)).toEqual(EXPLAIN_PLAN);
+    },
+  );
 
   // A refusal carries no plan, and `run.ts` builds nothing without one.
   it.each([
@@ -38,7 +40,6 @@ describe('parseArgs', () => {
     [['--cases', 'N,'], 'takes group letters'],
     [['--cases', 'N, N'], 'takes group letters'],
     [['--cases', 'N,N'], 'names group N twice'],
-    [['--cases', 'E'], 'not implemented until Story 8.12'],
     [['--cases', 'N,B'], 'not implemented until Story 8.15'],
     [['--cases', 'C'], 'not implemented until Story 8.15'],
     [['--cases', 'O'], 'not implemented until Story 8.15'],
@@ -68,17 +69,15 @@ describe('parseArgs', () => {
   });
 
   it('refuses a version whose type is not that of every group run', () => {
-    expect(parseArgs(['--prompt-version', 'names@1'], withExplain)).toMatchObject({
+    expect(parseArgs(['--prompt-version', 'names@1'])).toMatchObject({
       ok: false,
       error: expect.stringContaining('group E runs on explain'),
     });
-    expect(parseArgs(['--prompt-version', 'names@1', '--cases', 'N'], withExplain)).toEqual(
-      NAMES_PLAN,
-    );
+    expect(parseArgs(['--prompt-version', 'names@1', '--cases', 'N'])).toEqual(NAMES_PLAN);
   });
 
   it('refuses a group whose type has no active version, or one that is not released', () => {
-    expect(parseArgs([], withExplain)).toEqual({
+    expect(parseArgs([], CATALOGUE, { names: { id: 'names@1' } })).toEqual({
       ok: false,
       error: 'Group E: explain has no active prompt version.',
     });

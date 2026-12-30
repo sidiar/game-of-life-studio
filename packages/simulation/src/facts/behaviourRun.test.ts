@@ -12,7 +12,7 @@ import {
   placePattern,
 } from '@gol/test-utils';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cloneGrid, createGrid, gridFromDense } from '../grid/grid';
 import type { Grid } from '../grid/grid';
 import { isRuleCompilationError } from '../session/validateRules';
@@ -23,6 +23,12 @@ import { createBehaviourRun } from './behaviourRun';
 import { maxAgeValue } from './factDefinitions';
 import { createSeedRun } from './seedRun';
 import type { CreateFactRunStep, FactRunOrganism, FactRunProtocol, GridFacts } from './types';
+
+// ⚠️ Whole measured runs, under coverage: 1 to 4 seconds a test on a quiet CI runner and over
+// Vitest's 5 on a busy one. `main`'s own run at `1f5741d` timed out here, and Story 8.12's pull
+// request in four tests at once, with the endpoint's eval fixtures measuring beside them. The time
+// is the tests' own, not a regression's, so the file gets room; no assertion changes.
+vi.setConfig({ testTimeout: 30_000 });
 
 const PROTOCOL: FactRunProtocol = {
   width: 24,

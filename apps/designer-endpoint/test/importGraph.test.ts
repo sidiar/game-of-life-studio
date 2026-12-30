@@ -1,7 +1,7 @@
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { importGraph as walkImports } from './importWalk';
+import { importGraph as walkImports, type ImportGraph } from './importWalk';
 
 // ⚠️ Every model call is reserved in the ledger first (Decision L.5), and what keeps that true is
 // that one module makes them: the provider designer, whose spend gate is a required option. ESLint
@@ -13,10 +13,10 @@ import { importGraph as walkImports } from './importWalk';
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 
 /** The walk, with its paths relative to `src/`. */
-function importGraph(entry: string): { files: string[]; sdkImporters: string[] } {
-  const { files, sdkImporters } = walkImports(entry);
+function importGraph(entry: string): ImportGraph {
+  const { files, sdkImporters, packages } = walkImports(entry);
   const named = (paths: string[]) => paths.map((file) => relative(SRC, file));
-  return { files: named(files), sdkImporters: named(sdkImporters) };
+  return { files: named(files), sdkImporters: named(sdkImporters), packages };
 }
 
 describe('the import graph of the Worker entry point', () => {
@@ -55,5 +55,30 @@ describe('the import graph of the Worker entry point', () => {
         file,
       ).toEqual([]);
     }
+  });
+});
+
+// RFC-009 Decisions 1 and 6: a fact run or a rule check would not fit the 10 ms of CPU. The packages
+// the Worker does import cannot bring one along: `@gol/designer`'s source is held by its own ban.
+describe('the fact runner and the rule checks', () => {
+  const MEASURING = /^@gol\/simulation\/(facts|analysis)(\/|$)/;
+
+  it.each([
+    ['the Worker', 'index.ts'],
+    ['the measurement entry', '../measure/entry.ts'],
+  ])('are not imported by any file of %s', (_label, entry) => {
+    const { files, packages } = importGraph(resolve(SRC, entry));
+    expect(files).toContain('handleRequest.ts');
+    expect(packages).toContain('@gol/designer');
+    expect(packages.filter((name) => MEASURING.test(name))).toEqual([]);
+  });
+
+  // The walk does see such an import where there is one.
+  it('are imported by the eval suite', () => {
+    const { packages } = importGraph(resolve(SRC, '../eval/run.ts'));
+    expect(packages.filter((name) => MEASURING.test(name)).sort()).toEqual([
+      '@gol/simulation/analysis',
+      '@gol/simulation/facts',
+    ]);
   });
 });

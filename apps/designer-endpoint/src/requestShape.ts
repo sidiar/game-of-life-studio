@@ -235,7 +235,7 @@ const isType = (value: unknown): value is DesignerRequest['type'] =>
  * returned as it was parsed, not copied, less any own `__proto__` key on a walked object (deleted
  * in place, on a refused body too). Typed as a `DesignerRequest` for the port; every value has
  * one of its field's kinds, its value and its fit with its operator or fact are unproven (see the
- * top of this file), and the canned designer reads none of it.
+ * top of this file), and what reads them (the prompt builders, the validators) relies on no more.
  */
 export function checkRequestShape(json: unknown): DesignerRequest | null {
   if (!isObject(json) || !isType(json.type)) return null;

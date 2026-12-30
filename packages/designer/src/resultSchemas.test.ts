@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CROSS_RUN_FACTS } from './factSchemas';
-import { MAX_COLOR_TOKEN_LENGTH, MAX_RULE_ID_LENGTH } from './limits';
+import {
+  MAX_COLOR_TOKEN_LENGTH,
+  MAX_EXPLAIN_SENTENCE_LENGTH,
+  MAX_EXPLAIN_SENTENCES,
+  MAX_RULE_ID_LENGTH,
+} from './limits';
 import { designerResponseSchema, WIRE_FAILURE_OUTCOMES } from './outcomes';
 import {
   DescribeDeclineOutputSchema,
@@ -205,6 +210,23 @@ describe('TaggedSentenceSchema', () => {
         .success;
     expect(parses(MAX_RULE_ID_LENGTH)).toBe(true);
     expect(parses(MAX_RULE_ID_LENGTH + 1)).toBe(false);
+  });
+});
+
+describe('the bounds of an explanation', () => {
+  const sentence = (text: string) => ({ text, tag: { kind: 'rule', ruleId: 'r1' } });
+  const parses = (sentences: unknown[]) => ExplainOutputSchema.safeParse({ sentences }).success;
+
+  it('bounds a sentence and refuses a control character in it', () => {
+    expect(parses([sentence('x'.repeat(MAX_EXPLAIN_SENTENCE_LENGTH))])).toBe(true);
+    expect(parses([sentence('x'.repeat(MAX_EXPLAIN_SENTENCE_LENGTH + 1))])).toBe(false);
+    expect(parses([sentence('two\nlines')])).toBe(false);
+  });
+
+  it('bounds the number of sentences', () => {
+    const many = (count: number) => Array.from({ length: count }, () => sentence('It grows.'));
+    expect(parses(many(MAX_EXPLAIN_SENTENCES))).toBe(true);
+    expect(parses(many(MAX_EXPLAIN_SENTENCES + 1))).toBe(false);
   });
 });
 

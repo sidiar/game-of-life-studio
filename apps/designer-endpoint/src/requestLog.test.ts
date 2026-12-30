@@ -9,7 +9,13 @@ import {
   URL_BASE,
   VISITOR,
 } from '../test/requests';
-import { FIVE_NAMES, namesAnswer, providerError, type Step } from '../test/scriptedFetch';
+import {
+  explainAnswer,
+  FIVE_NAMES,
+  namesAnswer,
+  providerError,
+  type Step,
+} from '../test/scriptedFetch';
 import { handleRequest as handle, type EndpointDeps } from './handleRequest';
 import { createRequestCounts } from './ledger/requestCounts';
 import { writeRequestLog, type RequestRecord } from './requestLog';
@@ -97,8 +103,12 @@ describe('one record per 200', () => {
   });
 
   it.each([
-    ['a type not served', minimalRequests().explain, { type: 'explain', ...NO_VERSION }],
-    ['describe', minimalRequests().describe, { type: 'describe', traitRepair: false }],
+    [
+      'a type not served',
+      minimalRequests().describe,
+      { type: 'describe', traitRepair: false, ...NO_VERSION },
+    ],
+    ['refine', minimalRequests().refine, { type: 'refine', traitRepair: false }],
     [
       'a trait repair',
       {
@@ -123,6 +133,14 @@ describe('one record per 200', () => {
     const response = await handleRequest(postDesign(JSON.stringify(body)), deps);
     expect(response.status).toBe(200);
     expect(records).toMatchObject([{ ...expected, outcome: 'unavailable' }]);
+  });
+
+  it('for explain, with its version', async () => {
+    const { deps, records } = createTestDeps({ script: explainAnswer() });
+    await handleRequest(postDesign(JSON.stringify(minimalRequests().explain)), deps);
+    expect(records).toMatchObject([
+      { ...VERSION, type: 'explain', promptVersion: 'explain@1', modelCalls: 1, outcome: 'ok' },
+    ]);
   });
 
   it('names the version when the ledger refused the call', async () => {
@@ -280,11 +298,16 @@ describe('the counts', () => {
     });
     await send(names(), badThen(namesAnswer()));
     await send(names(), providerError(529));
-    await send(JSON.stringify(minimalRequests().explain));
+    await send(JSON.stringify(minimalRequests().explain), explainAnswer());
+    await send(JSON.stringify(minimalRequests().describe));
     expect(ledger.storage('ledger:2026-12').get('counts')).toEqual({
-      requests: { 'names@1': { ok: 2, unavailable: 1 }, none: { unavailable: 1 } },
-      modelCalls: 4,
-      tokens: { input: 3000, output: 600, cacheRead: 0, cacheWrite: 0 },
+      requests: {
+        'names@1': { ok: 2, unavailable: 1 },
+        'explain@1': { ok: 1 },
+        none: { unavailable: 1 },
+      },
+      modelCalls: 5,
+      tokens: { input: 4000, output: 800, cacheRead: 0, cacheWrite: 0 },
     });
     expect(ledger.storage('ledger:2027-01').entries()).toEqual([]);
   });

@@ -79,7 +79,7 @@ describe('renderReport', () => {
 | O: Named rival (CAP-1) | 100% | not run (added by Story 8.15) |
 | R: Refine (CAP-5) | none given | not run (added by Story 8.18) |
 | N: Naming (CAP-8) | 100% | 4 / 4 — met |
-| E: Explain (CAP-9) | 100% | not run (added by Story 8.12) |
+| E: Explain (CAP-9) | 100% | not run |
 | D: Decline (CAP-6) | 100% | not run (added by Story 8.15) |
 
 ## Cases

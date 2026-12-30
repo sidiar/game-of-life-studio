@@ -10,21 +10,22 @@ import {
   URL_BASE,
 } from '../test/requests';
 import { createTestDeps } from '../test/fakePorts';
-import { FIVE_NAMES } from '../test/scriptedFetch';
+import { EXPLANATION, explainAnswer, FIVE_NAMES } from '../test/scriptedFetch';
 import { parseOriginPolicy } from './cors';
 import { RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
 import { handleRequest, type EndpointDeps } from './handleRequest';
 
 // Generous limits, and a provider that answers every call with five good names: these tests are about the pipeline around the limits, which
 // `handleRequestLimits.test.ts` covers.
-const { deps, provider } = createTestDeps({
+const GENEROUS = {
   limits: {
     monthlyCapMicroUsd: 1_000_000_000,
     dailyCapMicroUsd: 1_000_000_000,
     visitorLimit10Min: 100_000,
     visitorLimitDay: 100_000,
   },
-});
+};
+const { deps, provider } = createTestDeps(GENEROUS);
 
 async function send(request: Request, with_: EndpointDeps = deps): Promise<Response> {
   return assertEveryResponse(await handleRequest(request, with_));
@@ -49,26 +50,27 @@ describe('POST /v1/design, understood', () => {
   it.each(Object.entries(minimalRequests()))(
     'answers %s with HTTP 200 and a body its response schema accepts',
     async (type, body) => {
-      const response = await send(postDesign(JSON.stringify(body)));
+      const answers = type === 'explain' ? { ...GENEROUS, script: explainAnswer() } : GENEROUS;
+      const response = await send(postDesign(JSON.stringify(body)), createTestDeps(answers).deps);
       expect(response.status).toBe(200);
       expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ALLOWED);
       expect(response.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
       const json: unknown = await response.json();
       const schema = RESPONSE_SCHEMAS[type as keyof typeof RESPONSE_SCHEMAS];
       expect(schema.safeParse(json).success).toBe(true);
-      // `names` is the one type with an active prompt version (Story 8.4).
-      expect(json).toEqual(
-        type === 'names'
-          ? { outcome: 'ok', result: { names: FIVE_NAMES }, promptVersion: 'names@1' }
-          : { outcome: 'unavailable' },
-      );
+      // The types with an active prompt version.
+      const served: Record<string, unknown> = {
+        names: { outcome: 'ok', result: { names: FIVE_NAMES }, promptVersion: 'names@1' },
+        explain: { outcome: 'ok', result: EXPLANATION, promptVersion: 'explain@1' },
+      };
+      expect(json).toEqual(served[type] ?? { outcome: 'unavailable' });
     },
   );
 
-  it('calls the provider for names only', async () => {
+  it('calls the provider for a served type only', async () => {
     const before = provider.requests.length;
-    const { names, ...others } = minimalRequests();
-    for (const body of Object.values(others)) await send(postDesign(JSON.stringify(body)));
+    const { names, describe, refine } = minimalRequests();
+    for (const body of [describe, refine]) await send(postDesign(JSON.stringify(body)));
     expect(provider.requests).toHaveLength(before);
     await send(postDesign(JSON.stringify(names)));
     expect(provider.requests).toHaveLength(before + 1);

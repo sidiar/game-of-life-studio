@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Seven boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
+// Eight boundaries are enforced MECHANICALLY rather than asserted in prose, each by its own
 // ESLint block in eslint.config.mjs:
 //
 //   - AR-16 / AR-40: packages/simulation/src/engine/ is a domain-blind leaf layer (Story 3.1's AC4).
@@ -19,6 +19,8 @@
 //     8.9's review).
 //   - RFC-009 Decision 10, the counting companion: `@gol/simulation/analysis` and its four files are
 //     reached by `import()` from apps/web, by tests, and by nothing else (Story 8.10).
+//   - RFC-009 Decisions 1 and 6: the endpoint's Worker, its tests and its CPU measurement entry never
+//     import the fact runner or the companion; its eval suite, which runs in Node, does (Story 8.12).
 //
 // A boundary rule that matches nothing passes CI forever, and a rule that matches one escape shape
 // says nothing about the others. Story 3.1's review found two live escapes past a rule that had
@@ -40,7 +42,7 @@ import { ESLint } from 'eslint';
 // assertion passes vacuously and this script becomes a rubber stamp. `MIN_BOUNDARIES` is the same
 // guard one level up: the per-boundary floors live inside the entries, so deleting a whole entry
 // would otherwise take its floor with it.
-const MIN_BOUNDARIES = 7;
+const MIN_BOUNDARIES = 8;
 
 const READ_MODE = `export const q = process.env.NEXT_PUBLIC_MODE;\n`;
 const READ_ENDPOINT = `export const q = process.env.NEXT_PUBLIC_DESIGNER_ENDPOINT;\n`;
@@ -73,6 +75,16 @@ const ANALYSIS_FILES = [
 ];
 const STRATEGY_DIR = 'packages/simulation/src/strategy';
 const DESIGNER_TEST = 'packages/designer/src/__boundary_probe__.test.ts';
+
+// One path per scope of `endpointImportBans` that carries the ban.
+const ENDPOINT_SCOPES = [
+  'apps/designer-endpoint/src/__boundary_probe__.ts',
+  'apps/designer-endpoint/src/__boundary_probe__.test.ts',
+  'apps/designer-endpoint/src/provider/__boundary_probe__.ts',
+  'apps/designer-endpoint/src/provider/__boundary_probe__.test.ts',
+  'apps/designer-endpoint/measure/__boundary_probe__.ts',
+];
+const ENDPOINT_EVAL = 'apps/designer-endpoint/eval/__boundary_probe__.ts';
 
 const BOUNDARIES = [
   {
@@ -670,6 +682,47 @@ const BOUNDARIES = [
         `export const f = () => import('@gol/simulation/analysis');\n`,
         'apps/web/lib/__boundary_probe__.ts',
       ],
+    ],
+  },
+  {
+    name: 'endpoint measuring boundary (RFC-009 Decisions 1 and 6)',
+    file: ENDPOINT_SCOPES[0],
+    block: '`endpointImportBans` and the scopes that pass it `facts`',
+    minReject: 20,
+    minAccept: 3,
+    mustReject: [
+      ...ENDPOINT_SCOPES.flatMap((file) => [
+        [`the fact runner in ${file}`, FACTS_IMPORT, file],
+        [`the companion in ${file}`, ANALYSIS_IMPORT, file],
+      ]),
+      [
+        'a deeper path of the runner',
+        `import { a } from '@gol/simulation/facts/soup';\nexport const q = a;\n`,
+      ],
+      ['a re-export of the runner', `export { a } from '@gol/simulation/facts';\n`],
+      // `no-restricted-imports` has no handler for `import()`: the scopes ban the syntax.
+      ...ENDPOINT_SCOPES.map((file) => [
+        `a dynamic import of the runner in ${file}`,
+        `export const q = import('@gol/simulation/facts');\n`,
+        file,
+      ]),
+      [
+        'a dynamic import by a template literal',
+        'export const q = import(`@gol/simulation/analysis`);\n',
+      ],
+      [
+        'the runner by a relative path',
+        `import { a } from '../../../packages/simulation/src/facts/index';\nexport const q = a;\n`,
+      ],
+      [
+        'the companion by a relative path',
+        `import { a } from '../../../packages/simulation/src/analysis';\nexport const q = a;\n`,
+      ],
+    ],
+    mustAccept: [
+      ['the main barrel', `import { a } from '@gol/simulation';\nexport const q = a;\n`],
+      ['the fact runner in the eval suite', FACTS_IMPORT, ENDPOINT_EVAL],
+      ['the companion in the eval suite', ANALYSIS_IMPORT, ENDPOINT_EVAL],
     ],
   },
 ];

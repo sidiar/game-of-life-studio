@@ -181,6 +181,8 @@ function promptsWith(version: EvalVersion['version']): ActivePrompts {
   switch (version.type) {
     case 'names':
       return { names: version };
+    case 'explain':
+      return { explain: version };
   }
 }
 

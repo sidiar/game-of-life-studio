@@ -46,3 +46,20 @@ describe('CROSS_RUN_FACTS', () => {
     for (const fact of CROSS_RUN_FACTS) expect(FactIdSchema.safeParse(fact).success).toBe(true);
   });
 });
+
+// The fact runner keeps such a key and `z.record` drops it. The contract still accepts the id: the
+// rule only loses its count, and `validateExplainOutput` reads it as "no count was given".
+it('drops the count of a rule called __proto__, and keeps the ids that shadow nothing', () => {
+  const run = {
+    extinction: ['none'],
+    trend: 'stable',
+    oscillation: ['none'],
+    maxAge: 3,
+    ruleFired: { ['__proto__']: 4, constructor: 5 },
+  };
+  expect(Object.keys(run.ruleFired)).toEqual(['__proto__', 'constructor']);
+  const facts = { solo: run, neverFired: ['__proto__'], needsRival: [], needsTarget: [] };
+  const parsed = MeasuredFactsSchema.parse(facts);
+  expect(Object.keys(parsed.solo.ruleFired)).toEqual(['constructor']);
+  expect(parsed.neverFired).toEqual(['__proto__']);
+});

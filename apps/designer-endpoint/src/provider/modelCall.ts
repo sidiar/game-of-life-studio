@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { utf8ByteLength } from '@gol/designer';
-import type { ModelCallSpec, TokenUsage } from '../ledger/cost';
+import { worstCaseMicroUsd, type ModelCallSpec, type TokenUsage } from '../ledger/cost';
 import type { ActivePrompts, PromptInputs, PromptVersion } from '../prompts/promptVersion';
 
 /**
@@ -37,16 +37,36 @@ const SMALLEST_NAMES: PromptInputs['names'] = {
   deadlineMs: 1,
 };
 
+/** The same for `explain`: no rule, one seed, nothing found. */
+const SMALLEST_EXPLAIN: PromptInputs['explain'] = {
+  organism: { name: '', rules: [] },
+  facts: {
+    solo: { extinction: [0], trend: 'grows', oscillation: [2], maxAge: 0, ruleFired: {} },
+    neverFired: [],
+    needsRival: [],
+    needsTarget: [],
+  },
+  warnings: [],
+  deadlineMs: 1,
+};
+
 /**
- * What `GET /v1/status` probes the ledger with: the smallest call the Worker could make. Not "is
- * the cap reached": near the cap every real call is refused, and `available` would keep the app's
- * triggers enabled for a click that can only fail (owner decision 2026-12-27, Story 8.3's review).
- * `null` when no type is served. `names` is the only one; the story that activates another type
- * adds its smallest request here and takes the cheapest.
+ * What `GET /v1/status` probes the ledger with: the cheapest call the Worker could make, over every
+ * type it serves. Not "is the cap reached": near the cap every real call is refused, and `available`
+ * would keep the app's triggers enabled for a click that can only fail (owner decision 2026-12-27,
+ * Story 8.3's review). `null` when no type is served. The story that serves another type adds its
+ * smallest request here.
  */
-export function statusProbe(prompts: ActivePrompts): ModelCallSpec | null {
-  const { names } = prompts;
-  return names === undefined ? null : modelCallSpec(names, names.buildMessage(SMALLEST_NAMES));
+export function statusProbe({ names, explain }: ActivePrompts): ModelCallSpec | null {
+  const specs = [
+    names && modelCallSpec(names, names.buildMessage(SMALLEST_NAMES)),
+    explain && modelCallSpec(explain, explain.buildMessage(SMALLEST_EXPLAIN)),
+  ].filter((spec) => spec !== undefined);
+  return specs.reduce<ModelCallSpec | null>(
+    (least, spec) =>
+      least === null || worstCaseMicroUsd(spec) < worstCaseMicroUsd(least) ? spec : least,
+    null,
+  );
 }
 
 /** The four counts the ledger prices; the provider sends `null` where a cache was not used. */

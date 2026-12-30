@@ -1,6 +1,7 @@
-import type { NamesInput } from '@gol/designer';
+import type { ExplainInput, NamesInput } from '@gol/designer';
 import type { PromptVersionId } from '../requestMeter';
 import type { HashFixture } from './contentHash';
+import { EXPLAIN_1 } from './explain1';
 import { NAMES_1 } from './names1';
 import type { PromptVersion } from './promptVersion';
 
@@ -50,6 +51,57 @@ const NAMES_FIXTURE: HashFixture<NamesInput> = {
   errors: ['expected exactly 5 names, got 1', 'name 1 "Tide Walker" was already suggested'],
 };
 
+/** ⚠️ Part of the hash: editing it changes every `explain` hash. */
+const EXPLAIN_FIXTURE: HashFixture<ExplainInput> = {
+  input: {
+    organism: {
+      name: 'Blob "1"\u2028',
+      description: 'crece despacio\ny se detiene\u0085',
+      rules: [
+        {
+          id: '5b0a9a52-7f0e-4a55-9a1c-1d6a3c0f2b11',
+          conditions: [
+            { property: 'cellState', operator: 'eq', pattern: 'empty' },
+            { property: 'neighborCount', operator: 'range', pattern: [2, 3] },
+          ],
+          action: 'born',
+          summary: 'Born beside two or three',
+        },
+        {
+          id: 'die',
+          conditions: [{ property: 'occupantNeighborCount', operator: 'gte', pattern: 3 }],
+          action: 'die',
+          summary: '',
+        },
+      ],
+    },
+    facts: {
+      solo: {
+        extinction: ['none', 12, 'none'],
+        trend: 'shrinks',
+        oscillation: [2, 'none', 2],
+        maxAge: { atLeast: 7 },
+        ruleFired: { '5b0a9a52-7f0e-4a55-9a1c-1d6a3c0f2b11': 40, die: 0 },
+      },
+      withRival: {
+        extinction: [9, 12, 7],
+        trend: 'dies_out',
+        oscillation: ['none', 'none', 'none'],
+        maxAge: 4,
+        ruleFired: { '5b0a9a52-7f0e-4a55-9a1c-1d6a3c0f2b11': 11, die: 6 },
+      },
+      // One id in each list: what the message carries, not what a run could measure.
+      neverFired: ['never'],
+      needsRival: ['die'],
+      needsTarget: ['target'],
+    },
+    warnings: [{ warning: 'bornOnLiving', ruleIds: ['5b0a9a52-7f0e-4a55-9a1c-1d6a3c0f2b11'] }],
+    deadlineMs: 15_000,
+  },
+  rejected: '{"sentences":[{"text":"It grows.\u007f"}]}',
+  errors: ['sentence 1, tag: Invalid input', 'no sentence names the neverFired rules ["never"]'],
+};
+
 function released<TInput, TVersion extends PromptVersion<TInput>>(
   version: TVersion,
   fixture: HashFixture<TInput>,
@@ -72,5 +124,10 @@ export const RELEASED = registry({
     NAMES_1,
     NAMES_FIXTURE,
     '4f23c928343544f127d7350598b1b7c32550be67708e9608ded54a3bb6313a8a',
+  ),
+  'explain@1': released(
+    EXPLAIN_1,
+    EXPLAIN_FIXTURE,
+    '3a6c40756055cc1f0fd930971641d5709e1ea5b6d41727924732019969d14b14',
   ),
 });

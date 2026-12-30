@@ -18,14 +18,17 @@
 // `delay-ms` paces the requests: measured in Story 8.2, `wrangler tail` delivered only the first
 // ~12 events of 50 back-to-back requests and dropped the rest silently, so the run is paced.
 //
+// A and D are `explain` (Story 8.12): their figures are those of the whole path, the prompt built from
+// ~98 KB and `validateExplainOutput` over the largest answer included. Before it, their type was not
+// served, and what Stories 8.3 and 8.4 timed for them was a request answered early.
+//
 // Each request carries an `X-Probe: <body>-<i>` header, which the Worker does not read and the tail
 // event shows, so each event can be attributed to its body (a header since Story 8.4: a query string
 // on this route is refused, because a stored log line carries the full URL). Prints the count of
-// each status, the count of each 200 answer's `outcome`, and the indices `i` whose answer was not a 200 with
-// the outcome its body's run must have (Story 8.4's FD14): `ok` for the `names` bodies, `unavailable` for
-// A and D, whose type is not served yet. So a limit reached during a run is seen, not measured as if
-// it were the allowed path. After A or D, send one `small` to the same deploy: `ok` shows that the
-// `unavailable` was not a configuration failure. It reads that one field and never prints a body.
+// each status, the count of each 200 answer's `outcome`, and the indices `i` whose answer was not a 200
+// with the outcome `ok`, which every body but `over` must have (Story 8.4's FD14, Story 8.12's FD13).
+// So a limit reached during a run is seen, not measured as if it were the allowed path. It reads
+// that one field and never prints a body.
 
 import {
   namesFull,
@@ -35,9 +38,6 @@ import {
   smallNames,
   stringHeavy,
 } from '../test/capBodies';
-
-/** Not served until Story 8.12. */
-const EXPLAIN_BODIES = ['A', 'D'];
 
 const BODIES: Record<string, () => string> = {
   A: () => JSON.stringify(nodeDenseExplain()),
@@ -62,8 +62,7 @@ const body = make();
 const statuses = new Map<number, number>();
 const outcomes = new Map<string, number>();
 /** `over` has none: every one of its answers is a 413. */
-const expected =
-  name === 'over' ? null : EXPLAIN_BODIES.includes(name ?? '') ? 'unavailable' : 'ok';
+const expected = name === 'over' ? null : 'ok';
 const unexpected: number[] = [];
 for (let i = 0; i < count; i++) {
   if (i > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));

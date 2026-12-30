@@ -1,5 +1,6 @@
 import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk';
 import {
+  createExplainValidator,
   createNamesValidator,
   type DesignerAbortSignal,
   type DesignerFailureOutcome,
@@ -13,7 +14,7 @@ import type { SpendGate } from '../ledger/spendGate';
 import type { ActivePrompts, PromptVersion } from '../prompts/promptVersion';
 import type { ModelCallReport, RequestMeter } from '../requestMeter';
 import { modelCallSpec, readAnswer, tokenUsage } from './modelCall';
-import { fromProviderNamesOutput } from './outputFormats';
+import { fromProviderExplainOutput, fromProviderNamesOutput } from './outputFormats';
 
 /** The SDK client's own `fetch` option: the one seam below the SDK (tests, the CPU measurement). */
 export type ProviderFetch = NonNullable<ClientOptions['fetch']>;
@@ -63,12 +64,11 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
   const { prompts, blocklist } = options;
   const run = createPromptRunner(options);
   // No active version: no reservation and no model call. Never a canned answer, which would be a
-  // made-up organism or explanation (Stories 8.12 and 8.15 serve these).
+  // made-up organism (Story 8.15 serves these).
   const notServed = async () => ({ outcome: 'unavailable' }) as const;
   return {
     describe: notServed,
     refine: notServed,
-    explain: notServed,
     suggestNames: async (input, signal) => {
       const version = prompts.names;
       if (version === undefined) return notServed();
@@ -83,6 +83,19 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
           const verdict = check(fromProviderNamesOutput(value));
           return verdict.ok ? { ok: true, result: { names: verdict.names } } : verdict;
         },
+      });
+    },
+    explain: async (input, signal) => {
+      const version = prompts.explain;
+      if (version === undefined) return notServed();
+      const { organism, facts, warnings } = input;
+      const check = createExplainValidator({ organism, facts, warnings });
+      return run({
+        version,
+        input,
+        signal,
+        repair: true,
+        validate: (value) => check(fromProviderExplainOutput(value)),
       });
     },
   };
