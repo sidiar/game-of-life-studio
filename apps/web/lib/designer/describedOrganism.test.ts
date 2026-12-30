@@ -141,7 +141,13 @@ describe('what the validator lets through', () => {
       return fc.oneof(
         fc.record({
           property: fc.constant(property),
-          operator: fc.constantFrom('eq' as const, 'gt' as const, 'lt' as const, 'lte' as const),
+          operator: fc.constantFrom(
+            'eq' as const,
+            'gt' as const,
+            'lt' as const,
+            'gte' as const,
+            'lte' as const,
+          ),
           pattern: number,
         }),
         fc.tuple(number, number).map(([a, b]) => ({

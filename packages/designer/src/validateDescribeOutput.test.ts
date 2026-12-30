@@ -335,6 +335,26 @@ describe('the rule checks (D4)', () => {
     expect(asked).toEqual([[['rule-1', 'rule-2'], null, ['unsatisfiable', 'notOwnCell']]]);
   });
 
+  it('does not send a rule kept from the refined draft', () => {
+    const asked: string[][] = [];
+    const checks: DescribeRuleChecks = (rules, selfId, only) => {
+      asked.push(rules.map(({ id }) => id));
+      return realChecks(rules, selfId, only);
+    };
+    const output = organismWith({ rules: [BIRTH, never, squatting] });
+    const refine = validateDescribeOutput(output, {
+      checkRules: checks,
+      refineDraft: draftOf(never),
+    });
+    expect(refine.ok ? [] : refine.errors).toEqual([SQUATTING.replace('rule 1', 'rule 3')]);
+    // The control: without the draft all three are sent, and the kept one is refused.
+    expect(validateDescribeOutput(output, { checkRules: checks }).ok).toBe(false);
+    expect(asked).toEqual([
+      ['rule-1', 'rule-3'],
+      ['rule-1', 'rule-2', 'rule-3'],
+    ]);
+  });
+
   it('gives the same verdict with a checker that ignores the narrowing', () => {
     const checkEverything: DescribeRuleChecks = (rules, selfId) =>
       checkRules(rules, selfId, activeStrategyAnalysis);

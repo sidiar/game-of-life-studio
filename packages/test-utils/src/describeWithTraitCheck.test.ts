@@ -191,8 +191,10 @@ describe('describeWithTraitCheck, measured (AC8)', () => {
   });
 
   it('2 requests, 2 runs: the repair still does not match, or only dropped its claim', async () => {
-    const still = await run([ok(wrong()), ok(wrong())]);
-    expect(still.result).toEqual(firstDraft());
+    // Under another name, or the repaired draft could not be told from the first.
+    const again = { ...wrong(), name: 'Second statue' };
+    const still = await run([ok(wrong()), ok(again)]);
+    expect(still.result).toEqual({ ...firstDraft(), result: again });
     expect(still.counts).toEqual([2, 2]);
     const silent = describeResultFrom(createStatueOrganism());
     const dropped = await run([ok(wrong()), ok(silent)]);

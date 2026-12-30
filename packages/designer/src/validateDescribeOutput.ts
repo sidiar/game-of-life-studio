@@ -123,7 +123,9 @@ export function createDescribeValidator({
     // What is wrong with a rule the user already had is not the model's to repair.
     const kept = result.rules.map((rule) => draftRuleKeys.has(ruleKey(rule)));
     forEachRule(({ conditions }, index) => (kept[index] ? [] : conditions.flatMap(literalFaults)));
-    const refused = refusedRules(checkRules(candidate.survivalRules, null, REFUSED_WARNINGS));
+    // Both warnings are about one rule alone, so a kept rule, whose answer nobody reads, is not sent.
+    const unkept = candidate.survivalRules.filter((_, index) => !kept[index]);
+    const refused = refusedRules(checkRules(unkept, null, REFUSED_WARNINGS));
     forEachRule((_, index) => (kept[index] ? [] : (refused.get(candidateRuleId(index)) ?? [])));
     return errors.length === 0 ? { ok: true, result, candidate } : fail(errors);
   };
