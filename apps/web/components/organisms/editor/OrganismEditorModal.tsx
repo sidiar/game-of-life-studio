@@ -918,6 +918,10 @@ export default function OrganismEditorModal({
   useInertBackground(replacing !== null);
 
   const takeAsDescription = (turnId: string) => {
+    // The panel disables the button while a save runs; this is the click that lands before that
+    // render. The dialog over a write in flight would make the region its outcome lands in inert, and
+    // it would be announced to nobody (`<RulesEditor>`'s `isSaving` rule).
+    if (savingRef.current || replacing !== null) return;
     const content = turns.find(({ id }) => id === turnId)?.content;
     if (content?.kind !== 'explanation' || content.explanation.state !== 'done') return;
     const text = descriptionFromExplanation(content.explanation.sentences)?.text;
@@ -927,9 +931,6 @@ export default function OrganismEditorModal({
       explanation.keep(turnId);
       return;
     }
-    // Not over a write in flight: its outcome would land in a region the dialog makes inert, and be
-    // announced to nobody (`<RulesEditor>`'s `isSaving` rule).
-    if (savingRef.current || replacing !== null) return;
     // An open usage panel would take the dialog's Escape.
     usageIndicatorRef.current?.closePanel();
     setReplacing({ turnId, text });
@@ -1384,6 +1385,7 @@ export default function OrganismEditorModal({
                     onTryInPreview={tryInPreview}
                     onShowRule={showRule}
                     currentDescription={draft.description}
+                    isSaving={isSaving}
                     ruleNumbers={ruleNumbers}
                     ruleChecks={ruleChecks}
                     onLoadFailed={() => setPanelFailed(true)}

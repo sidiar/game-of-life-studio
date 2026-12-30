@@ -239,6 +239,31 @@ describe('Use as description (AC5, E7)', () => {
   });
 });
 
+describe('Use as description while a save runs', () => {
+  it.each([
+    ['an empty description', SHADOWED, ''],
+    ['a description', { ...SHADOWED, description: 'Mine.' }, 'Mine.'],
+  ])('%s: disabled with the reason, and nothing is written or asked', async (_l, organism, was) => {
+    const user = userEvent.setup();
+    const { save } = mount(organism);
+    await user.click(trigger());
+    const button = await use();
+    let saved = () => {};
+    save.mockReturnValueOnce(new Promise<void>((resolve) => (saved = resolve)));
+    await user.type(screen.getByRole('textbox', { name: 'Organism Name' }), '!');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(/Wait until the organism is saved\.$/);
+    await user.click(button);
+    expect(description()).toHaveValue(was);
+    expect(screen.queryByRole('dialog', { name: 'Replace description?' })).toBeNull();
+    expect(events()).toEqual(['ai/use/explain']);
+    saved();
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+  });
+});
+
 describe('without an explanation (AC3, AC8, E9)', () => {
   it.each(WIRE_FAILURE_OUTCOMES)(
     '%s: says so under the warning, leaves the description, and the Editor still saves',
@@ -308,5 +333,10 @@ describe('without an explanation (AC3, AC8, E9)', () => {
     const born = actions.find((select) => (select as HTMLSelectElement).value === 'born')!;
     await user.selectOptions(born, 'die');
     expect(await within(section).findByText(/This organism has no Born rule/)).toBeInTheDocument();
+    // A rule that is not finished: the section and its reason stay.
+    await user.click(screen.getAllByRole('button', { name: '+ Add Rule' })[0]!);
+    expect(await standing()).toHaveTextContent(
+      '✨ Explain is off: The AI designer is resting right now.Finish the rules that have errors to check them.',
+    );
   });
 });

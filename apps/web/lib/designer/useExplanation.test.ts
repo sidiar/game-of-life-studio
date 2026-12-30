@@ -22,6 +22,7 @@ import {
 } from '@/lib/organisms/organismDraft';
 import { createNewRuleDraft } from '@/lib/organisms/ruleDraft';
 import { useAiSession, type AiTurnContent } from './aiSession';
+import { MIN_SEND_DEADLINE_MS } from './designerTimeouts';
 import * as factToolsModule from './factTools';
 import { useExplanation } from './useExplanation';
 
@@ -54,6 +55,7 @@ beforeEach(() => {
   vi.mocked(countAiEvent).mockClear();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.mocked(loadFactTools).mockReset();
   vi.restoreAllMocks();
 });
@@ -115,7 +117,7 @@ async function collectingUnhandled(body: (unhandled: ReturnType<typeof vi.fn>) =
  * The real tools, with the measurement's slices counted: `firstSlice` resolves inside the first
  * `advance`, so what a test does next happens between two slices, where only the signal stops the run.
  */
-async function runStoppedAfterItsFirstSlice() {
+async function runStoppedAfterItsFirstSlice(afterSlice: (done: boolean) => void = () => {}) {
   const real = await loadFactTools();
   let slices = 0;
   let reached = () => {};
@@ -131,7 +133,9 @@ async function runStoppedAfterItsFirstSlice() {
         advance: (generations) => {
           slices += 1;
           reached();
-          return measurement.advance(generations);
+          const progress = measurement.advance(generations);
+          afterSlice(progress.done);
+          return progress;
         },
       };
     },
@@ -438,6 +442,90 @@ describe('useExplanation: every other end', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(run.slices()).toBe(1);
     expect(port).not.toHaveBeenCalled();
+  });
+});
+
+describe('useExplanation: the time left, against the floor an explain request has', () => {
+  /** When too little of the 15 s is left to send the request. */
+  const TIME_TO_SEND_MS = MAX_DEADLINE_MS - MIN_SEND_DEADLINE_MS.explain;
+  const TIMED_OUT = { state: 'failed', outcome: 'timeout' };
+
+  /** The clock jumps past the last moment to send, once `jump` is called. */
+  function jumpingClock() {
+    const now = performance.now.bind(performance);
+    let offset = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + offset);
+    return () => {
+      offset = TIME_TO_SEND_MS + 1;
+    };
+  }
+
+  it('tools that never load: a timeout that frees the triggers, and a late load is ignored', async () => {
+    const real = await loadFactTools();
+    let load: (tools: factToolsModule.FactTools) => void = () => {};
+    vi.mocked(loadFactTools).mockReturnValueOnce(new Promise((resolve) => (load = resolve)));
+    const checkRules = vi.fn(real.checkRules);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { ask, last, port, result } = mount(held);
+    ask();
+    act(() => void vi.advanceTimersByTime(TIME_TO_SEND_MS - 1));
+    expect(last().explanation).toEqual({ state: 'running' });
+    act(() => void vi.advanceTimersByTime(1));
+    expect(last()).toEqual({ kind: 'explanation', warnings: null, explanation: TIMED_OUT });
+    expect(result.current.explanation.block).toBeNull();
+    vi.useRealTimers();
+
+    const { turns } = result.current.session;
+    await act(async () => {
+      load({ ...real, checkRules });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(checkRules).not.toHaveBeenCalled();
+    expect(result.current.session.turns).toBe(turns);
+    expect(port).not.toHaveBeenCalled();
+  });
+
+  it('a run that outlasts it stops between two slices, keeps the warnings and sends nothing', async () => {
+    const jump = jumpingClock();
+    const run = await runStoppedAfterItsFirstSlice(jump);
+    const { ask, settled, last, port, result } = mount(held);
+    ask();
+    await settled();
+    expect(last()).toEqual({ kind: 'explanation', warnings: WARNINGS, explanation: TIMED_OUT });
+    expect(result.current.explanation.block).toBeNull();
+    const { turns } = result.current.session;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(run.slices()).toBe(1);
+    expect(result.current.session.turns).toBe(turns);
+    expect(port).not.toHaveBeenCalled();
+  });
+
+  it('a run whose last slice ends too late sends nothing either', async () => {
+    const jump = jumpingClock();
+    await runStoppedAfterItsFirstSlice((done) => {
+      if (done) jump();
+    });
+    const { ask, settled, last, port } = mount(held);
+    ask();
+    await settled();
+    expect(last().explanation).toEqual(TIMED_OUT);
+    expect(port).not.toHaveBeenCalled();
+  });
+
+  it('a request that was sent is the client’s to end', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let sent = () => {};
+    const wasSent = new Promise<void>((resolve) => (sent = resolve));
+    const { ask, last, port, unmount } = mount(() => {
+      sent();
+      return new Promise(() => {});
+    });
+    ask();
+    await act(() => wasSent);
+    act(() => void vi.advanceTimersByTime(MAX_DEADLINE_MS));
+    expect(last().explanation).toEqual({ state: 'running' });
+    expect(port.mock.calls[0]![1].aborted).toBe(false);
+    unmount();
   });
 });
 

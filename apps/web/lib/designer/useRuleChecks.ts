@@ -13,7 +13,8 @@ export const RULE_CHECK_PAUSE_MS = 400;
 /** `null`: nothing to show. `reason` is why ✨ Explain is off. */
 export type RuleChecksView =
   | null
-  | { state: 'loading' | 'failed'; reason: string }
+  /** `unfinished`: a rule has an error, so the rules cannot be read. */
+  | { state: 'loading' | 'failed' | 'unfinished'; reason: string }
   | { state: 'ready'; reason: string; warnings: readonly RuleWarning[] };
 
 /**
@@ -36,23 +37,25 @@ export function useRuleChecks({
   runId: string;
 }): RuleChecksView {
   const [checked, setChecked] = useState<readonly RuleWarning[] | 'failed' | null>(null);
-  // Whether a check has started since the section came up: the first one waits for no pause.
+  // Whether a check has started since they were last wanted: the first one waits for no pause.
   const startedRef = useRef(false);
 
   const { survivalRules } = draft;
-  // The availability comes before the rules in `aiTriggerBlock`, so its reason says nothing of them:
-  // with no rules the only warning would be `noBornRule`, and one that does not parse cannot be read.
+  // The availability and most of the size come before a rule's error in `aiTriggerBlock`, so the
+  // reason says nothing of one: a rule that does not parse cannot be checked, and the view says so.
   const readable = useMemo(
-    () => survivalRules.length > 0 && survivalRules.every((rule) => parseRuleDraft(rule) !== null),
+    () => survivalRules.every((rule) => parseRuleDraft(rule) !== null),
     [survivalRules],
   );
   const reason =
     block !== null && (block.kind === 'availability' || block.kind === 'size')
       ? triggerBlockReason(block)
       : null;
-  const wanted = active && readable && reason !== null;
-  // An answer is about the rules the section showed last. Once the section has gone, the rules can
-  // change unseen, so it comes back loading and never with what it held. Adjusted while rendering:
+  // With no rules the only warning would be `noBornRule`.
+  const shown = active && reason !== null && survivalRules.length > 0;
+  const wanted = shown && readable;
+  // An answer is about the rules that were checked last. Once the checks have stopped, the rules can
+  // change without them, so they come back loading and never with what they held. Adjusted while rendering:
   // an effect would first commit the old answer.
   const [wasWanted, setWasWanted] = useState(wanted);
   if (wanted !== wasWanted) {
@@ -98,7 +101,8 @@ export function useRuleChecks({
     };
   }, [wanted, survivalRules, selfId]);
 
-  if (!wanted) return null;
+  if (!shown) return null;
+  if (!readable) return { state: 'unfinished', reason };
   if (checked === null) return { state: 'loading', reason };
   if (checked === 'failed') return { state: 'failed', reason };
   return { state: 'ready', reason, warnings: checked };

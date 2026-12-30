@@ -12,12 +12,17 @@ import { countAiEvent } from '@/components/analytics/aiEvents';
 import type { OrganismDraft } from '@/lib/organisms/organismDraft';
 import { parseRuleDraft } from '@/lib/organisms/ruleDraft';
 import type { AiSession, ExplanationState } from './aiSession';
+import { MIN_SEND_DEADLINE_MS } from './designerTimeouts';
 import { buildExplainInput, explainSizeBlock, explainSubjectOf } from './explainRequest';
 import { hasVisibleText } from './explanationText';
 import { loadFactTools } from './factTools';
 import { measureInSlices, yieldToBrowser } from './measureFacts';
 import type { DesignerAvailability } from './useDesignerAvailability';
 import { aiTriggerBlock, type AiTriggerBlock } from './useNameSuggestions';
+
+/** When too little of the 15 s is left for the endpoint to take the request. */
+const TIME_TO_SEND_MS = MAX_DEADLINE_MS - MIN_SEND_DEADLINE_MS.explain;
+const TIMED_OUT: ExplanationState = { state: 'failed', outcome: 'timeout' };
 
 export interface ExplanationArgs {
   /** The injected port (Decision L.3). */
@@ -140,6 +145,15 @@ export function useExplanation({
     setBusy(true);
     const { signal } = running.controller;
 
+    const elapsed = () => performance.now() - startedAt;
+    const stopOutOfTime = () => {
+      running.settle(TIMED_OUT);
+      running.controller.abort();
+    };
+    // Ends the turn even when nothing below ever answers, as an `import()` may not. Cleared once the
+    // request goes out, which has its own deadline; after any other end it finds nothing to stop.
+    const sendTimer = setTimeout(stopOutOfTime, TIME_TO_SEND_MS);
+
     /** Resolves to how the turn ends, or to `null` when the request was stopped meanwhile. */
     const explain = async (): Promise<ExplanationState | null> => {
       const [subject, tools] = await Promise.all([
@@ -176,14 +190,21 @@ export function useExplanation({
           rival: FACT_RUN_RIVAL,
         }),
         signal,
+        async () => {
+          await yieldToBrowser();
+          // The clock as well as the timer, which a busy or a background page runs late.
+          if (elapsed() > TIME_TO_SEND_MS) stopOutOfTime();
+        },
       );
       if (facts === null) return null;
+      // No yield follows the last slice.
+      const deadlineMs = Math.floor(MAX_DEADLINE_MS - elapsed());
+      if (deadlineMs < MIN_SEND_DEADLINE_MS.explain) return TIMED_OUT;
 
-      // The client answers `timeout`, unsent, when too little is left.
-      const deadlineMs = Math.floor(MAX_DEADLINE_MS - (performance.now() - startedAt));
       const input = buildExplainInput({ organism, facts, warnings: found, deadlineMs });
       if (input === null) return { state: 'not_sent' };
 
+      clearTimeout(sendTimer);
       const answer = await designer.explain(input, signal);
       if (answer.outcome !== 'ok') {
         const { outcome, retryAfterSeconds } = answer;

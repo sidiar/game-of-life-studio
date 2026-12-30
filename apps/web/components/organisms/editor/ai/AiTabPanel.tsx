@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import Tooltip from '@mui/material/Tooltip';
 import { styled } from '@mui/material/styles';
 import { FACT_RUN_PROTOCOL, type RuleWarning, type TaggedSentence } from '@gol/designer';
 import type { AiTurn, AiTurnContent } from '@/lib/designer/aiSession';
@@ -46,6 +47,8 @@ export interface AiTabPanelProps {
   onShowRule(ruleId: string): void;
   /** The unsaved description, which marks the explanation it was taken from. */
   currentDescription: string;
+  /** A save is in flight: the description is not to change under it. */
+  isSaving: boolean;
   /** Rule id → its position in the draft NOW, from 1: a rule may have moved since the explanation. */
   ruleNumbers: ReadonlyMap<string, number>;
   /** The rule checks by themselves, while Explain cannot be asked for. */
@@ -295,6 +298,7 @@ const RuleChecksLabel = styled('p')({
   color: 'var(--gol-text-secondary)',
 });
 
+const WAIT_FOR_SAVE = 'Wait until the organism is saved.';
 const NO_PROBLEMS = 'Rule checks found no problems.';
 
 type RuleLinksProps = { ruleIds: readonly string[] } & Pick<
@@ -361,7 +365,10 @@ function TagChip({ tag, ...rules }: { tag: TaggedSentence['tag'] } & RuleLookup)
 }
 
 type ExplanationActions = RuleLookup &
-  Pick<AiTabPanelProps, 'onUseAsDescription' | 'onTryInPreview' | 'currentDescription'>;
+  Pick<
+    AiTabPanelProps,
+    'onUseAsDescription' | 'onTryInPreview' | 'currentDescription' | 'isSaving'
+  >;
 
 /** The sentences with a chip each, and what can be done with them. */
 function Explained({
@@ -370,9 +377,11 @@ function Explained({
   onUseAsDescription,
   onTryInPreview,
   currentDescription,
+  isSaving,
   ...rules
 }: { turnId: string; sentences: readonly TaggedSentence[] } & ExplanationActions) {
   const noteId = useId();
+  const savingId = useId();
   const description = descriptionFromExplanation(sentences);
   const inDescription = description !== null && description.text === currentDescription;
   // Said before the click: what is left out of the description is never a surprise.
@@ -386,6 +395,11 @@ function Explained({
         : `Only the first ${description.used} of ${description.total} sentences fit in a description.`;
   }
 
+  // A description that can never be taken has its own reason, beside the button.
+  const waiting = isSaving && description !== null;
+  const disabled = waiting || description === null;
+  const describedBy = [note !== null && noteId, waiting && savingId].filter(Boolean).join(' ');
+
   return (
     <>
       <Sentences>
@@ -396,24 +410,41 @@ function Explained({
         ))}
       </Sentences>
       <TurnActions>
-        <MiniButton
-          type="button"
-          // The focus comes back here after the dialog that asks (`<OrganismEditorModal>`).
-          data-use-description={turnId}
-          aria-pressed={inDescription}
-          aria-disabled={description === null || undefined}
-          aria-describedby={note === null ? undefined : noteId}
-          onClick={description === null ? undefined : () => onUseAsDescription(turnId)}
+        {/* Inside the dialog, for the reason `<AiTriggerButton>` gives. */}
+        <Tooltip
+          title={waiting ? WAIT_FOR_SAVE : ''}
+          enterDelay={0}
+          enterTouchDelay={0}
+          slotProps={{ popper: { disablePortal: true, popperOptions: { strategy: 'fixed' } } }}
         >
-          Use as description
-          {/* Hidden: `aria-pressed` says it already, and the button keeps its name. */}
-          {inDescription && <InDescription aria-hidden="true">✓ in Description</InDescription>}
-        </MiniButton>
+          <MiniButton
+            type="button"
+            // Always given: MUI's Tooltip would make its title the button's name.
+            aria-label="Use as description"
+            // The focus comes back here after the dialog that asks (`<OrganismEditorModal>`).
+            data-use-description={turnId}
+            aria-pressed={inDescription}
+            aria-disabled={disabled || undefined}
+            aria-describedby={describedBy || undefined}
+            onClick={disabled ? undefined : () => onUseAsDescription(turnId)}
+          >
+            Use as description
+            {/* Hidden: `aria-pressed` says it already, and the button keeps its name. */}
+            {inDescription && <InDescription aria-hidden="true">✓ in Description</InDescription>}
+          </MiniButton>
+        </Tooltip>
         <MiniButton type="button" onClick={onTryInPreview}>
           <span aria-hidden="true">▶ </span>Try it in Preview
         </MiniButton>
       </TurnActions>
       {note !== null && <Note id={noteId}>{note}</Note>}
+      {/* `hidden`, which a description still reads: a text shown here is an addition to the log, and
+          every explanation in it would announce its own on every save. */}
+      {waiting && (
+        <span id={savingId} hidden>
+          {WAIT_FOR_SAVE}
+        </span>
+      )}
     </>
   );
 }
@@ -464,6 +495,7 @@ function StandingRuleChecks({ view, ...rules }: { view: RuleChecksView } & RuleL
       <RuleChecksLabel id={labelId}>Rule checks · no AI needed</RuleChecksLabel>✨ Explain is off:{' '}
       {view.reason}
       {view.state === 'failed' && <Note>The rule checks could not be loaded.</Note>}
+      {view.state === 'unfinished' && <Note>Finish the rules that have errors to check them.</Note>}
       {view.state === 'ready' &&
         (view.warnings.length === 0 ? (
           <Note>{NO_PROBLEMS}</Note>
@@ -528,6 +560,7 @@ export default function AiTabPanel({
   onTryInPreview,
   onShowRule,
   currentDescription,
+  isSaving,
   ruleNumbers,
   ruleChecks,
 }: AiTabPanelProps) {
@@ -633,6 +666,7 @@ export default function AiTabPanel({
                   onTryInPreview={onTryInPreview}
                   onShowRule={onShowRule}
                   currentDescription={currentDescription}
+                  isSaving={isSaving}
                   ruleNumbers={ruleNumbers}
                 />
               </Turn>

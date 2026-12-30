@@ -83,15 +83,36 @@ describe('useRuleChecks', () => {
     ['there are no rules', { block: { kind: 'no_rules' } }],
     ['a rule has an error', { block: { kind: 'rules_invalid' } }],
     ['there are no rules, and the designer is off', { draft: { ...SHADOWED, survivalRules: [] } }],
-    [
-      'a rule has an error, and the designer is off',
-      { draft: { ...SHADOWED, survivalRules: [createNewRuleDraft('new')] } },
-    ],
   ])('shows nothing and loads nothing while %s', async (_label, props) => {
     const { result } = mount(props);
     await pass(RULE_CHECK_PAUSE_MS);
     expect(result.current).toBeNull();
     expect(loadFactTools).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, AiTriggerBlock, string]>([
+    ['the designer is off', OFF, REASON],
+    [
+      'the organism is too large',
+      { kind: 'size', block: 'too_many_rules' },
+      'This organism has too many rules for the AI designer',
+    ],
+  ])('an unfinished rule while %s: the reason stays, unchecked', async (_label, block, reason) => {
+    const unfinished = {
+      ...SHADOWED,
+      survivalRules: [...SHADOWED.survivalRules, createNewRuleDraft('new')],
+    };
+    const { result, rerender } = mount({ block, draft: unfinished });
+    await pass(RULE_CHECK_PAUSE_MS);
+    expect(result.current).toEqual({ state: 'unfinished', reason });
+    expect(loadFactTools).not.toHaveBeenCalled();
+    // Finished: checked, never with an answer from before.
+    rerender({ block });
+    expect(result.current).toEqual({ state: 'loading', reason });
+    await pass(0);
+    expect(result.current).toMatchObject({ state: 'ready' });
+    rerender({ block, draft: unfinished });
+    expect(result.current).toEqual({ state: 'unfinished', reason });
   });
 
   it('checks again after a pause in the changes, once', async () => {

@@ -24,19 +24,9 @@ import {
 } from '@gol/designer';
 import type { z } from 'zod';
 
-import { STATUS_TIMEOUT_MS } from '@/lib/designer/designerTimeouts';
+import { MIN_SEND_DEADLINE_MS, STATUS_TIMEOUT_MS } from '@/lib/designer/designerTimeouts';
 
-/**
- * A request with less time left than this is not sent. The endpoint refuses to start a model call
- * under its prompt version's `minCallMs`, so such a request is a certain `timeout` that still
- * spends one of the visitor's 10 requests per 10 minutes (Story 8.4's third review).
- *
- * ⚠️ Mirrors `names@1`'s `minCallMs` in apps/designer-endpoint, which the client cannot read: a
- * later prompt version with another floor does not move this number.
- */
-export const MIN_SEND_DEADLINE_MS = 4_000;
-
-export { STATUS_TIMEOUT_MS };
+export { MIN_SEND_DEADLINE_MS, STATUS_TIMEOUT_MS };
 
 /**
  * Why a call did not end in an outcome of the endpoint's. The port's vocabulary folds most of these
@@ -204,7 +194,7 @@ export function createHttpDesigner({
 
     // Before the parse: a caller that computes the time left can legitimately reach zero, which the
     // schema would refuse, and that is a `timeout`.
-    if (input.deadlineMs < MIN_SEND_DEADLINE_MS) return fail('timeout', 'deadline_too_short');
+    if (input.deadlineMs < MIN_SEND_DEADLINE_MS[type]) return fail('timeout', 'deadline_too_short');
     if (signal.aborted) return fail('unavailable', 'aborted');
 
     // The Worker checks a request's structure only, so this parse is the only place the contract's

@@ -30,6 +30,7 @@ async function lazyPanel({ fails = false } = {}) {
       onTryInPreview={vi.fn()}
       onShowRule={vi.fn()}
       currentDescription=""
+      isSaving={false}
       ruleNumbers={new Map()}
       ruleChecks={null}
     />

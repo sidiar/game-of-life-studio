@@ -60,6 +60,7 @@ const panel = (props: Partial<AiTabPanelProps> = {}) => (
       onTryInPreview={vi.fn()}
       onShowRule={vi.fn()}
       currentDescription=""
+      isSaving={false}
       ruleNumbers={new Map()}
       ruleChecks={null}
       {...props}
@@ -321,6 +322,34 @@ describe('AiTabPanel', () => {
       expect(onUseAsDescription).toHaveBeenCalledTimes(disabled ? 0 : 1);
     });
 
+    it.each([
+      ['alone', SENTENCES, ''],
+      ['after the note', long(100, 3), 'Only the first 2 of 3 sentences fit in a description. '],
+    ])(
+      'while a save runs it is disabled with the reason, %s, and keeps its node',
+      async (_label, sentences, note) => {
+        const onUseAsDescription = vi.fn();
+        const props = { turns: explained({ state: 'done', sentences }), onUseAsDescription };
+        const { rerender } = render(panel(props));
+        const use = screen.getByRole('button', { name: 'Use as description' });
+        rerender(panel({ ...props, isSaving: true }));
+        expect(screen.getByRole('button', { name: 'Use as description' })).toBe(use);
+        expect(use).toHaveAttribute('aria-disabled', 'true');
+        expect(use).toHaveAccessibleDescription(`${note}Wait until the organism is saved.`);
+        // Not in the log's readable text, which would announce it on every save.
+        expect(screen.getByText('Wait until the organism is saved.')).not.toBeVisible();
+        await userEvent.click(use);
+        expect(onUseAsDescription).not.toHaveBeenCalled();
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(
+          'Wait until the organism is saved.',
+        );
+        rerender(panel({ ...props, isSaving: false }));
+        expect(use).not.toHaveAttribute('aria-disabled');
+        await userEvent.click(use);
+        expect(onUseAsDescription).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it('without an explanation, says whether the checks found anything, if they ran', () => {
       const failed = { state: 'failed', outcome: 'invalid_output' } as const;
       const { rerender } = render(panel({ turns: explained(failed, []) }));
@@ -345,6 +374,10 @@ describe('AiTabPanel', () => {
       expect(log()).toBeEmptyDOMElement();
       rerender(panel({ ruleChecks: { state: 'failed', reason } }));
       expect(section).toHaveTextContent('The rule checks could not be loaded.');
+      rerender(panel({ ruleChecks: { state: 'unfinished', reason } }));
+      expect(section).toHaveTextContent(
+        '✨ Explain is off: Off.Finish the rules that have errors to check them.',
+      );
       rerender(panel({ ruleChecks: { state: 'ready', reason, warnings: [] } }));
       expect(section).toHaveTextContent('Rule checks found no problems.');
       rerender(
