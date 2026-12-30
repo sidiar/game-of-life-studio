@@ -340,9 +340,12 @@ describe('AiTabPanel', () => {
         expect(screen.getByText('Wait until the organism is saved.')).not.toBeVisible();
         await userEvent.click(use);
         expect(onUseAsDescription).not.toHaveBeenCalled();
-        expect(await screen.findByRole('tooltip')).toHaveTextContent(
-          'Wait until the organism is saved.',
-        );
+        // Drawn inside the log, and hidden from it: the description above is what is read.
+        const tooltip = await screen.findByRole('tooltip', { hidden: true });
+        expect(tooltip).toHaveTextContent('Wait until the organism is saved.');
+        expect(tooltip).toBeVisible();
+        expect(screen.getByRole('log')).toContainElement(tooltip);
+        expect(tooltip).toHaveAttribute('aria-hidden', 'true');
         rerender(panel({ ...props, isSaving: false }));
         expect(use).not.toHaveAttribute('aria-disabled');
         await userEvent.click(use);

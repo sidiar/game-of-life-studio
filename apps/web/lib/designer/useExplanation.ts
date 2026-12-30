@@ -151,8 +151,10 @@ export function useExplanation({
       running.controller.abort();
     };
     // Ends the turn even when nothing below ever answers, as an `import()` may not. Cleared once the
-    // request goes out, which has its own deadline; after any other end it finds nothing to stop.
+    // request goes out, which has its own deadline, and with every other end: when the run answers
+    // (below), and when it is stopped, which is all an unmount or a failed panel does.
     const sendTimer = setTimeout(stopOutOfTime, TIME_TO_SEND_MS);
+    signal.addEventListener('abort', () => clearTimeout(sendTimer), { once: true });
 
     /** Resolves to how the turn ends, or to `null` when the request was stopped meanwhile. */
     const explain = async (): Promise<ExplanationState | null> => {
@@ -226,9 +228,11 @@ export function useExplanation({
     // Editor closes. No retry: that is a click.
     void explain().then(
       (explanation) => {
+        clearTimeout(sendTimer);
         if (explanation !== null) running.settle(explanation);
       },
       (error: unknown) => {
+        clearTimeout(sendTimer);
         running.settle({ state: 'failed', outcome: 'unavailable' });
         throw error;
       },

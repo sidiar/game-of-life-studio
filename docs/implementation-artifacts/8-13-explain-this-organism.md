@@ -4,7 +4,7 @@ baseline_commit: 848f261
 
 # Story 8.13: Explain This Organism
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -78,6 +78,12 @@ Code review of 2026-12-30 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter and 
 - [x] [Review][Patch] `loadPreset.spec.ts`'s axe scan raced the dialog's fade — the dev agent's finding holds: an untouched spec of an untouched page, 13 failures in 30 repeats on this branch before the wait and 0 in 30 after; the `deferred-work.md` entry is annotated [apps/web/e2e/loadPreset.spec.ts:166]
 - [x] [Review][Patch] CI's `quality` job was red on the first run of the pull request: `faithfulExplanation.test.ts`'s rival-run case took 7.0 s under coverage on the runner against the default 5 s — the dev commit raised the limit in four `apps/web` files and not in this one, and the local gate replayed the package from Turbo's cache; it now has the same 30 s, and so has `factTools.test.ts`, which runs the same runner (about 3 s there) [packages/test-utils/src/faithfulExplanation.test.ts:15]
 - [x] [Review][Patch] The Dev Agent Record had no chunk names for the lazy-chunk probe, no account of the first-load growth, and no gate that passed as one command — see "Review record" under Debug Log References [docs/implementation-artifacts/8-13-explain-this-organism.md]
+
+Follow-up code review of 2026-12-30 (Claude Fable 5.2, a different model from the implementer; Blind Hunter, Edge Case Hunter and Acceptance Auditor over `8282e5d..71687c9`, the commit of the six decisions). 0 `decision-needed`, 2 `patch` (both applied), 1 `defer`, 16 dismissed. Each of the six decisions is implemented as it was answered (5 is no code change), in code and not only in tests; no acceptance criterion is violated. One thing to know, not a finding: "Wait until the organism is saved." is a sentence the owner has not read (decision 3 says "with a reason" and names no text); it is in `AiTabPanel.tsx` and in `entry-points.md`.
+
+- [x] [Review][Patch] The timer that ends a run after 9 s was cleared on one end only, the send — after every other end (`not_sent`, tools that fail to load, a throw, the clock's own stop, an unmount, a failed panel) it stayed armed for up to 9 s, held the run's closure, and fired into a run that was over, where only `settle`'s identity check made it harmless. It is now cleared when the run answers and when it is aborted; two tests count the timers [apps/web/lib/designer/useExplanation.ts:156]
+- [x] [Review][Patch] The tooltip of "Use as description" was an addition to the `role="log"` that the `hidden` description beside it was written to stay out of — `disablePortal` draws it next to the button, inside the log, so a hover or a focus during a save had "Wait until the organism is saved." announced as a new result, on top of the button's description (`<AiTriggerButton>`'s tooltip, the precedent, is outside the log). The popper is now `aria-hidden`: drawn, and read only as the description; the test asserts where it is and that it is hidden [apps/web/components/organisms/editor/ai/AiTabPanel.tsx:424]
+- [x] [Review][Defer] An Explain request sent with exactly the floor left can still be refused by the endpoint [apps/web/lib/designer/designerTimeouts.ts:23] — deferred: the floor is the number the owner decided (6,000); the window is the endpoint's reservation time, some tens of ms of the 15 s, reachable only when the measurement ends 9 s after the click. In `deferred-work.md`.
 
 ## Dev Notes
 
@@ -472,6 +478,7 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
   - **First-load growth** (`/` +813 B, `/battle` +299 B, `/battle/new` +297 B): no chunk that holds a string of this story is in a first load, and no new module is imported statically from `OrganismLibrary.tsx`, `BattlePage.tsx` or `useOrganismEditorModal.ts`. Which shared chunk grew was not traced to a module (that needs a build of `848f261` beside this one).
   - **CI on pull request #134:** run 52743481080 (`2313e00`): `quality` failed, `faithfulExplanation.test.ts` timed out; fixed in `c63c8d7`. Run 52743961466 (`c63c8d7`) and two re-runs of it: `quality` failed in `apps/web`'s coverage step, 10, then 2, then 1 test timed out at 5 s, every time `OrganismLibrary.test.tsx:809`; the first decision of the Review Findings. Run 52748881074 (`1c32263`, docs only over `c63c8d7`): `quality` passed, and `e2e` passed on Chromium, Firefox, WebKit and tablet.
 - **Review decisions record** (2026-12-30): `npm run ci:dev` as one command: exit 0. 3,393 `apps/web` tests in 194 files; Chromium e2e 372 passed, 1 skipped. Run fresh: `web` and `@gol/test-utils` coverage, `web` typecheck, both builds, bench, e2e; replayed from Turbo's cache: the other five packages' coverage and the other six typechecks. `/battle` +61 B, `/battle/new` +60 B, `/organisms` +43 B gzipped; baselines rewritten. The new tests failed before the change. Not run: Firefox, WebKit and tablet e2e.
+- **Follow-up review record** (2026-12-30, after its two patches): `npm run ci:dev` as one command, redirected to a file: exit 0. 3,395 `apps/web` tests in 194 files (two more than before: the timers of a run that ends without a request, and of one that is unmounted); `bundle:check` at +0.0 KB on every route against the committed baselines, which are unchanged; bench; Chromium e2e 372 passed, 1 skipped. Run fresh: `web` coverage and typecheck, the app's build, bench, e2e; replayed from Turbo's cache: the six other packages. Both new assertions failed with the two source changes taken out (4 tests) and pass with them.
 
 ### Completion Notes List
 
@@ -489,7 +496,7 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 - **The six review decisions (2026-12-30, as Sidiar answered them):**
   - ✅ 1: `MIN_SEND_DEADLINE_MS` is one floor per request type, `explain` at 6,000. It moved from `httpDesigner.ts` to `designerTimeouts.ts` (constants only), because `useExplanation` reads it too and importing the client would bring its schemas into the Editor's chunk; `httpDesigner.ts` still exports it.
   - ✅ 2: 9 s after the click (15 s less that floor) the turn ends as `timeout`, whatever has not answered: a timer from the click covers the load, and the clock is read between two slices and after the last. The triggers are free, nothing is sent, and a late load or slice is ignored.
-  - ✅ 3: "Use as description" is `aria-disabled` while a save runs, for both branches, with the new sentence "Wait until the organism is saved." as tooltip and accessible description. The description's text is `hidden`, so that the `role="log"` around it does not announce it on every save.
+  - ✅ 3: "Use as description" is `aria-disabled` while a save runs, for both branches, with the new sentence "Wait until the organism is saved." as tooltip and accessible description. The description's text is `hidden`, so that the `role="log"` around it does not announce it on every save. The tooltip is `aria-hidden` for the same reason (follow-up review).
   - ✅ 4: the standing rule checks have a state `unfinished`: the section, its reason and "Finish the rules that have errors to check them.", with nothing loaded or checked. No rules still shows nothing.
   - ✅ 5: accepted, no code change.
   - ✅ 6: `OrganismLibrary.test.tsx` has a 30 s `testTimeout`; the `OrganismEditorModal` and `BattlePage` timeouts are in `deferred-work.md`.
@@ -551,6 +558,7 @@ Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30
 - 2026-12-30: story implemented; status `review`.
 - 2026-12-30: code review; eleven patches applied (one after the pull request's first CI run), six decisions left open for the owner (Review Findings), one of them a `quality` job that fails most runs on CI; status `in-progress`.
 - 2026-12-30: the six review decisions implemented as the owner answered them, 6 items resolved; all ten default questions accepted; status `review`.
+- 2026-12-30: follow-up code review of the decisions' commit by a different model; two patches applied, one item deferred, no decision left open; status `done`.
 
 Dev Model: opus   # architecture-shaping: the first measured ✨ action in the app; the fact-tools loader and slice driver, the session-wide busy rule, the browser's second validation and the explanation turn are picked here, and Stories 8.14, 8.17 and 8.18 build on them
 Proposed lane gate: none

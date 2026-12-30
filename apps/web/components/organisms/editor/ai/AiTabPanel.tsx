@@ -410,12 +410,20 @@ function Explained({
         ))}
       </Sentences>
       <TurnActions>
-        {/* Inside the dialog, for the reason `<AiTriggerButton>` gives. */}
+        {/* Inside the dialog, for the reason `<AiTriggerButton>` gives. That puts it inside the log,
+            unlike that button's: `aria-hidden`, or the log would announce the sentence as an addition
+            on every hover. The button's description says it to a screen reader. */}
         <Tooltip
           title={waiting ? WAIT_FOR_SAVE : ''}
           enterDelay={0}
           enterTouchDelay={0}
-          slotProps={{ popper: { disablePortal: true, popperOptions: { strategy: 'fixed' } } }}
+          slotProps={{
+            popper: {
+              disablePortal: true,
+              popperOptions: { strategy: 'fixed' },
+              'aria-hidden': true,
+            },
+          }}
         >
           <MiniButton
             type="button"

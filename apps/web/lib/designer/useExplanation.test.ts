@@ -24,6 +24,7 @@ import { createNewRuleDraft } from '@/lib/organisms/ruleDraft';
 import { useAiSession, type AiTurnContent } from './aiSession';
 import { MIN_SEND_DEADLINE_MS } from './designerTimeouts';
 import * as factToolsModule from './factTools';
+import { yieldToBrowser } from './measureFacts';
 import { useExplanation } from './useExplanation';
 
 // The real fact runner: seconds of work under coverage on a busy machine, against a default of 5 s.
@@ -510,6 +511,24 @@ describe('useExplanation: the time left, against the floor an explain request ha
     await settled();
     expect(last().explanation).toEqual(TIMED_OUT);
     expect(port).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => Promise<never>, string]>([
+    ['answers without a request', () => Promise.reject(new Error('offline')), 'failed'],
+    ['is unmounted while the tools load', () => new Promise(() => {}), 'running'],
+  ])('a run that %s leaves no timer behind', async (_label, load, state) => {
+    vi.mocked(loadFactTools).mockImplementationOnce(load);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { ask, last, unmount } = mount(held);
+    ask();
+    expect(vi.getTimerCount()).toBe(1);
+    // Tasks, not timers: the hash of the rules is the slower half of what the run waits for.
+    for (let task = 0; task < 200 && state !== last().explanation.state; task += 1) {
+      await act(yieldToBrowser);
+    }
+    expect(last().explanation.state).toBe(state);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('a request that was sent is the client’s to end', async () => {
