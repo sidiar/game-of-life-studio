@@ -512,3 +512,18 @@ Claude Opus 5.6 (claude-opus-5-6)
 
 Dev Model: opus   # architecture-shaping: the tag-validation semantics Story 8.13 renders, the first engine-measured eval group (the pattern Stories 8.15 and 8.18 build on) and the per-type measurement stub are picked here; it also carries paid live runs and a live CPU stop rule
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 8s | 8s | 8 | 1,453 | 6,506 | 229,039 | 237,006 |
+| Step 1 — create | fable-5-2 | 1 | 12m 47s | 12m 47s | 138 | 162,612 | 682,364 | 12,048,770 | 12,893,884 |
+| Step 2 — implement | opus-5-6 | 1 | 1h 17m | 14h 53m | 464 | 330,636 | 7,065,899 | 44,440,132 | 51,837,131 |
+| Step 3 — review + PR | fable-5-2 | 4 | 50m 22s | 50m 22s | 444 | 294,434 | 1,859,822 | 29,509,364 | 31,664,064 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 104 | 36,211 | 312,957 | 3,430,035 | 3,779,307 |
+| **Total (create → PR ready)** | | 6 | **2h 20m** | 15h 56m | 1,054 | 789,135 | 9,614,591 | 86,227,305 | **96,632,085** |
+
+Run started 2026-12-29 18:51 CET; wall clock runs to the point the run stopped for the owner's review. Active excludes 3 idle gaps totalling 13h 36m (51m 56s from 19:24; 57m 22s from 20:27; 11h 46m from 22:04) — stretches with no transcript activity in the session or any subagent, such as a usage-limit reset or the machine asleep. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
