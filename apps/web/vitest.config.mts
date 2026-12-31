@@ -21,6 +21,10 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // Vitest's default is 5 s. The editor and axe tests pass it on CI, where turbo runs several
+    // workspaces' suites beside this one. Must stay above vitest.setup.ts's `asyncUtilTimeout`,
+    // or a failed lookup reports a bare timeout instead of the element it could not find.
+    testTimeout: 30_000,
     // Unit/component tests only. Playwright e2e specs live in e2e/ and must NOT
     // be picked up by Vitest (they import @playwright/test, a different runner).
     include: ['**/*.test.{ts,tsx}'],
