@@ -2,8 +2,8 @@ import type { DesignerAbortSignal, DesignerOutcome, DesignerRequestType } from '
 import type { EndpointDesigner } from '../../src/dispatch';
 import type { TokenUsage } from '../../src/ledger/cost';
 
-// The contract a case group fulfils. Stories 8.12, 8.15 and 8.18 add theirs beside `names.ts` and
-// name it in `catalogue.ts`; the runner, the gate and the report need no edit for it.
+// The contract a case group fulfils. A story adds its own beside `names.ts` and
+// names it in `catalogue.ts`; the runner, the gate and the report need no edit for it.
 
 /** The sections of `eval-cases.md`, by the letter their case ids start with. */
 export type GroupLetter = 'B' | 'C' | 'O' | 'R' | 'N' | 'E' | 'D';
@@ -31,13 +31,16 @@ export interface CaseVerdict {
   /**
    * `not_run`: the case reached no verdict. It sent nothing, because an earlier one gave it nothing
    * to start from; or its own code threw, and the requests it had sent by then are still listed.
+   * `ok_mismatch`: a Describe's draft that does not measure as it claims, which no wire outcome says.
    */
-  outcome: DesignerOutcome | 'not_run';
+  outcome: DesignerOutcome | 'ok_mismatch' | 'not_run';
   passed: boolean;
   /** Why it did not pass. */
   failures: readonly string[];
   /** What a person reviews, `null` when there is no answer. A list of strings prints as a list. */
   output: unknown;
+  /** For a case that is a whole Describe: its requests and its fact runs, as one wait. */
+  latencyMs?: number;
 }
 
 export interface CaseResult extends CaseVerdict {

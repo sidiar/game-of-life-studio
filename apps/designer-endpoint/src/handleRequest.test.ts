@@ -10,7 +10,14 @@ import {
   URL_BASE,
 } from '../test/requests';
 import { createTestDeps } from '../test/fakePorts';
-import { EXPLANATION, explainAnswer, FIVE_NAMES } from '../test/scriptedFetch';
+import {
+  DESCRIBED,
+  describeAnswer,
+  EXPLANATION,
+  explainAnswer,
+  FIVE_NAMES,
+  type Step,
+} from '../test/scriptedFetch';
 import { parseOriginPolicy } from './cors';
 import { RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
 import { handleRequest, type EndpointDeps } from './handleRequest';
@@ -50,7 +57,11 @@ describe('POST /v1/design, understood', () => {
   it.each(Object.entries(minimalRequests()))(
     'answers %s with HTTP 200 and a body its response schema accepts',
     async (type, body) => {
-      const answers = type === 'explain' ? { ...GENEROUS, script: explainAnswer() } : GENEROUS;
+      const scripts: Record<string, Step> = {
+        describe: describeAnswer(),
+        explain: explainAnswer(),
+      };
+      const answers = { ...GENEROUS, ...(scripts[type] && { script: scripts[type] }) };
       const response = await send(postDesign(JSON.stringify(body)), createTestDeps(answers).deps);
       expect(response.status).toBe(200);
       expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ALLOWED);
@@ -61,6 +72,7 @@ describe('POST /v1/design, understood', () => {
       // The types with an active prompt version.
       const served: Record<string, unknown> = {
         names: { outcome: 'ok', result: { names: FIVE_NAMES }, promptVersion: 'names@1' },
+        describe: { outcome: 'ok', result: DESCRIBED, promptVersion: 'describe@1' },
         explain: { outcome: 'ok', result: EXPLANATION, promptVersion: 'explain@1' },
       };
       expect(json).toEqual(served[type] ?? { outcome: 'unavailable' });
@@ -69,8 +81,8 @@ describe('POST /v1/design, understood', () => {
 
   it('calls the provider for a served type only', async () => {
     const before = provider.requests.length;
-    const { names, describe, refine } = minimalRequests();
-    for (const body of [describe, refine]) await send(postDesign(JSON.stringify(body)));
+    const { names, refine } = minimalRequests();
+    await send(postDesign(JSON.stringify(refine)));
     expect(provider.requests).toHaveLength(before);
     await send(postDesign(JSON.stringify(names)));
     expect(provider.requests).toHaveLength(before + 1);

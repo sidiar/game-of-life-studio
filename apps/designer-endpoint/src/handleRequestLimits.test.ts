@@ -18,7 +18,7 @@ import {
   URL_BASE,
   VISITOR,
 } from '../test/requests';
-import { explainAnswer, namesAnswer } from '../test/scriptedFetch';
+import { describeAnswer, explainAnswer, namesAnswer } from '../test/scriptedFetch';
 import { RESPONSE_SCHEMAS } from './dispatch';
 import { handleRequest, IP_THROTTLE_RETRY_SECONDS, type EndpointDeps } from './handleRequest';
 import { worstCaseMicroUsd } from './ledger/cost';
@@ -81,7 +81,7 @@ function expectNoRequestData(ledger: FakeLedger) {
 describe('POST /v1/design, the order of the checks', () => {
   it('reaches the throttle, the visitor windows, the ledger and the counts, in that order', async () => {
     const { deps, ledger, throttle } = createTestDeps({
-      script: [namesAnswer(), explainAnswer()],
+      script: [describeAnswer(), namesAnswer(), explainAnswer()],
     });
     for (const [type, body] of Object.entries(minimalRequests())) {
       const response = await send(design(JSON.stringify(body)), deps);
@@ -89,7 +89,7 @@ describe('POST /v1/design, the order of the checks', () => {
       expect(RESPONSE_SCHEMAS[type as keyof typeof RESPONSE_SCHEMAS].safeParse(json).success).toBe(
         true,
       );
-      const served = type === 'names' || type === 'explain';
+      const served = type !== 'refine';
       expect(json).toMatchObject({ outcome: served ? 'ok' : 'unavailable' });
     }
     expect(throttle.keys).toEqual(Array(4).fill(`design:${IP}`));
@@ -102,14 +102,14 @@ describe('POST /v1/design, the order of the checks', () => {
       'ledger:2026-12.recordRequest',
     ];
     expect(ledger.calls.map(({ instance, method }) => `${instance}.${method}`)).toEqual([
-      ...notServed,
+      ...served,
       ...notServed,
       ...served,
       ...served,
     ]);
-    // Two calls, each 1,000 tokens in and 200 out, at the version's prices.
+    // Three calls, each 1,000 tokens in and 200 out, at the version's prices.
     expect(ledger.storage('ledger:2026-12').get('day:2026-12-24')).toEqual({
-      spentMicroUsd: 8000,
+      spentMicroUsd: 12_000,
       open: {},
     });
     expectNoRequestData(ledger);

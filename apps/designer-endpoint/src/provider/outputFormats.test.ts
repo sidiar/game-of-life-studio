@@ -125,8 +125,8 @@ const providerOrganism = {
 
 describe('the conversions back to @gol/designer', () => {
   it('turns a { min, max } range back into the [min, max] tuple and leaves the rest alone', () => {
-    const provider = ProviderRefineOutputSchema.parse(providerOrganism);
-    const converted = fromProviderDescribeOutput(provider);
+    expect(ProviderRefineOutputSchema.safeParse(providerOrganism).success).toBe(true);
+    const converted = fromProviderDescribeOutput(providerOrganism);
     expect(DescribeOutputSchema.parse(converted)).toEqual({
       ...providerOrganism,
       rules: [
@@ -152,8 +152,47 @@ describe('the conversions back to @gol/designer', () => {
         },
       ],
     };
-    const converted = fromProviderDescribeOutput(ProviderDescribeOutputSchema.parse(inverted));
+    expect(ProviderDescribeOutputSchema.safeParse(inverted).success).toBe(true);
+    const converted = fromProviderDescribeOutput(inverted);
     expect(DescribeOutputSchema.safeParse(converted).success).toBe(false);
+  });
+
+  // Refused by nobody here: the validator judges it, a trait repair's claims least of all.
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['a string', 'organism'],
+    ['a list', [{ rules: [] }]],
+    ['rules that are no list', { kind: 'organism', rules: 'none' }],
+    ['a rule that is a number', { rules: [7, null] }],
+    ['conditions that are no list', { rules: [{ conditions: { operator: 'range' } }] }],
+    ['a condition that is null', { rules: [{ conditions: [null, 'range'] }] }],
+    ['a range that is a number', { rules: [{ conditions: [{ operator: 'range', pattern: 3 }] }] }],
+    [
+      'a range with no max',
+      { rules: [{ conditions: [{ operator: 'range', pattern: { min: 1 } }] }] },
+    ],
+    [
+      'a pair under another operator',
+      { rules: [{ conditions: [{ operator: 'eq', pattern: { min: 1, max: 2 } }] }] },
+    ],
+    ['claims of no kind', { ...providerOrganism, rules: [], claims: [1, 2, 3, 4] }],
+  ])('passes %s through as it is', (_label, output) => {
+    const before = structuredClone(output);
+    expect(fromProviderDescribeOutput(output)).toEqual(before);
+    expect(output).toEqual(before);
+  });
+
+  it('reads own keys only, and keeps an own __proto__ an ordinary key', () => {
+    const inherited = JSON.parse(
+      '{"rules":[{"conditions":[{"operator":"range","pattern":{"__proto__":{"min":1,"max":2}}}]}]}',
+    ) as unknown;
+    expect(JSON.stringify(fromProviderDescribeOutput(inherited))).toBe(JSON.stringify(inherited));
+    const beside = JSON.parse(
+      '{"rules":[{"conditions":[{"operator":"range","pattern":{"min":1,"max":2,"__proto__":3}}]}]}',
+    ) as unknown;
+    expect(fromProviderDescribeOutput(beside)).toEqual({
+      rules: [{ conditions: [{ operator: 'range', pattern: [1, 2] }] }],
+    });
   });
 
   it('refuses an organismType condition in the describe format', () => {
@@ -161,7 +200,7 @@ describe('the conversions back to @gol/designer', () => {
   });
 
   it('passes a decline through', () => {
-    const decline = { kind: 'decline', reason: 'off_topic' } as const;
+    const decline = { kind: 'decline', reason: 'off_topic' };
     expect(DescribeOutputSchema.parse(fromProviderDescribeOutput(decline))).toEqual(decline);
   });
 

@@ -6,10 +6,9 @@
 import type { RuleWarning, RuleWarningId } from '../facts/types';
 import {
   ageRepresentatives,
-  foreignCellSubjects,
-  matchesSome,
+  matchesSomeForeignCell,
+  matchesSomeOwnCell,
   NEIGHBORHOOD_SIZE,
-  ownCellSubjects,
   ownCellSubjectsAtAge,
   ruleMatchesSubject,
 } from '../gol/ruleSubjects';
@@ -123,11 +122,11 @@ export function checkThreePhaseRules(
         ? wantsBornOnLiving
         : wantsNotOwnCell || (action === 'survive' && wantsShadowedByDie);
     if (!isAsked) continue;
-    const onOwnCell = matchesSome(rule, ownCellSubjects([rule], selfId));
+    const onOwnCell = matchesSomeOwnCell(rule, selfId);
     // Born: satisfiable, and only by the organism's own cells, which covers both a
     // `cellState: alive` condition and an `organismType` naming the organism itself.
     if (action === 'born') {
-      if (onOwnCell && !matchesSome(rule, foreignCellSubjects([rule], selfId))) {
+      if (onOwnCell && !matchesSomeForeignCell(rule, selfId)) {
         bornOnLiving.push({ warning: 'bornOnLiving', ruleIds: [rule.id] });
       }
       continue;
@@ -135,7 +134,7 @@ export function checkThreePhaseRules(
     // Die and Survive act on the organism's own cells only: Phase 1 asks a cell's occupant, and
     // Phase 2 drops a `survive` from a non-incumbent.
     if (!onOwnCell) {
-      if (wantsNotOwnCell && matchesSome(rule, foreignCellSubjects([rule], selfId))) {
+      if (wantsNotOwnCell && matchesSomeForeignCell(rule, selfId)) {
         notOwnCell.push({ warning: 'notOwnCell', ruleIds: [rule.id] });
       }
       continue;

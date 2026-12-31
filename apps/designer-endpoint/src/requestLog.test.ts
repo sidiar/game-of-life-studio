@@ -10,6 +10,7 @@ import {
   VISITOR,
 } from '../test/requests';
 import {
+  describeAnswer,
   explainAnswer,
   FIVE_NAMES,
   namesAnswer,
@@ -51,6 +52,11 @@ const NOTHING_USED = {
   cacheWriteTokens: 0,
 };
 const NO_VERSION = { promptVersion: null, model: null, ...NOTHING_USED };
+const DESCRIBE_VERSION = {
+  promptVersion: 'describe@1',
+  model: 'claude-sonnet-5-5',
+  outcome: 'invalid_output',
+};
 const VERSION = { promptVersion: 'names@1', model: 'claude-sonnet-5-5' };
 
 afterEach(() => {
@@ -105,12 +111,16 @@ describe('one record per 200', () => {
   it.each([
     [
       'a type not served',
-      minimalRequests().describe,
-      { type: 'describe', traitRepair: false, ...NO_VERSION },
+      minimalRequests().refine,
+      { type: 'refine', traitRepair: false, ...NO_VERSION, outcome: 'unavailable' },
     ],
-    ['refine', minimalRequests().refine, { type: 'refine', traitRepair: false }],
     [
-      'a trait repair',
+      'a first describe, its schema repair included',
+      minimalRequests().describe,
+      { type: 'describe', traitRepair: false, ...DESCRIBE_VERSION, modelCalls: 2 },
+    ],
+    [
+      'a trait repair, one model call whatever its answer',
       {
         ...minimalRequests().describe,
         traitRepair: {
@@ -126,13 +136,13 @@ describe('one record per 200', () => {
           measured: { trend: 'grows', oscillation: ['none'], maxAge: 4 },
         },
       },
-      { type: 'describe', traitRepair: true },
+      { type: 'describe', traitRepair: true, ...DESCRIBE_VERSION, modelCalls: 1 },
     ],
   ])('for %s', async (_label, body, expected) => {
-    const { deps, records } = createTestDeps();
+    const { deps, records } = createTestDeps({ script: describeAnswer({ kind: 'organism' }) });
     const response = await handleRequest(postDesign(JSON.stringify(body)), deps);
     expect(response.status).toBe(200);
-    expect(records).toMatchObject([{ ...expected, outcome: 'unavailable' }]);
+    expect(records).toMatchObject([expected]);
   });
 
   it('for explain, with its version', async () => {
@@ -299,7 +309,7 @@ describe('the counts', () => {
     await send(names(), badThen(namesAnswer()));
     await send(names(), providerError(529));
     await send(JSON.stringify(minimalRequests().explain), explainAnswer());
-    await send(JSON.stringify(minimalRequests().describe));
+    await send(JSON.stringify(minimalRequests().refine));
     expect(ledger.storage('ledger:2026-12').get('counts')).toEqual({
       requests: {
         'names@1': { ok: 2, unavailable: 1 },

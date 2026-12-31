@@ -1,4 +1,9 @@
-import { prepareBlocklist, type ExplainInput, type NamesInput } from '@gol/designer';
+import {
+  prepareBlocklist,
+  type DescribeInput,
+  type ExplainInput,
+  type NamesInput,
+} from '@gol/designer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFailingLedger,
@@ -8,8 +13,11 @@ import {
   TEST_NOW,
 } from '../../test/fakePorts';
 import { minimalRequests } from '../../test/requests';
+import { asProviderWrites } from '../../test/providerShape';
 import {
   createScriptedFetch,
+  DESCRIBED,
+  describeAnswer,
   explainAnswer,
   EXPLANATION,
   FIVE_NAMES,
@@ -26,6 +34,7 @@ import { actualMicroUsd, worstCaseMicroUsd } from '../ledger/cost';
 import type { SettleEnd } from '../ledger/ledgerCore';
 import { createLedgerGate, type SpendGate } from '../ledger/spendGate';
 import { ACTIVE_PROMPTS } from '../prompts/active';
+import { DESCRIBE_1 } from '../prompts/describe1';
 import { EXPLAIN_1 } from '../prompts/explain1';
 import { NAMES_1 } from '../prompts/names1';
 import type { ModelCallReport } from '../requestMeter';
@@ -663,13 +672,193 @@ describe('explain', () => {
   });
 });
 
+// The same runner again: what `describe` brings to it, the decline and the trait repair above all.
+describe('describe', () => {
+  const DESCRIBE_INPUT: DescribeInput = {
+    prompt: 'a slow blob',
+    palette: ['teal'],
+    deadlineMs: 15_000,
+  };
+  const CLAIMS: NonNullable<DescribeInput['traitRepair']>['claims'] = [
+    { fact: 'maxAge', value: 4 },
+  ];
+  const TRAIT_REPAIR: DescribeInput = {
+    ...DESCRIBE_INPUT,
+    // The draft's own claims differ on purpose: only the request's list may reach the result.
+    traitRepair: { draft: DESCRIBED, claims: CLAIMS, measured: { maxAge: 9 } },
+  };
+  const WRITTEN = asProviderWrites(DESCRIBED);
+  const OK = { outcome: 'ok', result: DESCRIBED, promptVersion: 'describe@1' };
+  const INVALID = { outcome: 'invalid_output', promptVersion: 'describe@1' };
+  const withCondition = (action: string, condition: object) =>
+    describeAnswer({
+      ...WRITTEN,
+      rules: [{ conditions: [condition], action, summary: 'does something' }],
+    });
+  const foreignDie = withCondition('die', {
+    property: 'cellState',
+    operator: 'eq',
+    pattern: 'occupied',
+  });
+  const repairMessage = (provider: ReturnType<typeof setup>['provider']) =>
+    (provider.requests[1]?.body.messages as { content: string }[])[0]?.content;
+
+  it('sends its own version, and answers in the shape of the contract', async () => {
+    const { designer, provider, methods, versions } = setup([describeAnswer()]);
+    expect(JSON.stringify(WRITTEN)).toContain('"pattern":{"min":2,"max":3}');
+    expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toEqual(OK);
+    expect(provider.requests.map(({ body }) => body)).toEqual([
+      {
+        model: 'claude-sonnet-5-5',
+        max_tokens: DESCRIBE_1.maxTokens,
+        system: DESCRIBE_1.system,
+        messages: [{ role: 'user', content: DESCRIBE_1.buildMessage(DESCRIBE_INPUT) }],
+        output_config: {
+          effort: DESCRIBE_1.effort,
+          format: { type: 'json_schema', schema: DESCRIBE_1.format.schema },
+        },
+      },
+    ]);
+    expect(methods()).toEqual(['reserve', 'settle']);
+    expect(versions).toEqual(['describe@1']);
+  });
+
+  it.each(['off_topic', 'unsafe', 'injection'])(
+    'answers a decline as %s, with no repair and its cost settled',
+    async (reason) => {
+      const { designer, provider, settles, reports } = setup([
+        describeAnswer({ kind: 'decline', reason }),
+      ]);
+      expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toEqual({
+        outcome: reason,
+        promptVersion: 'describe@1',
+      });
+      expect(provider.requests).toHaveLength(1);
+      expect(settles().map(({ kind }) => kind)).toEqual(['usage']);
+      expect(reports).toHaveLength(1);
+    },
+  );
+
+  it('repairs a decline whose reason is none of the format', async () => {
+    const { designer, provider } = setup([
+      describeAnswer({ kind: 'decline', reason: 'too_hard' }),
+      describeAnswer(),
+    ]);
+    expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toEqual(OK);
+    expect(repairMessage(provider)).toContain('1. the decline has no reason of the format');
+  });
+
+  it('ends on a decline of the repair too', async () => {
+    const { designer, provider } = setup([
+      foreignDie,
+      describeAnswer({ kind: 'decline', reason: 'unsafe' }),
+    ]);
+    expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toMatchObject({ outcome: 'unsafe' });
+    expect(provider.requests).toHaveLength(2);
+  });
+
+  it('answers a refusal of the provider unsafe', async () => {
+    const { designer, provider } = setup([message('', { stopReason: 'refusal' })]);
+    expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toMatchObject({ outcome: 'unsafe' });
+    expect(provider.requests).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'an organismType condition',
+      withCondition('born', {
+        property: 'organismType',
+        operator: 'eq',
+        pattern: 'conways-classic',
+      }),
+      'rule 1: an organismType condition names "conways-classic": leave it out',
+    ],
+    [
+      'a rule that never meets an own cell',
+      foreignDie,
+      'rule 1: a survive or die rule acts only on cells the organism holds',
+    ],
+    [
+      'a rule no cell can meet',
+      withCondition('born', { property: 'neighborCount', operator: 'gt', pattern: 8 }),
+      'rule 1: no cell can ever meet its conditions',
+    ],
+  ])('repairs %s once, with the error', async (_label, bad, error) => {
+    const { designer, provider, methods } = setup([bad, describeAnswer()]);
+    expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toEqual(OK);
+    expect(repairMessage(provider)).toContain(error);
+    expect(methods()).toEqual(['reserve', 'settle', 'reserve', 'settle']);
+  });
+
+  it('is invalid_output after two invalid answers, and never a third call', async () => {
+    const { designer, provider, methods } = setup([foreignDie, foreignDie, describeAnswer()]);
+    expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toEqual(INVALID);
+    expect(provider.requests).toHaveLength(2);
+    expect(methods()).toEqual(['reserve', 'settle', 'reserve', 'settle']);
+  });
+
+  it.each([
+    ['at its floor is sent', 0, 'ok', 2],
+    ['a millisecond later is not', 1, 'timeout', 1],
+  ])('a repair %s', async (_label, late, outcome, sent) => {
+    let now = TEST_NOW;
+    const slow: Step = async () => {
+      now += DESCRIBE_INPUT.deadlineMs - DESCRIBE_1.minCallMs + late;
+      return foreignDie();
+    };
+    const { designer, provider } = setup([slow, describeAnswer()], { now: () => now });
+    expect(await designer.describe(DESCRIBE_INPUT, SIGNAL)).toMatchObject({ outcome });
+    expect(provider.requests).toHaveLength(sent);
+  });
+
+  describe('a trait repair', () => {
+    const { claims: _claims, ...unclaimed } = WRITTEN;
+    const twice = [CLAIMS[0], CLAIMS[0]];
+    it.each([
+      ['its own', WRITTEN],
+      ['none', unclaimed],
+      ['malformed ones', { ...unclaimed, claims: 'grows' }],
+      ['two about one fact', { ...unclaimed, claims: twice }],
+      ['four', { ...unclaimed, claims: [...twice, ...twice] }],
+    ])('carries the request’s claims when the answer has %s', async (_label, output) => {
+      const { designer, provider, methods } = setup([describeAnswer(output)]);
+      expect(await designer.describe(TRAIT_REPAIR, SIGNAL)).toEqual({
+        ...OK,
+        result: { ...DESCRIBED, claims: CLAIMS },
+      });
+      expect(provider.requests.map(({ body }) => body.messages)).toEqual([
+        [{ role: 'user', content: DESCRIBE_1.buildMessage(TRAIT_REPAIR) }],
+      ]);
+      expect(methods()).toEqual(['reserve', 'settle']);
+    });
+
+    it('is one call and no more: an invalid answer is invalid_output', async () => {
+      const { designer, provider } = setup([foreignDie, describeAnswer()]);
+      expect(await designer.describe(TRAIT_REPAIR, SIGNAL)).toEqual(INVALID);
+      expect(provider.requests).toHaveLength(1);
+    });
+
+    it('ends on a decline, with its outcome', async () => {
+      const { designer, provider } = setup([
+        describeAnswer({ kind: 'decline', reason: 'injection' }),
+      ]);
+      expect(await designer.describe(TRAIT_REPAIR, SIGNAL)).toMatchObject({ outcome: 'injection' });
+      expect(provider.requests).toHaveLength(1);
+    });
+  });
+});
+
 describe('a type with no active version', () => {
   it('is unavailable, with no version, no reservation and no call', async () => {
     const { designer, provider, methods, versions, options } = setup([]);
     const input = {} as never;
     for (const answer of [
-      await designer.describe(input, SIGNAL),
       await designer.refine(input, SIGNAL),
+      await createProviderDesigner({
+        ...options,
+        prompts: {},
+        blocklist: prepareBlocklist([]),
+      }).describe(input, SIGNAL),
       await createProviderDesigner({
         ...options,
         prompts: {},

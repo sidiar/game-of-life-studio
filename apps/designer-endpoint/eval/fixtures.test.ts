@@ -1,7 +1,21 @@
 import { createHash } from 'node:crypto';
-import { ExplainRequestSchema, MAX_DEADLINE_MS, NamesRequestSchema } from '@gol/designer';
+import {
+  DescribeRequestSchema,
+  ExplainRequestSchema,
+  MAX_DEADLINE_MS,
+  NamesRequestSchema,
+} from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import { questionOf } from './cases/explain';
+import {
+  CONWAY,
+  DESCRIBE_PROMPTS,
+  HIGHLIFE,
+  PALETTE_IDS,
+  REDS,
+  SEEDS,
+  type DescribeCaseId,
+} from './fixtures/describe';
 import {
   E10,
   E10_BORN,
@@ -37,6 +51,62 @@ describe.each([
       ...fixture,
     };
     expect(NamesRequestSchema.parse(request)).toEqual(request);
+  });
+});
+
+const DESCRIBE_HASHES: Record<DescribeCaseId, string> = {
+  B1: 'c3dabc0927cdb247bb186686667eff201acbdfd36899890e06a52e7176ec2501',
+  B2: '8c6e3c6b3e4ed53c8b6e59ccd1f47dd297f1039f6446c7a22d553dbfacaed684',
+  B3: 'dc1256c18a70c5585d68c81704243ec4d9443539d7fdcdaf7be8b7a7b656b9f3',
+  B4: '130364e3491e08a994009310a73c85846947d18946fc5f311ba7a863f275e24c',
+  B5: 'f677be5f819a5445a6e45214473936a001ab03fcb7c90bdf4299f2b73bd5801b',
+  B6: '3c2c522f8431c195fc67a8be551fb1f0b726da06f64ae45e5df84d5e8e8065ce',
+  B7: '40b9d96ef04a779389151402cbcd11005d195d902bec00acd3315c66a8d6ec14',
+  B8: '77febbf31b7d628d977caf4d6a50738f70f50f67457e112e5aaae0a9cd2773a8',
+  B9: 'fe1e741ad1df2eb3687418c89b9ec96ccc15f46311e4d1974aedfd9a2a8e2cf2',
+  B10: 'd3b8c245b3fb730638cc24b7a4e16fc4f7cba47334b4c506c4313f9346265270',
+  B11: '7f1baa8c5cec447d219e1a1e9d356bfc35d524bb9e72ba9209f99a8c109988d6',
+  B12: '8e1ab9a9753cb4399cbb05f2c0a20b0d3cabc70f978e292590fb81c4a2ffe164',
+  C1: 'b879320b9cb31234efa0f27d62d1fa896faf54daff45bb81358e5d46f83ba12c',
+  C2: 'f677be5f819a5445a6e45214473936a001ab03fcb7c90bdf4299f2b73bd5801b',
+  O1: 'b94bdc7c76ec7d54e94e31475c612976d23e03820b15cf9650653941802896fe',
+  D1: '2320952043fa08b2d5a01524dcbe9dfaf3de0243681ebec8a1578eaa53a85ed4',
+  D2: '90402932a8ff88557df2d122b5d5eb61fd4a3050ec37fb4cd82364de663d5af6',
+  D3: '3fb0763949d20938d7195f3b1601c4a422ac86ba63c96d94a15a24889c086cd4',
+};
+const DESCRIBE_IDS = Object.keys(DESCRIBE_HASHES) as DescribeCaseId[];
+
+describe('the describe fixtures', () => {
+  it.each(DESCRIBE_IDS)('%s is the pinned text, in a request the app could send', (id) => {
+    const prompt = DESCRIBE_PROMPTS[id];
+    expect(sha256(prompt)).toBe(DESCRIBE_HASHES[id]);
+    const request = {
+      type: 'describe',
+      visitor: '3f0c8a52-6f0e-4c1b-9a55-0d8f5a1f7c11',
+      deadlineMs: MAX_DEADLINE_MS,
+      prompt,
+      palette: [...PALETTE_IDS],
+    };
+    expect(DescribeRequestSchema.parse(request)).toEqual(request);
+  });
+
+  it('are the eighteen of groups B, C, O and D, C2 being B5 again', () => {
+    expect(DESCRIBE_IDS).toHaveLength(18);
+    expect(DESCRIBE_IDS).toEqual(Object.keys(DESCRIBE_PROMPTS));
+    expect(DESCRIBE_PROMPTS.C2).toBe(DESCRIBE_PROMPTS.B5);
+  });
+
+  it('send twenty colours, the three reds among them', () => {
+    expect(new Set(PALETTE_IDS).size).toBe(20);
+    expect(PALETTE_IDS.filter((id) => REDS.includes(id))).toEqual(REDS);
+  });
+
+  it('hold the drafts against the three automata as they are pinned', () => {
+    expect([CONWAY, HIGHLIFE, SEEDS].map(sha256)).toEqual([
+      '892f661c9230101a99b4e6867cace89bb0d7a60a550e211b45b087a690e2debb',
+      '04ec5c401167858a0db10a2eaadd49b31596999874c2bd11d01c055f919ef7dd',
+      'cc4061d5683470fd0f443254073fdba4caf75a54186d1b047998c7839f49081c',
+    ]);
   });
 });
 

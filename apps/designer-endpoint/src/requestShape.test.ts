@@ -7,11 +7,14 @@ import {
   MAX_PALETTE_TOKENS,
   MAX_RULES_PER_ORGANISM,
   MAX_TRAIT_CLAIMS,
+  validateDescribeOutput,
 } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import { namesFull, nodeDenseExplain, smallNames, stringHeavy } from '../test/capBodies';
 import { fullRequests } from '../test/fullRequests';
 import { minimalRequests } from '../test/requests';
+import { DESCRIBED } from '../test/scriptedFetch';
+import { describeRuleChecks } from './provider/describeRuleChecks';
 import { checkRequestShape } from './requestShape';
 
 // The Worker's request check is structural only (owner decision, 2026-12-24). Three things are
@@ -547,12 +550,8 @@ const deep: [string, Mutation][] = [
   ['an oscillation period out of range', (b) => withSolo(b, { oscillation: [99] })],
   ['a negative ruleFired count', (b) => withSolo(b, { ruleFired: { r1: -1 } })],
   [
-    'an unknown claimed fact',
-    () => withTraitRepair({ claims: [{ fact: 'colour', value: 'blue' }] }),
-  ],
-  [
-    "a claim value of another fact's kind",
-    () => withTraitRepair({ claims: [{ fact: 'trend', value: 4 }] }),
+    "an unknown fact claimed by a repair's draft, whose claims nothing reads",
+    () => withRepairDraft({ claims: [{ fact: 'colour', value: 'blue' }] }),
   ],
   ['an unknown measured trend', () => withTraitRepair({ measured: { trend: 'spirals' } })],
 ];
@@ -562,6 +561,52 @@ describe('lets the deep failures through, on purpose', () => {
     const body = mutate(minimal());
     expect(DesignerRequestSchema.safeParse(body).success).toBe(false);
     expect(checkRequestShape(body)).toBe(body);
+  });
+});
+
+// The second value check (Story 8.15): the validator takes these claims as they come, so a list it
+// would refuse is refused before a model call is paid for.
+describe("a trait repair's own claims", () => {
+  const known = [
+    ...(['dies_out', 'stable', 'grows', 'shrinks', 'wanders'] as const).map((value) => [
+      { fact: 'trend', value },
+    ]),
+    ...[2, 10, 'none'].map((value) => [{ fact: 'oscillation', value }]),
+    ...[0, 500, { atLeast: 7 }].map((value) => [{ fact: 'maxAge', value }]),
+    [
+      { fact: 'trend', value: 'grows' },
+      { fact: 'oscillation', value: 2 },
+      { fact: 'maxAge', value: 4 },
+    ],
+    [],
+  ];
+  const wrong = [
+    [{ fact: 'extinction', value: 'none' }],
+    [{ fact: 'trend', value: 4 }],
+    [{ fact: 'trend', value: 'spirals' }],
+    [{ fact: 'oscillation', value: 11 }],
+    [{ fact: 'maxAge', value: 1.5 }],
+    [{ fact: 'maxAge', value: { atLeast: -1 } }],
+    [
+      { fact: 'trend', value: 'grows' },
+      { fact: 'trend', value: 'stable' },
+    ],
+    [
+      { fact: 'maxAge', value: 4 },
+      { fact: 'maxAge', value: 4 },
+    ],
+    listOf(MAX_TRAIT_CLAIMS + 1, { fact: 'trend', value: 'stable' }),
+  ];
+  it.each([
+    ...known.map((claims) => [JSON.stringify(claims), claims, true] as const),
+    ...wrong.map((claims) => [JSON.stringify(claims), claims, false] as const),
+  ])('%s are judged as the validator judges them', (_label, claims, valid) => {
+    const verdict = validateDescribeOutput(DESCRIBED, {
+      checkRules: describeRuleChecks,
+      firstDraftClaims: claims as never,
+    });
+    expect(verdict.ok).toBe(valid);
+    expect(checkRequestShape(withTraitRepair({ claims })) !== null).toBe(valid);
   });
 });
 

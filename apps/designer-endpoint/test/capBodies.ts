@@ -1,4 +1,9 @@
-import { MAX_REQUEST_BODY_BYTES } from '@gol/designer';
+import {
+  MAX_GENERATED_AGE,
+  MAX_REQUEST_BODY_BYTES,
+  type DescribeInput,
+  type DescribeResult,
+} from '@gol/designer';
 
 // The request bodies Story 8.2 times on the live Worker (AC5, FD14). Each is EXACTLY the body cap
 // and schema-valid (`capBodies.test.ts` asserts both). One shape is not enough: Zod's cost follows
@@ -244,6 +249,96 @@ export function smallNames(): unknown {
     libraryNames: ['Conway'],
     exclude: [],
   };
+}
+
+// The three `describe` bodies of Story 8.15. They are not at the byte cap: a first request is small,
+// and what costs is the answer, validated with the two rule checks on each of its rules. So each
+// comes with the answer the measurement's stub gives it (`measure/recordedAnswer.ts`).
+
+/** The stub tells the two first requests apart by these: a character no other text here repeats. */
+export const PLAIN_PROMPT = '\u571f'.repeat(DESCRIPTION);
+export const WORST_PROMPT = '\u6728'.repeat(DESCRIPTION);
+
+type DescribedRule = DescribeResult['rules'][number];
+
+const describeRequest = (prompt: string, traitRepair?: DescribeInput['traitRepair']) => ({
+  type: 'describe',
+  visitor: VISITOR,
+  deadlineMs: 15_000,
+  prompt,
+  palette: times(20, (i) => `palette-colour-${i}`),
+  ...(traitRepair && { traitRepair }),
+});
+
+/** An ordinary organism, but at the rule limit: 50 rules of one neighbour condition each. */
+export function plainOrganism(): DescribeResult {
+  return {
+    kind: 'organism',
+    name: 'Plain',
+    dominance: 50,
+    agingEnabled: false,
+    rules: times(RULES, (r): DescribedRule => ({
+      conditions: [{ property: 'neighborCount', operator: 'eq', pattern: r % 9 }],
+      action: r % 2 === 0 ? 'born' : 'survive',
+      summary: 'Follows its neighbours',
+    })),
+    claims: [],
+  };
+}
+
+/**
+ * The most the two rule checks have to do in a valid answer: 50 rules of 8 conditions, six of them age
+ * ranges whose ends are all different, since the ages a check walks come from the literals. Every
+ * rule can be met on a cell its action needs (an empty cell's age is 0), so no check stops early
+ * with an error. The texts are at their limits in three-byte characters.
+ */
+export function worstOrganism(): DescribeResult {
+  const actionOf = (r: number): DescribedRule['action'] =>
+    r % 10 === 9 ? 'born' : r % 2 === 0 ? 'die' : 'survive';
+  return {
+    kind: 'organism',
+    name: CJK.repeat(NAME),
+    dominance: 50,
+    agingEnabled: true,
+    colorToken: 'palette-colour-0',
+    rules: times(RULES, (r): DescribedRule => {
+      const action = actionOf(r);
+      const born = action === 'born';
+      return {
+        conditions: [
+          { property: 'cellState', operator: 'eq', pattern: born ? 'empty' : 'alive' },
+          { property: 'neighborCount', operator: 'range', pattern: [r % 4, 4 + (r % 5)] },
+          ...times(CONDITIONS - 2, (c): DescribedRule['conditions'][number] => {
+            const at = 1 + r + c * RULES;
+            return {
+              property: 'age',
+              operator: 'range',
+              pattern: [born ? 0 : at, MAX_GENERATED_AGE - at],
+            };
+          }),
+        ],
+        action,
+        summary: CJK.repeat(SUMMARY),
+      };
+    }),
+    claims: [
+      { fact: 'trend', value: 'wanders' },
+      { fact: 'oscillation', value: 10 },
+      { fact: 'maxAge', value: { atLeast: MAX_GENERATED_AGE } },
+    ],
+  };
+}
+
+export const describePlain = (): unknown => describeRequest(PLAIN_PROMPT);
+export const describeWorst = (): unknown => describeRequest(WORST_PROMPT);
+/** The trait repair of the largest draft: the shape check and the message build walk it whole. */
+export function repairWorst(): unknown {
+  const draft = worstOrganism();
+  return describeRequest(WORST_PROMPT, {
+    draft,
+    claims: draft.claims,
+    measured: { trend: 'dies_out', oscillation: ['none', 2, 'none'], maxAge: 4 },
+  });
 }
 
 /** One byte over the cap: (A) with one more space. Refused on bytes, before any parse. */

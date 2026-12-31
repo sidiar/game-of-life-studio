@@ -1,7 +1,7 @@
 // The rule checks (RFC-009 Decision 7): what an organism's rules can do, read off the rules, with no
 // simulation. Two warnings are true under any strategy and live here; the ones that rest on a
 // strategy's precedence come from its analysis companion, received like the counting step.
-import { matchesSome, ruleSubjects } from '../gol/ruleSubjects';
+import { matchesSomeCell } from '../gol/ruleSubjects';
 import type { SurvivalRules } from '../gol/survivalRules';
 import type { RuleWarning, RuleWarningId, StrategyAnalysis } from './types';
 
@@ -27,7 +27,7 @@ export function checkRules(
   const warnings: RuleWarning[] = [];
   if (asked('unsatisfiable')) {
     for (const rule of rules) {
-      if (matchesSome(rule, ruleSubjects([rule], selfId))) continue;
+      if (matchesSomeCell(rule, selfId)) continue;
       warnings.push({ warning: 'unsatisfiable', ruleIds: [rule.id] });
     }
   }

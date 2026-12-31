@@ -21,6 +21,7 @@
 //     reached by `import()` from apps/web, by tests, and by nothing else (Story 8.10).
 //   - RFC-009 Decisions 1 and 6: the endpoint's Worker, its tests and its CPU measurement entry never
 //     import the fact runner or the companion; its eval suite, which runs in Node, does (Story 8.12).
+//     One Worker module may name the two rule checks, and nothing else of either (Story 8.15).
 //
 // A boundary rule that matches nothing passes CI forever, and a rule that matches one escape shape
 // says nothing about the others. Story 3.1's review found two live escapes past a rule that had
@@ -84,6 +85,9 @@ const ENDPOINT_SCOPES = [
   'apps/designer-endpoint/src/provider/__boundary_probe__.test.ts',
   'apps/designer-endpoint/measure/__boundary_probe__.ts',
 ];
+const ENDPOINT_RULE_CHECKS = 'apps/designer-endpoint/src/provider/describeRuleChecks.ts';
+const CHECKS_IMPORT = `import { checkRules } from '@gol/simulation/facts';\nexport const q = checkRules;\n`;
+const COMPANION_IMPORT = `import { activeStrategyAnalysis } from '@gol/simulation/analysis';\nexport const q = activeStrategyAnalysis;\n`;
 const ENDPOINT_EVAL = 'apps/designer-endpoint/eval/__boundary_probe__.ts';
 
 const BOUNDARIES = [
@@ -688,9 +692,40 @@ const BOUNDARIES = [
     name: 'endpoint measuring boundary (RFC-009 Decisions 1 and 6)',
     file: ENDPOINT_SCOPES[0],
     block: '`endpointImportBans` and the scopes that pass it `facts`',
-    minReject: 20,
-    minAccept: 3,
+    minReject: 40,
+    minAccept: 5,
     mustReject: [
+      // The two allowed names are allowed in one module only.
+      ...ENDPOINT_SCOPES.flatMap((file) => [
+        [`checkRules in ${file}`, CHECKS_IMPORT, file],
+        [`activeStrategyAnalysis in ${file}`, COMPANION_IMPORT, file],
+      ]),
+      ...['createBehaviourRun', 'createFactMeasurement', 'createSoup'].map((name) => [
+        `${name} in the rule checks' module`,
+        `import { ${name} } from '@gol/simulation/facts';\nexport const q = ${name};\n`,
+        ENDPOINT_RULE_CHECKS,
+      ]),
+      ...[
+        [
+          'a namespace import',
+          `import * as a from '@gol/simulation/facts';\nexport const q = a;\n`,
+        ],
+        [
+          'a namespace import of the companion',
+          `import * as a from '@gol/simulation/analysis';\nexport const q = a;\n`,
+        ],
+        ['a re-export', `export { checkRules } from '@gol/simulation/facts';\n`],
+        ['a star re-export', `export * from '@gol/simulation/analysis';\n`],
+        [
+          'a deeper path',
+          `import { checkRules } from '@gol/simulation/facts/ruleChecks';\nexport const q = checkRules;\n`,
+        ],
+        [
+          'a relative path',
+          `import { checkRules } from '../../../../packages/simulation/src/facts/index';\nexport const q = checkRules;\n`,
+        ],
+        ['an import()', `export const q = import('@gol/simulation/facts');\n`],
+      ].map(([label, code]) => [`${label} in the rule checks' module`, code, ENDPOINT_RULE_CHECKS]),
       ...ENDPOINT_SCOPES.flatMap((file) => [
         [`the fact runner in ${file}`, FACTS_IMPORT, file],
         [`the companion in ${file}`, ANALYSIS_IMPORT, file],
@@ -721,6 +756,8 @@ const BOUNDARIES = [
     ],
     mustAccept: [
       ['the main barrel', `import { a } from '@gol/simulation';\nexport const q = a;\n`],
+      ["checkRules in the rule checks' module", CHECKS_IMPORT, ENDPOINT_RULE_CHECKS],
+      ["the companion in the rule checks' module", COMPANION_IMPORT, ENDPOINT_RULE_CHECKS],
       ['the fact runner in the eval suite', FACTS_IMPORT, ENDPOINT_EVAL],
       ['the companion in the eval suite', ANALYSIS_IMPORT, ENDPOINT_EVAL],
     ],

@@ -183,6 +183,8 @@ function promptsWith(version: EvalVersion['version']): ActivePrompts {
       return { names: version };
     case 'explain':
       return { explain: version };
+    case 'describe':
+      return { describe: version };
   }
 }
 
@@ -203,27 +205,28 @@ export const passesOf = ({ cases }: Pick<GroupRun, 'cases'>): number =>
 export const thresholdMet = (run: GroupRun): boolean => passesOf(run) >= run.group.threshold.passes;
 
 /**
- * Did the case fail on the model's own answer? Not when it ended `unavailable` (an error status, or
- * no answer from the network), and not when it was `not_run`: the earlier case it depends on is then
- * the one to judge, and is judged here itself. (A case that is `not_run` because it threw has
- * aborted the run, which is a FAIL before this is asked.)
+ * Whether the model never got to answer: the provider or the network failed (`unavailable`), or the
+ * case had nothing to start from (`not_run`; one that threw has aborted the run, which is a FAIL
+ * before this is asked).
  *
- * ⚠️ `timeout` counts as the model's, and a connection that could not be opened reads `timeout`
- * too (README, "The eval suite"): beside an `unavailable` case it makes the run a FAIL.
+ * ⚠️ `timeout` counts as the model's, and a connection that could not be opened reads `timeout` too
+ * (README, "The eval suite").
  */
-const failedOnAnswer = ({ passed, outcome }: CaseResult): boolean =>
-  !passed && outcome !== 'unavailable' && outcome !== 'not_run';
+const notAnswered = ({ outcome }: CaseResult): boolean =>
+  outcome === 'unavailable' || outcome === 'not_run';
+
+/** Could it still have met its threshold, had every case that got no answer passed? */
+const canReachThreshold = (run: GroupRun): boolean =>
+  passesOf(run) + run.cases.filter(({ result }) => notAnswered(result)).length >=
+  run.group.threshold.passes;
 
 /**
- * `INCOMPLETE` only when a case ended `unavailable` and none failed on the model's own answer: a
- * failure of the version's is not hidden by the provider's (owner decision, Sidiar, 2026-12-28,
- * Story 8.5's review).
+ * Asked of each group: `FAIL` when one cannot reach its threshold whatever the unanswered cases would
+ * have given, `PASS` when every one reaches it without them, `INCOMPLETE` otherwise. For a group at
+ * 100% this is the owner's rule of 2026-12-28 (Story 8.5's review): a miss is never hidden by the
+ * provider's failure. Where a threshold allows misses, an allowed one is not a failure (Story 8.15).
  */
 export function verdictOf({ groups, aborted }: EvalRun): RunVerdict {
-  if (aborted !== null) return 'FAIL';
-  const results = groups.flatMap(({ cases }) => cases.map(({ result }) => result));
-  if (results.some(({ outcome }) => outcome === 'unavailable')) {
-    return results.some(failedOnAnswer) ? 'FAIL' : 'INCOMPLETE';
-  }
-  return groups.every(thresholdMet) ? 'PASS' : 'FAIL';
+  if (aborted !== null || !groups.every(canReachThreshold)) return 'FAIL';
+  return groups.every(thresholdMet) ? 'PASS' : 'INCOMPLETE';
 }

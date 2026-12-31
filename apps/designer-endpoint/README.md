@@ -13,15 +13,21 @@ every request it understood is HTTP 200, and its `outcome` says what the designe
 preflight, which carries no request, is a 204). The client maps every non-200 to `unavailable`
 (RFC-009 Decision 4).
 
-**Story 8.12 state:** the provider designer (`src/provider/providerDesigner.ts`) serves `names` and
-`explain`; `describe` and `refine` have no active prompt version yet and answer `unavailable`, with no
-model call (Story 8.15). An explanation is checked against the facts, rules and warnings of its own
+**Story 8.15 state:** the provider designer (`src/provider/providerDesigner.ts`) serves `describe`,
+`names` and `explain`; `refine` has no active prompt version yet and answers `unavailable`, with no
+model call (Story 8.18). A drafted organism is checked by `validateDescribeOutput` in `@gol/designer`
+with two of the rule checks, `unsatisfiable` and `notOwnCell`: the one use the Worker makes of
+`@gol/simulation/analysis`, through one module (`src/provider/describeRuleChecks.ts`; ESLint and
+`test/importGraph.test.ts` keep it the only one). The Worker still never runs an organism: whether a
+draft behaves as it claims is measured by the client, which may ask once more with what it measured (a
+trait repair, a `describe` request of one model call). A decline is a final answer and is never repaired.
+An explanation is checked against the facts, rules and warnings of its own
 request (`validateExplainOutput` in `@gol/designer`). The Worker never measures those facts and never
 checks that they are true: it takes them as sent, and the answer goes back to whoever sent them. The provider key and the official SDK are in the Worker, whose only outbound
 call is the SDK's to the provider. Every `POST /v1/design` without a query string passes the IP throttle, the visitor-token
 check and the visitor windows (Story 8.3), and every model call is reserved in the ledger before it
 starts and settled once when it ends (Decision L.5): at most two per request, the second one the
-repair of an answer that failed validation. `GET /v1/status` reports `available`,
+repair of an answer that failed validation, and one for a trait repair. `GET /v1/status` reports `available`,
 `budget_exhausted` (with `retryAfterSeconds`) or `unavailable`. `GET /v1/ops/summary` gives the
 operator a month's totals.
 
@@ -255,7 +261,8 @@ Two consequences to know:
 
 ## Prompt versions (Story 8.4, RFC-009 Decision 4)
 
-A prompt version (`src/prompts/names1.ts` is `names@1`, `src/prompts/explain1.ts` is `explain@1`) pins everything a model call is built from: the
+A prompt version (`src/prompts/names1.ts` is `names@1`, `explain1.ts` is `explain@1`,
+`describe1.ts` is `describe@1`) pins everything a model call is built from: the
 system text, the output schema, the model, effort, `max_tokens`, the timeouts, the price table and
 the two message builders. Its id is in every answer it produced (`promptVersion`), in the log record
 and in the month's counts.
@@ -267,6 +274,9 @@ and in the month's counts.
   no site release.
 - **A pull request that changes `active.ts` carries the eval reports** (RFC-009 Decision 8; "The eval
   suite" below).
+
+- **`describe@1` serves two requests**, the first one and the trait repair, with one system text and one
+  output format; its content hash covers a message of each.
 
 `src/provider/blocklist.ts` is not part of a version: it is the code backstop behind the prompt's
 "safe for children" rule, in English and Spanish, matched by whole words on every answer.
@@ -282,27 +292,34 @@ prompt version before visitors get it. **It spends money**, so it runs when a pe
 npm run eval -w @gol/designer-endpoint
 npm run eval -w @gol/designer-endpoint -- --prompt-version names@1 --cases N
 npm run eval -w @gol/designer-endpoint -- --cases E
+npm run eval -w @gol/designer-endpoint -- --cases B,C,O,D
 ```
 
 - `--cases`: group letters, separated by commas with no spaces. A group runs whole. Default: every
-  implemented group, which today are `N` (naming) and `E` (explaining); the other letters are refused with the story that adds
-  them.
+  implemented group: `B` (behavioural), `C` (colour), `O` (named rival) and `D` (decline), which are the
+  four of `describe`, `N` (naming) and `E` (explaining). `R` (refining) is refused with the story that
+  adds it.
 - `--prompt-version`: a version of `src/prompts/released.ts`, to try one before it is active. Default: the
   active version of each group's request type. A version runs only groups of its own request type, so
-  give it with `--cases`: alone it is refused, because the default is both groups.
+  give it with `--cases`: alone it is refused, because the default is every group.
 
 It calls the provider designer the Worker uses (`createProviderDesigner`), in Node, with the key from
 `ANTHROPIC_API_KEY`. It never calls a Worker, so it takes nothing from the spend ledger or a visitor's
 limit, and no ledger caps it: what bounds a run is the suite's own gate, two model calls for each request
 the plan can send, and then the workspace's spend limit. A run of `N` is four requests, one per case, and
 at most eight model calls (it prints the bound first); N3 asks again with N1's names excluded, and sends
-nothing if N1 gave none. A run of `E` is nine requests, one per case, and at most eighteen model calls. No
-`--cases` runs both groups, and pays for both.
+nothing if N1 gave none. A run of `E` is nine requests, one per case, and at most eighteen model calls. A run
+of `B,C,O,D` is eighteen cases, at most 33 requests (a Describe may send a trait repair, a decline case
+never does) and at most 51 model calls; the bound it prints is 66, two for every request. No `--cases`
+runs every group, and pays for all.
 
-**Verdict.** `PASS`: every group met its threshold. `INCOMPLETE`: a case ended `unavailable`, the provider
-or the network failing, and no case failed on the model's own answer (a case not run because it depends
-on another is not such a failure). `FAIL`: anything else, so a run with both kinds of failure is `FAIL`
-(owner decision, Sidiar, 2026-12-28). A `timeout` is the model's by this rule, whatever kept the answer
+**Verdict.** Asked of each group, by whether its threshold can still be met. A case is not answered when it
+ended `unavailable`, the provider or the network failing, or was not run because it depends on another.
+`PASS`: every group met its threshold, whatever the cases not answered would have given. `FAIL`: some
+group could not meet it even if all of those had passed, or a fault of the suite stopped the run.
+`INCOMPLETE`: anything else. For a group at 100% this is the owner's rule (Sidiar, 2026-12-28): one miss
+is a `FAIL` whatever else happened. In `B` (10 of 12) a miss the threshold allows is not a failure (Story
+8.15). A `timeout` is the model's by this rule, whatever kept the answer
 from coming (the ⚠️ below). The exit code is 0
 for `PASS`, 1 for the other two and for a report that could not be written (it is then printed whole),
 and 2 when the command line or the key is refused, before anything is sent.
@@ -347,6 +364,29 @@ is not called shadowed). A tag proves what a sentence
 cites, never what its words say: the report prints each sentence behind its tag, and a person compares the
 two. `fixtures.test.ts` pins the fixtures' texts and what the runner measures on each; a red one there means
 that the engine or the protocol moved.
+
+**What a describing run proves** (Story 8.15). Each case is a whole Describe, made as the app makes it
+(`describeWithTraitCheck`): the request, the fact run of the claimed traits and, when they do not hold,
+the one trait repair. The engine judges the draft, never a model. `eval/engine.ts` keeps every grid of
+the protocol's runs, for what no fact says, and `engine.test.ts` pins it against the fact runner. How the
+rows of `eval-cases.md` are read:
+
+- B1 to B3 compare who is alive with the reference automaton, not ages. B4 reads the `extinction` fact, B8
+  the `stable` trend.
+- B6 counts a surviving cell's neighbours on the grid before the step.
+- B9 and O1 ask that a cell beside five or more rivals is gone the next generation. A cell born on the same
+  square in that same step is a new one (age 0) and does not count as left.
+- A "lower bound of 3" is `gte` 3, `gt` 2, `eq` 3 or a range from 3, and so on for the upper bound.
+- A `B` case also fails when the draft claims anything but the traits its prompt implies. `C`, `O` and `D`
+  are judged by their own rows.
+- A draft that does not measure as it claims (`ok_mismatch`) is judged by its case's check all the same;
+  only O1 asks for `ok`.
+
+"Describe (ms)" in the report is the whole wait, against the 15 s of RFC-009 Decision 5. The fact runs in it
+are Node's, in one go, where the browser slices them, so it is a lower bound on what a visitor waits. A
+"Trait repair" is a Describe's second request; a "Schema repair" is a second model call inside one
+request. Whether a name suits its organism and is safe, whether each summary says what its rule does,
+B10's Spanish and O1's wording are for the person who reads the report.
 
 **From GitHub Actions:** the workflow "Eval designer" (`.github/workflows/eval-designer.yml`), started by
 hand with the same two inputs. The report goes to the job summary and an artifact; the job commits
@@ -423,12 +463,13 @@ further redeploy, the one that restores the limit variables (and, from 8.4 on, r
 provider). A run redeploys the Worker once per body, and an unchanged `wrangler.jsonc` is what was
 asked for, not what is running (owner decisions, Sidiar, 2026-12-24,
 Story 8.2's third and fourth reviews; Stories 8.3 and 8.4 carry it in their CPU criteria). Story
-8.15's narrower measurement of `validateDescribeOutput` on a 50-rule output is not such a run. In the
+8.15's narrower run, of the three `describe` bodies and `small`, is not one of them, and ends with the
+same restore and re-read. In the
 rows, "the body-D run" is the six-body run that first included body D (Story 8.2); `a45d12a7-…` is that run's
 last deploy (the one-byte-over-the-cap body's), the version it left live, not the deploy body D was
 sent to (`27fca077-…`).
 
-### The CPU measurement run (Story 8.3's FD12, Story 8.4's FD14, Story 8.12's FD13)
+### The CPU measurement run (Story 8.3's FD12, Story 8.4's FD14, Story 8.12's FD13, Story 8.15's FD13)
 
 From `apps/designer-endpoint`, with the Cloudflare credentials in the environment. Local numbers
 never count.
@@ -439,11 +480,12 @@ never count.
    entry is the committed pipeline with a placeholder key and an injected `fetch` under the SDK,
    which returns a recorded answer of `measure/recordedAnswer.ts` at once, with zero `usage`: the
    largest valid `names` answer, or, for `A` and `D`, the largest valid `explain` answer for that
-   body, built when the module loads. So the SDK's building of the request and parsing of the answer
+   body, or, for the `describe` bodies, an organism of 50 rules, built when the module loads. So the SDK's building of the request and parsing of the answer
    are measured, and the run makes no paid call. (The run sends 60 requests a minute from
    one address and several hundred from one visitor id, 676 in Story 8.3's run; at the committed
    limits it would measure refusals.)
-2. Per body (`A`, `B`, `C`, `D`, `small`, `over`): a fresh `npx wrangler deploy --config
+2. Per body (`A`, `B`, `C`, `D`, `small`, `over`; a change to `describe` alone: `describe-plain`,
+   `describe-worst`, `repair-worst`, `small`): a fresh `npx wrangler deploy --config
 wrangler.measure.jsonc --env=""`, `npx wrangler tail --format json` connected before sending,
    `npx tsx scripts/sendCapBodies.ts <url> <body> 121 1000` (1 cold + 120 paced at 1 per second).
    Wait two minutes after the deploy before sending: in Story 8.12's run, 20 s after it, two of the
@@ -454,6 +496,10 @@ wrangler.measure.jsonc --env=""`, `npx wrangler tail --format json` connected be
    **What a body times, and when its run counts:** `B`, `C` and `small` are `names` requests, `A` and
    `D` `explain` requests. All five time the request check, the limits, the building of the prompt,
    the SDK, the output validation, the ledger, the counts and the log line; every 200 must be `ok`.
+   `describe-plain` answers with 50 rules of one condition; `describe-worst` with 50 rules of 8, six of them
+   age ranges with ends all different, which is the most the two rule checks have to do in a valid
+   answer; `repair-worst` is a trait repair that also carries that organism as its draft. They are far
+   under the body cap: what they time is the validation.
    `over`: the byte count, every answer a 413. (Until Story 8.12 `explain` was not served: the A and D
    figures of Stories 8.3 and 8.4 are of a request answered early.) Only the path of one model call is
    timed: a repair builds a second message and validates twice.
@@ -477,7 +523,7 @@ that died between reserve and settle would leave its reservation open in develop
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Invocation logs off                                  | Cloudflare API, the deployed Worker's `script-settings`: `observability.logs.invocation_logs: false`                                                                                                                                                                                                                                                                                                                                                   | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`; after the Story 8.4 run, on `a0b44830-0b43-4d34-b250-991b4170d62e`, after its reviews on `e88a62f0-2b3a-47f3-b8ed-2f36f5162b5b` and `c7eeaee2-f894-4040-8c20-3cf1164ba255` (2026-12-27); after the Story 8.12 run, on `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (2026-12-29)           |
 | No tail consumers                                    | Same read: `tail_consumers: null` (`[]` from `settings`)                                                                                                                                                                                                                                                                                                                                                                                               | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`; after the Story 8.4 run, on `a0b44830-0b43-4d34-b250-991b4170d62e`, after its reviews on `e88a62f0-2b3a-47f3-b8ed-2f36f5162b5b` and `c7eeaee2-f894-4040-8c20-3cf1164ba255` (2026-12-27); after the Story 8.12 run, on `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (2026-12-29)           |
-| No third-party error tracking (no package, no call)  | `package.json` depends on `@anthropic-ai/sdk`, `@gol/designer` and `zod` only (Story 8.3 adds `@cloudflare/vitest-plugin`, a dev dependency, not bundled); `src/` has no reporting call and no `fetch` of its own (ESLint bans it); from Story 8.4 the Worker's only outbound call is the SDK's, to the provider                                                                                                                                       | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`; after the Story 8.4 run, on `a0b44830-0b43-4d34-b250-991b4170d62e`, after its reviews on `e88a62f0-2b3a-47f3-b8ed-2f36f5162b5b` and `c7eeaee2-f894-4040-8c20-3cf1164ba255` (2026-12-27); after the Story 8.12 run, on `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (2026-12-29)           |
+| No third-party error tracking (no package, no call)  | `package.json` depends on `@anthropic-ai/sdk`, `@gol/designer`, `@gol/simulation` (from Story 8.15) and `zod` only (Story 8.3 adds `@cloudflare/vitest-plugin`, a dev dependency, not bundled); `src/` has no reporting call and no `fetch` of its own (ESLint bans it); from Story 8.4 the Worker's only outbound call is the SDK's, to the provider                                                                                                  | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`; after the Story 8.4 run, on `a0b44830-0b43-4d34-b250-991b4170d62e`, after its reviews on `e88a62f0-2b3a-47f3-b8ed-2f36f5162b5b` and `c7eeaee2-f894-4040-8c20-3cf1164ba255` (2026-12-27); after the Story 8.12 run, on `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (2026-12-29)           |
 | No Logpush job                                       | The Worker's own flag, same read: `logpush: false`; and the account's job list, **read by Sidiar in the dashboard** (Analytics & Logs → Logpush), 2026-12-24: **no jobs**. The deploy token has no Logpush permission and is not widened for it                                                                                                                                                                                                        | 2026-12-24, `71b6bd40-…`, re-read on `6cd5d0dc-…` and, after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`; after the Story 8.4 run, on `a0b44830-0b43-4d34-b250-991b4170d62e`, after its reviews on `e88a62f0-2b3a-47f3-b8ed-2f36f5162b5b` and `c7eeaee2-f894-4040-8c20-3cf1164ba255` (2026-12-27); after the Story 8.12 run, on `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (2026-12-29) (flag); account-wide (job list) |
 | Traces not enabled                                   | Same read: `observability.traces.enabled: false`                                                                                                                                                                                                                                                                                                                                                                                                       | 2026-12-24, `71b6bd40-d3ef-4755-919b-b7506b3d993e`; re-read on `6cd5d0dc-…`; after the body-D run, on `a45d12a7-65f8-40a9-8b0d-62b6d5738ba8`; after the Story 8.3 run, on `2cdda858-be3e-46a5-8af9-7765d499a868`; after the Story 8.4 run, on `a0b44830-0b43-4d34-b250-991b4170d62e`, after its reviews on `e88a62f0-2b3a-47f3-b8ed-2f36f5162b5b` and `c7eeaee2-f894-4040-8c20-3cf1164ba255` (2026-12-27); after the Story 8.12 run, on `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (2026-12-29)           |
 | No `wrangler tail` session left open after measuring | `pgrep -fl "wrangler tail"` on the measuring machine: none                                                                                                                                                                                                                                                                                                                                                                                             | 2026-12-24, after the AC5 runs and the probe, after each re-measurement, and after the body-D run, after the Story 8.3 run, and after both Story 8.4 runs (2026-12-27); after the tail of the `c7eeaee2-…` smoke, re-checked in Story 8.4's third review (2026-12-27); after the Story 8.12 run (2026-12-29)                                                                                                                                                                                          |

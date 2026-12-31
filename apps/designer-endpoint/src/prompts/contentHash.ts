@@ -3,6 +3,11 @@ import type { PromptVersion } from './promptVersion';
 /** What the builders are run on to be hashed: an edit to a builder is an edit to the version. */
 export interface HashFixture<TInput> {
   input: TInput;
+  /**
+   * Further requests, for a builder that branches on its input: every branch is then in the hash.
+   * Absent, it adds nothing, so the versions released without it keep their hashes.
+   */
+  more?: readonly TInput[];
   rejected: string;
   errors: readonly string[];
 }
@@ -28,6 +33,9 @@ export async function contentHash<TInput>(
     system,
     schema: version.format.schema,
     message: version.buildMessage(fixture.input),
+    ...(fixture.more && {
+      moreMessages: fixture.more.map((input) => version.buildMessage(input)),
+    }),
     repairMessage: version.buildRepairMessage(fixture.input, fixture.rejected, fixture.errors),
   });
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pinned));

@@ -246,8 +246,9 @@ a run that matches zero test files now fails, in all four workspaces.
   `createActiveFactRunStep` are on the main barrel. The rule checks' `checkRules`
   ships from the facts entry, so `@gol/designer` takes it as a parameter too (Story 8.11); it can
   be asked for a subset of the warnings, and then does not pay for the others (Story 8.14).
-  `apps/designer-endpoint` imports both entries only under `eval/`, which runs in Node: the Worker
-  never measures (RFC-009 Decision 1).
+  `apps/designer-endpoint` imports both entries under `eval/`, which runs in Node, and in one Worker
+  module, `src/provider/describeRuleChecks.ts`, for `checkRules` alone; the Worker never runs a fact
+  run (RFC-009 Decisions 1, 4 and 7; lint-enforced, Story 8.15).
 
 **Performance is gated too, as of Story 3.7** (AR-43 / NFR-1.1)
 

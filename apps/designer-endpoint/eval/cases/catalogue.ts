@@ -1,4 +1,5 @@
 import type { DesignerRequestType } from '@gol/designer';
+import { BEHAVIOURAL_GROUP, COLOUR_GROUP, DECLINE_GROUP, RIVAL_GROUP } from './describe';
 import { EXPLAIN_GROUP } from './explain';
 import type { EvalGroup, GroupLetter } from './group';
 import { NAMES_GROUP } from './names';
@@ -20,21 +21,21 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     title: 'Behavioural (CAP-3)',
     requestType: 'describe',
     threshold: '≥ 10/12',
-    implemented: { story: 'Story 8.15' },
+    implemented: BEHAVIOURAL_GROUP,
   },
   {
     letter: 'C',
     title: 'Colour (CAP-1)',
     requestType: 'describe',
     threshold: '100%',
-    implemented: { story: 'Story 8.15' },
+    implemented: COLOUR_GROUP,
   },
   {
     letter: 'O',
     title: 'Named rival (CAP-1)',
     requestType: 'describe',
     threshold: '100%',
-    implemented: { story: 'Story 8.15' },
+    implemented: RIVAL_GROUP,
   },
   {
     letter: 'R',
@@ -62,6 +63,6 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     title: 'Decline (CAP-6)',
     requestType: 'describe',
     threshold: '100%',
-    implemented: { story: 'Story 8.15' },
+    implemented: DECLINE_GROUP,
   },
 ];
