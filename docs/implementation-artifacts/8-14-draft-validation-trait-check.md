@@ -4,7 +4,7 @@ baseline_commit: 76ae1f9
 
 # Story 8.14: Draft Validation & Trait Check
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -78,6 +78,15 @@ Follow-up review of 2026-12-31 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter
 - [x] [Review][Patch] RFC-009 Decision 9 read every `ai/mismatch/describe` as a repair that did not help; with no time left none is sent [docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md:354]
 - [x] [Review][Patch] Three comments said other than the code: the `maxAge` cost without "against such a measurement" (and one line over the wrap), "`ok` only when everything … was measured on it" for "matches", and `mismatches` and `measured` "about the first draft's" [packages/designer/src/traitClaims.ts:62, packages/designer/src/describeWithTraitCheck.ts:34]
 - [x] [Review][Patch] Two of the new repair tests asserted no request and run counts (AC8, "on every path") [packages/designer/src/describeWithTraitCheck.test.ts:298]
+
+Third review of 2026-12-31 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor; diff `4f47fcb..2a93799`, `review_mode` full). Both answers are implemented as given: no fault found in the changed code. 0 `decision-needed`, 6 `patch` (all applied), 0 `defer`, 21 dismissed. `npm run ci:dev` exit 0 after the patches.
+
+- [x] [Review][Patch] The hand-over to Story 8.15 left out what the endpoint needs: a request's own bad `traitRepair.claims` pass the shape check and end `invalid_output` after a paid model call (now named as that story's to settle, the check recommended); which of the request's two claim lists is used; what `httpDesigner` refuses exactly; the path and the parse trap of `fromProviderDescribeOutput` [docs/implementation-artifacts/deferred-work.md:4267]
+- [x] [Review][Patch] RFC-009's wire table gave the `describe` result without saying that a trait repair's `claims` are the request's [docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md:186]
+- [x] [Review][Patch] The acceptance of Questions 1, 4, 5 and 6 was recorded in the story only: the decision log has it now, and RFC-009 Decision 4's validation list carries the blank name, the empty rule list and the literal bounds [docs/specs/spec-describe-an-organism/.decision-log.md:262]
+- [x] [Review][Patch] CAP-3 said a repaired draft "is shown with" the first draft's claims; claims are never shown, it carries them [docs/specs/spec-describe-an-organism/SPEC.md:35]
+- [x] [Review][Patch] Three comments behind the code: `firstDraftClaims` did not warn that a fault in them reads as the output's; `traitRepair.claims` and `TraitClaimsSchema` did not know the repair [packages/designer/src/validateDescribeOutput.ts:44]
+- [x] [Review][Patch] Untested: `firstDraftClaims` that do not parse, an empty list, an explicit `undefined`; a repair with bad claims of its own that still mismatches [packages/designer/src/validateDescribeOutput.test.ts:307]
 
 ## Dev Notes
 
@@ -310,6 +319,8 @@ Claude Opus 5.6 (claude-opus-5-6)
 - `docs/specs/spec-describe-an-organism/failure-modes.md` (modified)
 - `packages/designer/src/index.ts` (modified)
 - `packages/designer/src/limits.ts` (modified)
+- `packages/designer/src/requestSchemas.ts` (modified)
+- `packages/designer/src/resultSchemas.ts` (modified)
 - `packages/simulation/src/facts/ruleChecks.test.ts` (modified)
 - `packages/simulation/src/facts/ruleChecks.ts` (modified)
 - `packages/simulation/src/facts/types.ts` (modified)
@@ -336,6 +347,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - 2026-12-31: addressed code review findings, 4 decisions resolved; Questions 1 to 6 answered; status `review`.
 - 2026-12-31: follow-up review of the four decisions' commit. Seven patches applied (Story 8.18's AC and the RFC's wire table carry the refine's own id; the decision log has the fourth answer; RFC-009 Decision 5 step 2 and Decision 9 reworded; three comments; counts in two tests), two decisions left for the owner; status `in-progress`.
 - 2026-12-31: addressed the follow-up review, 2 decisions resolved (a repaired draft carries the first draft's claims and is not refused for its own; Questions 1, 4, 5 and 6 explicitly accepted); status `review`.
+- 2026-12-31: third review, of that commit. Six patches applied (the hand-over to Story 8.15 completed; the RFC's wire table and validation list; the decision log; CAP-3's wording; three comments; tests), no decision left; Question 7 stays open for Story 8.15; status `done`.
 
 Dev Model: opus   # architecture-shaping: picks `describeWithTraitCheck`'s result type and injected seams (measure, rule checks, clock) that Stories 8.15 and 8.17 build on, the record builder Stories 8.16–8.18 call, and extends the `StrategyAnalysis` contract
 Proposed lane gate: none

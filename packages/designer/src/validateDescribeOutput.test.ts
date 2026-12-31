@@ -303,6 +303,34 @@ describe("the first draft's claims, for a trait repair (`firstDraftClaims`)", ()
       validateDescribeOutput(unclaimed, { checkRules: realChecks, firstDraftClaims: twice }),
     ).toEqual({ ok: false, errors: ['there is more than one claim about maxAge'] });
   });
+
+  it.each<[string, unknown]>([
+    ['an unknown fact', [{ fact: 'mood', value: 'glad' }]],
+    [
+      'too many',
+      [...firstDraftClaims, ...firstDraftClaims, ...firstDraftClaims, ...firstDraftClaims],
+    ],
+    ['no list', 'grows'],
+  ])('are refused when they do not parse, a valid output or not: %s', (_, claims) => {
+    const context = {
+      checkRules: realChecks,
+      firstDraftClaims: claims as DescribeResult['claims'],
+    };
+    expect(validateDescribeOutput(organismWith(), context).ok).toBe(false);
+  });
+
+  it('may be none: the result then has none, whatever the output claims', () => {
+    const none = { checkRules: realChecks, firstDraftClaims: [] };
+    expect(validateDescribeOutput(organismWith(), none)).toMatchObject({
+      ok: true,
+      result: { claims: [] },
+    });
+    const malformed = { ...unclaimed, claims: [{ fact: 'mood', value: 'glad' }] };
+    expect(validateDescribeOutput(malformed, none)).toMatchObject({ ok: true });
+    // Left out, or `undefined`: the output's own are validated.
+    const absent = { checkRules: realChecks, firstDraftClaims: undefined };
+    expect(validateDescribeOutput(malformed, absent).ok).toBe(false);
+  });
 });
 
 describe('organismType (D2)', () => {

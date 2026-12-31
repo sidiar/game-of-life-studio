@@ -72,7 +72,8 @@ export const BoundedConditionSchema = ConditionSchema.refine(
 
 /**
  * At most `MAX_TRAIT_CLAIMS` claims, the number of claimable traits. Only the count is bounded
- * here: two claims about the same trait still parse, and are Story 8.14's validator's to refuse.
+ * here: two claims about the same trait still parse, and are Story 8.14's validator's to refuse
+ * (a trait repair's own it never sees: the first draft's take their place).
  */
 export const TraitClaimsSchema = z.array(TraitClaimSchema).max(MAX_TRAIT_CLAIMS);
 

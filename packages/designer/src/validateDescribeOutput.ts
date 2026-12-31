@@ -46,6 +46,9 @@ export interface DescribeValidationContext {
    * these, and the output's own are not looked at, so that a repair is never lost over a field nobody
    * uses (RFC-009 Decision 5). They are checked like any claims: at the endpoint they come from a
    * request.
+   *
+   * ⚠️ So a fault in THESE is reported as the output's (`ok: false`, the same errors). The endpoint's
+   * shape check does not prove them valid claims, only this does.
    */
   readonly firstDraftClaims?: readonly TraitClaim[];
 }

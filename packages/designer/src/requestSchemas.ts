@@ -105,7 +105,8 @@ export const DescribeRequestSchema = z.object({
   prompt: requestText(z.string().min(1).max(MAX_PROMPT_LENGTH)),
   palette: PaletteSchema,
   // Set only on the one trait repair (RFC-009 Decision 5): the first draft, what it claimed, and
-  // what was measured. The endpoint answers it with exactly one model call.
+  // what was measured. The endpoint answers it with exactly one model call, and the result carries
+  // these `claims`, never the model's own (`validateDescribeOutput`'s `firstDraftClaims`).
   traitRepair: z
     .object({
       draft: DescribeOrganismOutputSchema,

@@ -333,6 +333,10 @@ describe('the trait repair', () => {
     });
     expect(result).toEqual(ok(REPAIRED));
     expect(counts).toEqual([2, 2]);
+    // Still a mismatch: the repaired draft comes back, with the claims the mismatch is about.
+    const still = await run({ answers: [ok(FIRST), ok(badlyClaimed)], facts: [FACTS, FACTS] });
+    expect(still.result).toEqual({ ...FIRST_AS_MEASURED, result: REPAIRED });
+    expect(still.counts).toEqual([2, 2]);
     // The control: the first draft's claims are validated.
     const asFirst = await run({ answers: [ok(badlyClaimed)] });
     expect(asFirst.result).toEqual({ outcome: 'invalid_output' });
