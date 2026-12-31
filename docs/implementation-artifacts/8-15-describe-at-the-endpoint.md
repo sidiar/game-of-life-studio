@@ -73,11 +73,11 @@ Epic context (epics.md, Epic 8): fifteenth of 18 stories, second of the Describe
   - [x] 6.1 Endpoint README, `deferred-work.md` annotations, `apps/web/lib/designer/designerTimeouts.ts` (the comment; the number only if FD5's floor is not 4,000).
   - [x] 6.2 `npm run ci:dev`, redirected to a file, exit code read from the file's end. `turbo run typecheck test --force` for `@gol/simulation`, `@gol/designer`, `@gol/designer-endpoint`. **Green before Task 7.** Bundle: every `apps/web` route ±0.0 KB expected (no route imports the changed modules statically), baseline not refreshed.
 - [x] **Task 7 — Commit and push the story branch.** A counting run needs a clean tree at a commit the remote holds (FD12).
-- [ ] **Task 8 — The live eval runs** (AC: 8, 9) — "Live steps", FD12. **Only with the relayed approval.**
-  - [ ] 8.1 Preflight: the key is set (never echoed); connects to `api.anthropic.com:443` succeed (a few free TCP connects: Story 8.12 lost two runs to connect timeouts); `npm run check:schemas -w @gol/designer-endpoint -- describe` once.
-  - [ ] 8.2 Full runs of `--cases B,C,O,D` until three consecutive passes at one commit, or the budget ends. Every report is kept.
-  - [ ] 8.3 `describe@1`'s `maxTokens`, `callTimeoutMs` and `minCallMs` checked against the reports; the nearest-rank p95 of the whole-Describe latency over the three counting runs, against 15 s.
-  - [ ] 8.4 Record: each run's file, commit, verdict, schema repairs, trait repairs, tokens, cost, slowest Describe, largest output; total paid requests and calls; one `ok` result that holds a `range` condition (`deferred-work.md`, "has not round-tripped a real organism"); the pin's state.
+- [x] **Task 8 — The live eval runs** (AC: 8, 9) — "Live steps", FD12. **Only with the relayed approval.**
+  - [x] 8.1 Preflight: the key is set (never echoed); connects to `api.anthropic.com:443` succeed (a few free TCP connects: Story 8.12 lost two runs to connect timeouts); `npm run check:schemas -w @gol/designer-endpoint -- describe` once.
+  - [x] 8.2 Full runs of `--cases B,C,O,D` until three consecutive passes at one commit, or the budget ends. Every report is kept.
+  - [x] 8.3 `describe@1`'s `maxTokens`, `callTimeoutMs` and `minCallMs` checked against the reports; the nearest-rank p95 of the whole-Describe latency over the three counting runs, against 15 s.
+  - [x] 8.4 Record: each run's file, commit, verdict, schema repairs, trait repairs, tokens, cost, slowest Describe, largest output; total paid requests and calls; one `ok` result that holds a `range` condition (`deferred-work.md`, "has not round-tripped a real organism"); the pin's state.
 - [ ] **Task 9 — The live CPU run** (AC: 6) — FD13, on the final code of Task 8. **Only with the relayed approval.**
   - [ ] 9.1 The four bodies, Story 8.12's method.
   - [ ] 9.2 **Always:** `npm run deploy:dev`, the smoke, the `script-settings` re-read, no tail left, captures and `wrangler.measure.jsonc` deleted. Then the verdict.
@@ -430,6 +430,24 @@ Claude Opus 5.6 (claude-opus-5-6)
 - FD5: the prices of `claude-sonnet-5-5` were re-read on 2026-12-31 (the model's page, platform.claude.com) and match `explain@1`'s table. That page now calls the model "legacy", with Sonnet 5.6 as the current one at the same price, and retirement not before 2027-09-28. The model is unchanged, as the story asks.
 - Additions to the listed files: `test/providerShape.ts` (the provider's `{ min, max }` shape, shared by the tests and the measurement's answers); a 20 s timeout on `explain1.test.ts`'s escaping property, which passed the 5 s default once under coverage beside this story's engine-heavy eval tests.
 - `npm run ci:dev` exit 0 on 2026-12-31, on its third full run (Chromium 372 passed, 1 skipped; every `apps/web` route ±0.0 KB, baseline not refreshed). Run 1 stopped on `explain1.test.ts` (5 s timeout, above). Run 2 stopped on `BattlePage.editOrganism.test.tsx` (5 s timeout) and `explain.test.tsx` (its 1 s wait), both known to time out on a loaded machine; the two files passed alone and in run 3 with no code changed in between. `turbo run typecheck test --force` on the three workspaces: 6 of 6.
+
+- **Task 8, the live eval runs (2026-12-31): three consecutive passes in three runs. The `describe@1` pin awaits Sidiar's confirmation.**
+  - Preflight: the key is set; clean tree, `HEAD` = the pushed branch = `6d58ddf`, `npm ls --all` exit 0; `check:schemas -- describe` accepted the format, once (2,188 input and 45 output tokens, about 4,826 micro-USD at the version's prices). Free connects to `api.anthropic.com:443`: 19 of 20, then 148 of 150. Not all of them, but the rate of Story 8.12's second session (97 of 100), so the runs were started.
+  - Runs, all `--cases B,C,O,D`, reports in `eval-reports/describe@1/`, hash `cfb6812b…`:
+
+    | Report | Commit | Verdict | B / C / O / D | Schema / trait repairs | Tokens in / out | Cost (micro-USD) | Slowest Describe | Largest output |
+    |---|---|---|---|---|---|---|---|---|
+    | `2026-12-31-1` | `6d58ddf` | PASS, counts | 11/12, 2/2, 1/1, 3/3 | 0 / 0 | 84,170 / 3,403 | 202,370 | 2,505 ms | 312 |
+    | `2026-12-31-2` | `6d58ddf` | PASS, counts | 11/12, 2/2, 1/1, 3/3 | 0 / 0 | 84,170 / 3,391 | 202,250 | 2,225 ms | 309 |
+    | `2026-12-31-3` | `6d58ddf` | PASS, counts | 11/12, 2/2, 1/1, 3/3 | 0 / 0 | 84,170 / 3,394 | 202,280 | 2,301 ms | 307 |
+
+  - Totals: 3 of 10 runs, 54 requests, 54 model calls, plus the format check: 0.612 USD of 5.00, no call of unknown cost. `describe@1` was not revised.
+  - **B3 misses in all three runs, for one reason:** the rules are right (Born on two neighbours, nothing survives), but the draft claims nothing where `eval-cases.md` expects `maxAge` 0. The threshold allows it. It leaves one more miss before a run fails, and is a thing a later version could fix.
+  - **The departure from FD10 on B9 / O1 changes no verdict.** Run again on the drafts of the reports (the three have the same rules): by FD10's literal words B9 would fail, since squares are filled again in the same step (31, 59 and 2 times on the three soups, never by the old cell), and B would stand at 10/12, which still meets the threshold. O1 passes by both readings.
+  - 8.3: no `max_tokens` stop; the largest output is 312 of 4,096; the slowest first request took 2.4 s, which leaves a trait repair far more than `minCallMs`. Nothing to change. Whole-Describe latency over the 54 cases of the three runs, nearest rank: P50 1,807 ms, **P95 2,301 ms**, slowest 2,505 ms, none over 15 s.
+  - **What these runs did not exercise:** no schema repair and no trait repair happened, so both were met only by the scripted tests, and the latency above is of one-request Describes.
+  - `deferred-work.md`, "has not round-tripped a real organism": report 1, B1, `ok` with `neighborCount range [2,3]` on its Survive rule.
+  - For Sidiar's reading of the prose: O1's name is "Classic Victim" in all three, which echoes the name the prompt used (the summaries say "another organism"); B9 dies at 5 or more rivals where O1 dies at 3; B1's organism is named "Conway's Game of Life"; B10's name and summaries are in Spanish.
 
 ### File List
 
