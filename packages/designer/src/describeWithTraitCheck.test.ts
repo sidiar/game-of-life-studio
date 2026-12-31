@@ -280,18 +280,18 @@ describe('the trait repair', () => {
   it('that drops the claim is measured against it', async () => {
     const answers = [ok(FIRST), ok(draft('Silent'))];
     const still = await run({ answers, facts: [FACTS, FACTS] });
-    expect(still.result).toEqual({ ...FIRST_AS_MEASURED, result: draft('Silent') });
+    expect(still.result).toEqual({ ...FIRST_AS_MEASURED, result: draft('Silent', GROWS) });
     expect(still.counts).toEqual([2, 2]);
     expectRepairOf(still.requests);
     const repaired = await run({ answers, facts: [FACTS, GROWING] });
-    expect(repaired.result).toEqual(ok(draft('Silent')));
+    expect(repaired.result).toEqual(ok(draft('Silent', GROWS)));
     expect(repaired.counts).toEqual([2, 2]);
   });
 
   it('that claims what the first draft measured is still held to the first claim', async () => {
     const echo = draft('Echo', { fact: 'trend', value: 'stable' });
     const { result, counts } = await run({ answers: [ok(FIRST), ok(echo)], facts: [FACTS, FACTS] });
-    expect(result).toEqual({ ...FIRST_AS_MEASURED, result: echo });
+    expect(result).toEqual({ ...FIRST_AS_MEASURED, result: draft('Echo', GROWS) });
     expect(counts).toEqual([2, 2]);
   });
 
@@ -304,7 +304,7 @@ describe('the trait repair', () => {
     expect(counts).toEqual([2, 2]);
     expect(result).toEqual({
       outcome: 'ok_mismatch',
-      result: REPAIRED,
+      result: draft('Repaired', GROWS, lasting),
       mismatches: [{ fact: 'maxAge', claimed: { atLeast: 7 }, measured: 2 }],
       measured: { trend: 'grows', maxAge: 2 },
     });
@@ -316,8 +316,27 @@ describe('the trait repair', () => {
       answers: [ok(FIRST), ok(eager)],
       facts: [FACTS, GROWING],
     });
-    expect(result).toEqual(ok(eager));
+    expect(result).toEqual(ok(draft('Eager', GROWS)));
     expect(counts).toEqual([2, 2]);
+  });
+
+  it.each<[string, unknown]>([
+    ['two about one fact', [GROWS, { fact: 'trend', value: 'stable' }]],
+    ['an unknown value', [{ fact: 'trend', value: 'explodes' }]],
+    ['no list', 'grows'],
+    ['none at all', undefined],
+  ])('is not lost over its own claims: %s', async (_, claims) => {
+    const badlyClaimed = { ...REPAIRED, claims } as DescribeResult;
+    const { result, counts } = await run({
+      answers: [ok(FIRST), ok(badlyClaimed)],
+      facts: [FACTS, GROWING],
+    });
+    expect(result).toEqual(ok(REPAIRED));
+    expect(counts).toEqual([2, 2]);
+    // The control: the first draft's claims are validated.
+    const asFirst = await run({ answers: [ok(badlyClaimed)] });
+    expect(asFirst.result).toEqual({ outcome: 'invalid_output' });
+    expect(asFirst.counts).toEqual([1, 0]);
   });
 });
 

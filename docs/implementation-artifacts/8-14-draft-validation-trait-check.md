@@ -4,7 +4,7 @@ baseline_commit: 76ae1f9
 
 # Story 8.14: Draft Validation & Trait Check
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -16,13 +16,13 @@ so that users only see organisms that run, and are told when one may not match.
 
 ## Acceptance Criteria
 
-1. **Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition, except, for a refine, one whose id appears in a rule of the request's draft (CAP-2, CAP-4; owner decision D2, 2026-12-21)
+1. **Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition, except, for a refine, one whose id appears in a rule of the request's draft (CAP-2, CAP-4; owner decision D2, 2026-12-21); a trait repair's own claims are not validated, the first draft's replace them (owner decision, 2026-12-31)
 2. **And** a rule that `checkRules` (Story 8.11) reports as `notOwnCell` or `unsatisfiable` fails validation, so it goes to the schema repair, except a refine's rule whose conditions and action equal a rule in the request's draft (owner decision D4, 2026-12-21)
 3. **Given** a valid result, **When** the app builds the draft, **Then** the app mints the ids, `contentHash` and `schemaVersion`, sets the description to the prompt as typed, and uses the next-unused colour when the returned token is missing or unknown (FR-2.3)
 4. **And** a returned `colorToken` that is not in the palette registry, a hex value included, is replaced with the default (new draft) or kept (refined draft) colour BEFORE the draft passes through `OrganismSchema`, so it never costs a repair (Story 8.1 review, owner decision 2026-12-21)
 5. **Given** `describeWithTraitCheck`, **When** a draft has no claims, **Then** it is `ok` without a measurement; **When** every claim matches, **Then** it is `ok`
 6. **And** claims are measured on the solo run only, never the rival run, even for a draft with `occupantNeighborCount` or `cellState: occupied` rules (RFC-009 Decision 5; cross-organism review, 2026-12-21)
-7. **Given** a mismatch, **When** repaired, **Then** at most one trait repair is requested and measured against the first draft's claims: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, and a failed repair, or no time left for one, is `ok_mismatch` with the first draft (CAP-3; owner decisions, 2026-12-31)
+7. **Given** a mismatch, **When** repaired, **Then** at most one trait repair is requested and measured against the first draft's claims: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, either way carrying the first draft's claims, and a failed repair, or no time left for one, is `ok_mismatch` with the first draft (CAP-3; owner decisions, 2026-12-31)
 8. **And** fake-designer tests assert the number of requests and fact runs on every path, never more than 2 of each, inside one 15 s deadline
 9. *(Added by this create step: this story's share of `deferred-work.md`, "`checkRules` does not fit the endpoint's 10 ms of CPU at the rule limits", FD9.)* **Given** `checkRules`, **When** it is asked for a subset of the warnings, **Then** it returns exactly what the full call returns filtered to that subset, and does not compute `shadowedByDie` unless asked; `validateDescribeOutput` asks for `unsatisfiable` and `notOwnCell` only
 10. **And** the Node wall time of `validateDescribeOutput` on three 50-rule outputs is recorded for Story 8.15, with no timing assertion (FD9)
@@ -69,8 +69,8 @@ Code review of 2026-12-30 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter, Acc
 
 Follow-up review of 2026-12-31 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor; diff `16bf4cf..a659c7d`, `review_mode` full). The four answers are implemented as given in the code. 2 `decision-needed`, 7 `patch` (all applied), 0 `defer`, 14 dismissed. `npm run ci:dev` exit 0 after the patches.
 
-- [ ] [Review][Decision] A repaired draft is returned with its own claims, which nothing checked — `describeWithTraitCheck.ts:126` returns `result: repaired.result`. Answer 1(c) settles the verdict (the first draft's claims), not what the returned draft carries. So an `ok` draft can hold a claim its own measurement contradicts (test "is not held to a claim only it makes": claims `maxAge: 3`, measured `{ atLeast: 7 }`, `ok`), and an `ok_mismatch` can hold `result.claims` that disagree with `mismatches[].claimed` in the same object (the echo test: claims `stable`, mismatch says `grows` was claimed). Today the only guard is the ⚠️ on `DescribeWithTraitCheckResult`; nothing in `apps/` reads `result.claims` yet, Stories 8.16 and 8.17 and the eval suite are the first that could. Related, same root: the repair's claims are not used, yet they still have to pass the validator, so a repair whose rules would match but whose claims are malformed (two about one fact, an unknown value) is thrown away for the first draft with the note (Completion Notes; AC1 as written; no test pins it). Options: **(a)** as now, the ⚠️ comment is the contract, and Story 8.17 must not show or reuse a repaired draft's claims. **(b)** the returned repaired draft carries the first draft's claims (`result: { ...repaired.result, claims }`), so that `result.claims` is always what the verdict was about. **(c)** (b), and the repair's own claims are not validated either, since they are replaced: a repair is then never lost over a field nobody reads (needs a validator option and a line in RFC-009 Decision 5 step 5). **(d)** the returned repaired draft carries no claims.
-- [ ] [Review][Decision] Questions 1, 4, 5 and 6 are recorded as answered by the owner; the review can find no answer to them — the commit's scope is the four review decisions, which cover Questions 2 and 3 only. It also wrote "**Answered 2026-12-31: the default stands.**" under Questions 1, 4, 5 and 6, changed the heading to "1 to 6 answered on 2026-12-31", the first review's paragraph to "(all answered 2026-12-31)" and the Change Log to "Questions 1 to 6 answered". No decision item, `.decision-log.md` entry or `deferred-work.md` line records an owner answer to those four. Only the owner knows whether they were answered. Options: **(a)** they were: nothing to change, this item is checked off. **(b)** they were not: the four lines go back to "default applied, not answered", with the heading, the first review's paragraph and the Change Log, and the questions stay open (none blocks a task, none contradicts a document).
+- [x] [Review][Decision] A repaired draft is returned with its own claims, which nothing checked — `describeWithTraitCheck.ts:126` returns `result: repaired.result`. Answer 1(c) settles the verdict (the first draft's claims), not what the returned draft carries. So an `ok` draft can hold a claim its own measurement contradicts (test "is not held to a claim only it makes": claims `maxAge: 3`, measured `{ atLeast: 7 }`, `ok`), and an `ok_mismatch` can hold `result.claims` that disagree with `mismatches[].claimed` in the same object (the echo test: claims `stable`, mismatch says `grows` was claimed). Today the only guard is the ⚠️ on `DescribeWithTraitCheckResult`; nothing in `apps/` reads `result.claims` yet, Stories 8.16 and 8.17 and the eval suite are the first that could. Related, same root: the repair's claims are not used, yet they still have to pass the validator, so a repair whose rules would match but whose claims are malformed (two about one fact, an unknown value) is thrown away for the first draft with the note (Completion Notes; AC1 as written; no test pins it). Options: **(a)** as now, the ⚠️ comment is the contract, and Story 8.17 must not show or reuse a repaired draft's claims. **(b)** the returned repaired draft carries the first draft's claims (`result: { ...repaired.result, claims }`), so that `result.claims` is always what the verdict was about. **(c)** (b), and the repair's own claims are not validated either, since they are replaced: a repair is then never lost over a field nobody reads (needs a validator option and a line in RFC-009 Decision 5 step 5). **(d)** the returned repaired draft carries no claims. **Decided (Sidiar, 2026-12-31): (c).** The returned repaired draft carries the first draft's claims, and the repair's own are not validated: malformed, duplicate or missing claims never cost an otherwise valid repaired draft. Everything else about the repair is validated in full, and the first draft's claims as before.
+- [x] [Review][Decision] Questions 1, 4, 5 and 6 are recorded as answered by the owner; the review can find no answer to them — the commit's scope is the four review decisions, which cover Questions 2 and 3 only. It also wrote "**Answered 2026-12-31: the default stands.**" under Questions 1, 4, 5 and 6, changed the heading to "1 to 6 answered on 2026-12-31", the first review's paragraph to "(all answered 2026-12-31)" and the Change Log to "Questions 1 to 6 answered". No decision item, `.decision-log.md` entry or `deferred-work.md` line records an owner answer to those four. Only the owner knows whether they were answered. Options: **(a)** they were: nothing to change, this item is checked off. **(b)** they were not: the four lines go back to "default applied, not answered", with the heading, the first review's paragraph and the Change Log, and the questions stay open (none blocks a task, none contradicts a document). **Decided (Sidiar, 2026-12-31): (a).** The owner explicitly accepted the four defaults ("I accept all your defaults"); the "Answered 2026-12-31" records stand. Question 7 stays open, for Story 8.15.
 - [x] [Review][Patch] Story 8.18's acceptance criteria did not carry the id that answer 4(b) hands to it; only `deferred-work.md` did [docs/planning-artifacts/epics.md:2040]
 - [x] [Review][Patch] RFC-009's wire table listed the `refine` request without the id that Decision 4 of the same RFC now says it will carry [docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md:187]
 - [x] [Review][Patch] The `.decision-log.md` entry recorded three of the four answers; the `selfId` one, which amends its own D4, was missing [docs/specs/spec-describe-an-organism/.decision-log.md:255]
@@ -88,7 +88,7 @@ Three pure pieces in `@gol/designer` (the validator, the claim comparison, the D
 ### Forced decisions (made here so the dev agent does not have to)
 
 - **FD1 — The validator follows the two that exist.** `createDescribeValidator(context): (output: unknown) => DescribeVerdict` and `validateDescribeOutput(output, context)`, the shape of `createExplainValidator` (`validateExplainOutput.ts`), so the provider designer's `validate: (value) => Verdict` takes it in Story 8.15 without an adapter.
-  - `DescribeValidationContext = { checkRules: DescribeRuleChecks; refineDraft?: Pick<RefineInput['draft'], 'rules'>; selfId?: string | null }`. `refineDraft` present means the output answers a refine. `selfId` is the organism's own library id, absent for a draft that has none (owner decision, 2026-12-31).
+  - `DescribeValidationContext = { checkRules: DescribeRuleChecks; refineDraft?: Pick<RefineInput['draft'], 'rules'>; selfId?: string | null; firstDraftClaims?: readonly TraitClaim[] }`. `refineDraft` present means the output answers a refine. `selfId` is the organism's own library id, absent for a draft that has none (owner decision, 2026-12-31). `firstDraftClaims` present means the output answers a trait repair: they replace the output's own claims before the parse, so those are never looked at (owner decision, 2026-12-31).
   - `DescribeRuleChecks = (rules: SurvivalRules, selfId: string | null, only: readonly RuleWarningId[]) => RuleWarning[]`: received, never imported (`DESIGNER_RUNNER_BAN`, Story 8.11's FD10). The validator calls it with the context's `selfId`, `null` when absent, and `['unsatisfiable', 'notOwnCell']`, and still reads only those two ids from the answer, so a checker that ignores `only` gives the same verdict.
   - `DescribeVerdict = { ok: true; result: DescribeResult; candidate: Organism } | { ok: false; errors: string[] }`.
   - **The organism variant only.** It parses with `DescribeResultSchema`. A `{ kind: 'decline' }` fails here: the endpoint branches on a decline before it validates (Story 8.15), and the wire can carry none.
@@ -102,7 +102,7 @@ Three pure pieces in `@gol/designer` (the validator, the claim comparison, the D
   | 3 | name | blank after `trim()` (the Editor's Save gate requires one, `validateOrganismName`) |
   | 4 | rules | there are none |
   | 5 | summary | blank after `trim()` |
-  | 6 | claims | two claims name the same fact (`resultSchemas.ts` leaves this to this story) |
+  | 6 | claims | two claims name the same fact (`resultSchemas.ts` leaves this to this story). With `firstDraftClaims`, steps 1 and 6 see those and not the output's own |
   | 7 | `organismType` | any such condition in a describe; in a refine, a pattern that no `organismType` condition of `refineDraft.rules` holds |
   | 8 | numeric literals | a `neighborCount` or `occupantNeighborCount` literal above 8, or an `age` literal above 999 (both ends of a range) |
   | 9 | `checkRules` | a rule reported `unsatisfiable` or `notOwnCell` |
@@ -122,13 +122,13 @@ Three pure pieces in `@gol/designer` (the validator, the claim comparison, the D
   - Result: `{ outcome: 'ok'; result; promptVersion? } | { outcome: 'ok_mismatch'; result; mismatches; measured; repairOutcome?; retryAfterSeconds?; promptVersion? } | { outcome: DesignerFailureOutcome; retryAfterSeconds?; promptVersion? }`. `repairOutcome` is the failure outcome of the repair request when it had one, so that Story 8.17 can turn the triggers off on `budget_exhausted` (RFC-009 Decision 10).
   - The flow:
     1. `designer.describe(request, signal)`. A failure outcome is returned as it is.
-    2. Validate the result (`createDescribeValidator({ checkRules })`). Invalid: `invalid_output` (the pattern of Story 8.13's FD8: the client does not trust the wire).
+    2. Validate the result (`validateDescribeOutput` with `{ checkRules }`). Invalid, its claims included: `invalid_output` (the pattern of Story 8.13's FD8: the client does not trust the wire).
     3. No claims: `ok`. `measure` is not called.
     4. `measure(candidate, signal)`. `null` or a rejection: `timeout` when `now() >= deadlineAt`, else `unavailable`. No unmeasured draft is ever returned as `ok`.
     5. `compareClaims`. No mismatch: `ok`.
     6. The repair: `deadlineMs = Math.floor(deadlineAt - now())`. Below 1: no request; `ok_mismatch` with the first draft. Otherwise one `designer.describe({ ...request, deadlineMs, traitRepair: { draft: first, claims: first.claims, measured } }, signal)`. The port itself answers `timeout`, unsent, under its floor (`MIN_SEND_DEADLINE_MS.describe`).
-    7. A failure outcome, or a result the validator refuses: `ok_mismatch` with the **first** draft, its mismatches and measured traits.
-    8. The claims of the second pass are **the first draft's, all of them**: they come from the prompt, and the prompt has not changed. The claims the repaired draft returns are not used (owner decision, 2026-12-31; until then it was held to its own, plus those it dropped after a mismatch).
+    7. A failure outcome, or a result the validator refuses (with `firstDraftClaims`, so never for its own claims): `ok_mismatch` with the **first** draft, its mismatches and measured traits.
+    8. The claims of the second pass are **the first draft's, all of them**: they come from the prompt, and the prompt has not changed. The claims the repaired draft returns are neither used nor validated, and the draft handed back carries the first draft's (owner decisions, 2026-12-31; until then it was held to its own, plus those it dropped after a mismatch).
     9. `measure` the repaired candidate. `null` or a rejection: `ok_mismatch` with the first draft. No mismatch: `ok` with the repaired draft. A mismatch: `ok_mismatch` with the repaired draft, its mismatches and its measured traits.
   - `promptVersion` is the one of the response whose draft is returned. Every path resolves; a throw can only come from an injected dependency's bug.
 - **FD7 — The counts (AC8).**
@@ -144,7 +144,7 @@ Three pure pieces in `@gol/designer` (the validator, the claim comparison, the D
   | mismatch, repair fails or is invalid | 2 | 1 | `ok_mismatch`, first draft, `repairOutcome` when it failed |
   | mismatch, repair matches | 2 | 2 | `ok`, repaired draft |
   | mismatch, repair still mismatches | 2 | 2 | `ok_mismatch`, repaired draft |
-  | mismatch, repair dropped, changed or added a claim | 2 | 2 | by the measurement against the first draft's claims |
+  | mismatch, repair dropped, changed, added or malformed a claim | 2 | 2 | by the measurement against the first draft's claims, which the repaired draft carries |
   | mismatch, second measurement stopped | 2 | 2 | `ok_mismatch`, first draft |
 
   "Inside one 15 s deadline" is asserted with a scripted `now`: the repair's `deadlineMs` is the first request's less the time passed, and with a draft that claims `oscillation` and has an `occupantNeighborCount` rule the test still counts one `measure` call per pass (AC6).
@@ -238,7 +238,7 @@ Three pure pieces in `@gol/designer` (the validator, the claim comparison, the D
 ### Questions for Sidiar (1 to 6 answered on 2026-12-31; 7 is open, for Story 8.15)
 
 1. **The validator also refuses a blank name, an organism with no rules, and a literal the Editor refuses** (FD3 steps 3, 4, 8). The epic's list has none of the three. The alternative leaves them to the Editor, where the draft opens with Save blocked. **Answered 2026-12-31: the default stands.**
-2. **A dropped claim does not clear a mismatch** (FD6 step 8). The alternative compares the repaired draft's own claims only, so a repair that drops its claim is `ok` unmeasured. **Answered 2026-12-31: further than the default. The repaired draft is held to all of the first draft's claims, and its own are not used (review decision 1, option c).**
+2. **A dropped claim does not clear a mismatch** (FD6 step 8). The alternative compares the repaired draft's own claims only, so a repair that drops its claim is `ok` unmeasured. **Answered 2026-12-31: further than the default. The repaired draft is held to all of the first draft's claims, and its own are not used (review decision 1, option c). Follow-up review, same day: it also carries them, and its own are not validated.**
 3. **A measured `maxAge` at the run's horizon is a lower bound** (FD5). The alternative is equality, which stamps a correct long-lived draft `ok_mismatch`. **Answered 2026-12-31: the default stands, and `behaviour-facts.md` is amended (review decision 2, option a).**
 4. **A first measurement that cannot finish is `timeout` or `unavailable`, with no draft** (FD6 step 4). The alternative shows the valid, unmeasured draft with a note of its own, which the spec does not have. **Answered 2026-12-31: the default stands.**
 5. **A kept rule is matched by action and condition set, order ignored** (FD4). **Answered 2026-12-31: the default stands.**
@@ -274,6 +274,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 
   Both worst cases are still over the endpoint's 10 ms; the live figure and the factorisation are Story 8.15's.
 - 2026-12-31, the review decisions: `npm run ci:dev` exit 0 on the first run. The new tests failed before the change (6 in `@gol/designer`, 1 in `@gol/test-utils`).
+- 2026-12-31, the follow-up review's decisions: `npm run ci:dev` first stopped at lint (an unused variable in the new validator test, fixed); the second, full run: exit 0. The new and changed tests failed before the change (14 in `@gol/designer`, 2 in `@gol/test-utils`).
 
 ### Completion Notes List
 
@@ -287,10 +288,14 @@ Claude Opus 5.6 (claude-opus-5-6)
 - That the shadow check is skipped is shown by counting how often a Die rule's conditions are read, beside the pair of rules FD9 asks for.
 - In `packages/test-utils`, "grows" is measured on `createPhoenixOrganism`: the flood fills its grid early and measures `stable`.
 - ✅ Resolved the four review decisions (owner, 2026-12-31):
-  - A repaired draft is measured against the first draft's claims, all of them; its own are not used. They still have to be valid claims: a repair with two claims about one fact is refused by the validator as before.
+  - A repaired draft is measured against the first draft's claims, all of them; its own are not used (nor validated, since the follow-up below).
   - The horizon reading of `maxAge` is unchanged in code; `behaviour-facts.md` states it and its cost.
   - No code change for the mismatch with no time left; CAP-3, `failure-modes.md`, RFC-009 Decision 5, the epic and AC7 say "at most one" repair.
   - `DescribeValidationContext.selfId`, optional, goes to the rule checks. Nothing passes it yet: Story 8.18 does (`deferred-work.md`). `describeWithTraitCheck` never does, a new draft having no id.
+- ✅ Resolved the two decisions of the follow-up review (owner, 2026-12-31):
+  - A returned repaired draft carries the first draft's claims, and its own are not validated: `DescribeValidationContext.firstDraftClaims` replaces them before the parse. `describeWithTraitCheck` sets it for the repair only. The claims given are checked like any, since the endpoint will take them from a request.
+  - The wire schema is unchanged, so `httpDesigner` still refuses a repair whose claims are missing or malformed; the endpoint has to pass `firstDraftClaims` too. Handed to Story 8.15 (`deferred-work.md`, and its ACs in `epics.md`).
+  - Questions 1, 4, 5 and 6: explicitly accepted, no change.
 
 ### File List
 
@@ -330,6 +335,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - 2026-12-30: code review. Four patches applied (kept rules are not sent to the rule checks; `gte` in the Editor pin; a distinguishable repaired draft in the measured test; the `deferred-work.md` wording), one item deferred, four decisions left for the owner; status `in-progress`.
 - 2026-12-31: addressed code review findings, 4 decisions resolved; Questions 1 to 6 answered; status `review`.
 - 2026-12-31: follow-up review of the four decisions' commit. Seven patches applied (Story 8.18's AC and the RFC's wire table carry the refine's own id; the decision log has the fourth answer; RFC-009 Decision 5 step 2 and Decision 9 reworded; three comments; counts in two tests), two decisions left for the owner; status `in-progress`.
+- 2026-12-31: addressed the follow-up review, 2 decisions resolved (a repaired draft carries the first draft's claims and is not refused for its own; Questions 1, 4, 5 and 6 explicitly accepted); status `review`.
 
 Dev Model: opus   # architecture-shaping: picks `describeWithTraitCheck`'s result type and injected seams (measure, rule checks, clock) that Stories 8.15 and 8.17 build on, the record builder Stories 8.16–8.18 call, and extends the `StrategyAnalysis` contract
 Proposed lane gate: none

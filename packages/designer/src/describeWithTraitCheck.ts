@@ -5,7 +5,7 @@ import type { DescribeInput, DesignerAbortSignal, OrganismDesigner } from './org
 import type { DesignerFailureOutcome } from './outcomes';
 import type { DescribeResult } from './resultSchemas';
 import { compareClaims, type ClaimComparison, type TraitMismatch } from './traitClaims';
-import { createDescribeValidator, type DescribeRuleChecks } from './validateDescribeOutput';
+import { validateDescribeOutput, type DescribeRuleChecks } from './validateDescribeOutput';
 
 /**
  * Runs `FACT_RUN_PROTOCOL` on the organism ALONE, never the rival run: claims are about the solo run
@@ -31,8 +31,8 @@ export type DescribeWithTraitCheckRequest = Omit<DescribeInput, 'traitRepair'>;
  * `ok_mismatch` exists only here, never on the wire (RFC-009 Decision 4). `promptVersion` is that of
  * the response whose draft is returned or, with no draft, of the last response.
  *
- * ⚠️ A repaired draft's own `result.claims` were not checked: `mismatches` compares the first
- * draft's claims with what was measured on the draft returned, and `measured` holds those values.
+ * `result.claims` are always the first draft's, a repaired draft's too: they are what `mismatches`
+ * compares with `measured`, the values measured on the draft returned.
  */
 export type DescribeWithTraitCheckResult =
   | { outcome: 'ok'; result: DescribeResult; promptVersion?: string }
@@ -65,7 +65,6 @@ export async function describeWithTraitCheck(
   signal: DesignerAbortSignal,
 ): Promise<DescribeWithTraitCheckResult> {
   const deadlineAt = now() + request.deadlineMs;
-  const validate = createDescribeValidator({ checkRules });
 
   /** `null` when it could not be finished, for whatever reason. */
   async function measureClaims(
@@ -85,7 +84,7 @@ export async function describeWithTraitCheck(
   if (response.outcome !== 'ok') return response;
   const version = promptVersionOf(response);
   // The client trusts no response, not even one its own endpoint has validated.
-  const first = validate(response.result);
+  const first = validateDescribeOutput(response.result, { checkRules });
   if (!first.ok) return { outcome: 'invalid_output', ...version };
   if (first.result.claims.length === 0) return { outcome: 'ok', result: first.result, ...version };
 
@@ -116,11 +115,11 @@ export async function describeWithTraitCheck(
       ...(retryAfterSeconds !== undefined && { retryAfterSeconds }),
     };
   }
-  const repaired = validate(repair.result);
-  if (!repaired.ok) return firstDraft;
-
   // The first draft's claims again, never the repair's own: they come from the user's description,
   // which has not changed, and the repair was told what was measured and could just claim that.
+  const repaired = validateDescribeOutput(repair.result, { checkRules, firstDraftClaims: claims });
+  if (!repaired.ok) return firstDraft;
+
   const second = await measureClaims(repaired.candidate, claims);
   if (second === null) return firstDraft;
   const repairedDraft = { result: repaired.result, ...promptVersionOf(repair) };

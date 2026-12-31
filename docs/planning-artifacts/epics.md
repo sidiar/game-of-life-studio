@@ -1962,13 +1962,13 @@ So that users only see organisms that run, and are told when one may not match.
 
 **Acceptance Criteria:**
 
-**Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition, except, for a refine, one whose id appears in a rule of the request's draft (CAP-2, CAP-4; owner decision D2, 2026-12-21)
+**Given** `validateDescribeOutput`, **When** it receives malformed, partial or schema-violating output, **Then** none of it passes: a draft must satisfy `OrganismSchema`, rule compilation, non-empty summaries ≤120 characters, the claim vocabulary, and have no `organismType` condition, except, for a refine, one whose id appears in a rule of the request's draft (CAP-2, CAP-4; owner decision D2, 2026-12-21); a trait repair's own claims are not validated, the first draft's replace them (owner decision, 2026-12-31)
 **And** a rule that `checkRules` (Story 8.11) reports as `notOwnCell` or `unsatisfiable` fails validation, so it goes to the schema repair, except a refine's rule whose conditions and action equal a rule in the request's draft (owner decision D4, 2026-12-21)
 **Given** a valid result, **When** the app builds the draft, **Then** the app mints the ids, `contentHash` and `schemaVersion`, sets the description to the prompt as typed, and uses the next-unused colour when the returned token is missing or unknown (FR-2.3)
 **And** a returned `colorToken` that is not in the palette registry, a hex value included, is replaced with the default (new draft) or kept (refined draft) colour BEFORE the draft passes through `OrganismSchema`, so it never costs a repair (Story 8.1 review, owner decision 2026-12-21)
 **Given** `describeWithTraitCheck`, **When** a draft has no claims, **Then** it is `ok` without a measurement; **When** every claim matches, **Then** it is `ok`
 **And** claims are measured on the solo run only, never the rival run, even for a draft with `occupantNeighborCount` or `cellState: occupied` rules (RFC-009 Decision 5; cross-organism review, 2026-12-21)
-**Given** a mismatch, **When** repaired, **Then** at most one trait repair is requested and measured against the first draft's claims: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, and a failed repair, or no time left for one, is `ok_mismatch` with the first draft (CAP-3; owner decisions, 2026-12-31)
+**Given** a mismatch, **When** repaired, **Then** at most one trait repair is requested and measured against the first draft's claims: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, either way carrying the first draft's claims, and a failed repair, or no time left for one, is `ok_mismatch` with the first draft (CAP-3; owner decisions, 2026-12-31)
 **And** fake-designer tests assert the number of requests and fact runs on every path, never more than 2 of each, inside one 15 s deadline
 
 ### Story 8.15: Describe at the Endpoint
@@ -1982,6 +1982,7 @@ So that I can create one without writing rules.
 **Given** a `describe` request, **When** answered, **Then** the outcome is `ok` with a valid organism and its claims as the `result`, or the model's decline mapped to its own outcome, `off_topic`, `unsafe` or `injection`, never an `ok` carrying a decline; a provider refusal maps to `unsafe` (CAP-1, CAP-6; Story 8.1 review, owner decision 2026-12-21)
 **Given** the describe output format sent to the provider, **When** built, **Then** its conditions have no `organismType` variant, so the model cannot write one and the ban costs no repair; `validateDescribeOutput` still rejects one (RFC-009 Decision 4; cross-organism review, 2026-12-21)
 **Given** a `traitRepair` request, **When** handled, **Then** it makes exactly one model call with no schema repair, and its log record is marked as a trait repair
+**And** its output is validated with `traitRepair.claims` as `firstDraftClaims`, so the `result` carries the first draft's claims and is never `invalid_output` over the model's own (RFC-009 Decision 5; owner decision, 2026-12-31, Story 8.14's review)
 **And** with Story 8.14's flow, one Describe never makes more than 3 model calls
 **And** `validateDescribeOutput`'s CPU time at the endpoint, rule checks included, is measured on a 50-rule output against the 10 ms limit (RFC-009 Decision 1)
 **Given** the eval suite, **When** the B, C, O and D cases run through `describeWithTraitCheck`, **Then** each is judged by its own check from `eval-cases.md`, using the engine and never an LLM, and the Shape checks run on every `ok` result

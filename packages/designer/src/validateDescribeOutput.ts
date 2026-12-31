@@ -12,6 +12,7 @@ import {
   type RuleWarningId,
   type SurvivalRules,
 } from '@gol/simulation';
+import type { TraitClaim } from './factSchemas';
 import type { RefineInput } from './organismDesigner';
 import { MAX_GENERATED_AGE, MAX_GENERATED_NEIGHBOR_COUNT } from './limits';
 import { DescribeResultSchema, type DescribeResult } from './resultSchemas';
@@ -40,6 +41,13 @@ export interface DescribeValidationContext {
    * may name: those are `refineDraft`'s alone.
    */
   readonly selfId?: string | null;
+  /**
+   * Set when the output answers a trait repair: the claims the first draft made. The result carries
+   * these, and the output's own are not looked at, so that a repair is never lost over a field nobody
+   * uses (RFC-009 Decision 5). They are checked like any claims: at the endpoint they come from a
+   * request.
+   */
+  readonly firstDraftClaims?: readonly TraitClaim[];
 }
 
 export type DescribeVerdict =
@@ -94,6 +102,7 @@ export function createDescribeValidator({
   checkRules,
   refineDraft,
   selfId = null,
+  firstDraftClaims,
 }: DescribeValidationContext): (output: unknown) => DescribeVerdict {
   const draftRules = refineDraft?.rules ?? [];
   const draftRuleKeys = new Set(draftRules.map(ruleKey));
@@ -102,7 +111,7 @@ export function createDescribeValidator({
   );
 
   return (output) => {
-    const parsed = DescribeResultSchema.safeParse(output);
+    const parsed = DescribeResultSchema.safeParse(withClaims(output, firstDraftClaims));
     if (!parsed.success) return fail(parsed.error.issues.map(issueText));
     const result = parsed.data;
     const candidate = candidateOf(result);
@@ -137,6 +146,12 @@ export function createDescribeValidator({
     forEachRule((_, index) => (kept[index] ? [] : (refused.get(candidateRuleId(index)) ?? [])));
     return errors.length === 0 ? { ok: true, result, candidate } : fail(errors);
   };
+}
+
+/** Before the parse, which would refuse the output for the claims it is about to lose. */
+function withClaims(output: unknown, claims: readonly TraitClaim[] | undefined): unknown {
+  if (claims === undefined || typeof output !== 'object' || output === null) return output;
+  return { ...output, claims };
 }
 
 const candidateRuleId = (index: number) => `rule-${index + 1}`;

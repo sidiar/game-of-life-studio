@@ -267,6 +267,44 @@ it('refuses two claims about one fact', () => {
   expect(errorsOf(organismWith({ claims: claims.slice(0, 2) }))).toEqual([]);
 });
 
+describe("the first draft's claims, for a trait repair (`firstDraftClaims`)", () => {
+  const firstDraftClaims: DescribeResult['claims'] = [{ fact: 'maxAge', value: 4 }];
+  const validate = createDescribeValidator({ checkRules: realChecks, firstDraftClaims });
+  const unclaimed: Partial<DescribeResult> = organismWith();
+  delete unclaimed.claims;
+
+  it.each<[string, unknown]>([
+    ['valid', organismWith()],
+    ['two about one fact', { ...unclaimed, claims: [...firstDraftClaims, ...firstDraftClaims] }],
+    ['malformed', { ...unclaimed, claims: [{ fact: 'mood', value: 'glad' }] }],
+    ['missing', unclaimed],
+  ])("replace the output's own, which are not looked at: %s", (_, output) => {
+    expect(validate(output)).toMatchObject({
+      ok: true,
+      result: { ...unclaimed, claims: firstDraftClaims },
+    });
+  });
+
+  it('change nothing else that is checked', () => {
+    const verdict = validate({ ...unclaimed, name: ' ', rules: [rule('born', onCellsOf('prey'))] });
+    expect(verdict).toEqual({
+      ok: false,
+      errors: ['the name is blank', 'rule 1: an organismType condition names "prey": leave it out'],
+    });
+  });
+
+  it.each([undefined, null, 'an organism', [], {}])('do not make an organism of %j', (output) => {
+    expect(validate(output).ok).toBe(false);
+  });
+
+  it('are validated themselves: the endpoint takes them from a request', () => {
+    const twice = [...firstDraftClaims, ...firstDraftClaims];
+    expect(
+      validateDescribeOutput(unclaimed, { checkRules: realChecks, firstDraftClaims: twice }),
+    ).toEqual({ ok: false, errors: ['there is more than one claim about maxAge'] });
+  });
+});
+
 describe('organismType (D2)', () => {
   const hunting = rule('born', onCellsOf('prey'));
 

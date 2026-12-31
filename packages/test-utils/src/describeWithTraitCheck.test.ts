@@ -196,15 +196,23 @@ describe('describeWithTraitCheck, measured (AC8)', () => {
     const still = await run([ok(wrong()), ok(again)]);
     expect(still.result).toEqual({ ...firstDraft(), result: again });
     expect(still.counts).toEqual([2, 2]);
-    const silent = describeResultFrom(createStatueOrganism());
+    const silent = { ...again, claims: [] };
     const dropped = await run([ok(wrong()), ok(silent)]);
-    expect(dropped.result).toEqual({ ...firstDraft(), result: silent });
+    expect(dropped.result).toEqual({ ...firstDraft(), result: again });
     expect(dropped.counts).toEqual([2, 2]);
     // It claims what was measured, which the repair request told it.
-    const echo = describeResultFrom(createStatueOrganism(), [trendOf(statue)]);
+    const echo = { ...again, claims: [trendOf(statue)] };
     const echoed = await run([ok(wrong()), ok(echo)]);
-    expect(echoed.result).toEqual({ ...firstDraft(), result: echo });
+    expect(echoed.result).toEqual({ ...firstDraft(), result: again });
     expect(echoed.counts).toEqual([2, 2]);
+  });
+
+  it('2 requests, 2 runs: the repair matches, whatever it claims itself', async () => {
+    const claims = [trendOf(statue), trendOf(phoenix)];
+    const muddled = describeResultFrom(createPhoenixOrganism(), claims);
+    const { result, counts } = await run([ok(wrong()), ok(muddled)]);
+    expect(result).toEqual(ok(right()));
+    expect(counts).toEqual([2, 2]);
   });
 
   it('2 requests, 2 runs: the second measurement is stopped', async () => {
