@@ -4,7 +4,7 @@ baseline_commit: 82cb1be
 
 # Story 8.15: Describe at the Endpoint
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -78,12 +78,12 @@ Epic context (epics.md, Epic 8): fifteenth of 18 stories, second of the Describe
   - [x] 8.2 Full runs of `--cases B,C,O,D` until three consecutive passes at one commit, or the budget ends. Every report is kept.
   - [x] 8.3 `describe@1`'s `maxTokens`, `callTimeoutMs` and `minCallMs` checked against the reports; the nearest-rank p95 of the whole-Describe latency over the three counting runs, against 15 s.
   - [x] 8.4 Record: each run's file, commit, verdict, schema repairs, trait repairs, tokens, cost, slowest Describe, largest output; total paid requests and calls; one `ok` result that holds a `range` condition (`deferred-work.md`, "has not round-tripped a real organism"); the pin's state.
-- [ ] **Task 9 — The live CPU run** (AC: 6) — FD13, on the final code of Task 8. **Only with the relayed approval.**
+- [x] **Task 9 — The live CPU run** (AC: 6) — FD13, on the final code of Task 8. **Only with the relayed approval.**
   - [x] 9.1 The four bodies, Story 8.12's method.
   - [x] 9.2 **Always:** `npm run deploy:dev`, the smoke, the `script-settings` re-read, no tail left, captures and `wrangler.measure.jsonc` deleted. Then the verdict.
-  - [ ] 9.3 One paid `describe` request through the deployed development Worker, the ops summary read before and after.
+  - [x] 9.3 One paid `describe` request through the deployed development Worker, the ops summary read before and after.
   - [x] 9.4 README checklist rows and figures; RFC-009 Decision 1's sentence on Story 8.15's measurement, with the figures.
-- [ ] **Task 10 — Close.** `npm run ci:dev` again if code changed after 6.2; the readings of "Readings this story adds" listed for the PR as implemented; File List; status `review`.
+- [x] **Task 10 — Close.** `npm run ci:dev` again if code changed after 6.2; the readings of "Readings this story adds" listed for the PR as implemented; File List; status `review`.
 
 ## Dev Notes
 
@@ -411,7 +411,11 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Completion Notes List
 
 - Ultimate context engine analysis completed - comprehensive developer guide created
-- **⚠️ For Sidiar, open at the end of this session (2026-12-31):** (1) the `describe@1` pin awaits your confirmation; (2) the three `describe` bodies run over 10 ms of CPU at P99 (14, 22 and 25 ms) with no `exceededCpu`: accept them on the terms of Story 8.4's body B and Story 8.12's A and D, or not; (3) the B9 / O1 departure from FD10, below; (4) Task 9.3 is not done.
+- **⚠️ Four decisions for Sidiar (2026-12-31), none taken here:**
+  1. **The `describe@1` pin**, on reports `2026-12-31-1`, `-2` and `-3`: awaiting your confirmation.
+  2. **The CPU of the three `describe` bodies**, over 10 ms at P99 (14, 22 and 25 ms) with no `exceededCpu`: accepted or not on the terms of Story 8.4's body B and Story 8.12's A and D (Question 4).
+  3. **The departure from FD10 on B9 / O1** ("gone" is said of the cell, not of the square), described below. It changes no verdict of the three runs.
+  4. **May the Worker import the rule checks** (Question 1)? Built as the narrow exception, one module and two names.
 - **Approval (Question 2):** the orchestrator relayed Sidiar's "yes, I approve" on 2026-12-31 for Tasks 8 and 9 within this story's limits: 10 eval runs with a 5.00 USD stop, 1 format check, 2 live `describe` requests, 5 development deploys with the restore.
 - **Departure from FD10, for Sidiar's reading: B9's and O1's "gone the next generation".** FD10 says the square "is not the organism's at the next generation". Read so, a right Die rule beside "born with three neighbours" fails: the three phases let the Born rule fill the square in the very step the Die rule emptied it (five rivals and three of its own around it). Found on a hand-made draft in the unit tests, before any paid run. The check asks that the *cell* is gone: held on both sides of the step with an age above 0, as FD10's own B6 row defines a survivor. `eval-cases.md` says "every cell with ≥ 5 rival neighbours is gone". What the literal reading would have said of the paid drafts is with Task 8's record.
 - FD7: `areValidClaims` parses each claim with `TraitClaimSchema` and checks count and uniqueness itself, because `TraitClaimsSchema` is not exported by `@gol/designer` and that package is not touched here. A table test holds it against the validator.
@@ -463,9 +467,9 @@ Claude Opus 5.6 (claude-opus-5-6)
   - **Where the time goes (local, Node, warm: shares only, on `describe-worst`).** The validator with the parse of the answer's text and the converter 8.2 ms, of which the two rule checks 3.1; the SDK's call 1.7; the message's byte count 0.1; the shape check and the message build under 0.02 each. The validator is about four fifths. The same script timed the output schema's parse, with the converter, at 2.5 ms.
   - **The restore.** `npm run deploy:dev` → `8095cc32-c6b4-48b5-9b63-ae683937a6db` (11:52:42 UTC), 100% of traffic. The first read-backs, at 11:55:00, all failed on DNS: the Mac was changing networks. The last sample was in at 11:52:32, so no sample was touched by it. Read again from 11:55:53: status `available`; `script-settings`: invocation logs off, traces off, no tail consumer, Logpush off; the four limit variables and the throttle at their committed values; the live script holds neither the recorded answer nor the placeholder key; a query string is a 400; with a fresh visitor id, ten `refine` requests `unavailable` (no model call) and the eleventh `rate_limited`. No tail left; captures and `wrangler.measure.jsonc` deleted.
   - **State written:** spend unchanged (47,108 micro-USD before and after). Counts: `describe@1` `ok` 0 → 363, `names@1` `ok` 1,137 → 1,258, model calls 1,500 → 1,984 (read before the smoke's ten).
-  - **Not done: 9.3**, the one paid `describe` request through the development Worker, with the ops summary before and after. The orchestrator stopped live work when the Mac had to change networks, on Sidiar's leaving. It needs no deploy; 0 of its 2 requests are used.
-  - **Used of the approved limits:** 3 of 10 eval runs, 0.612 of 5.00 USD, 1 of 1 format check, 0 of 2 live requests, 5 of 5 development deploys (4 bodies and the restore). A further deploy needs a new approval.
-- **Task 10 is open:** it waits for 9.3. The "Readings this story adds" stand as the story lists them, but for reading 5's neighbour: B9 / O1 ask that the cell, not the square, is gone.
+  - **9.3, the live request (11:57 UTC):** B1's prompt and the palette, a fresh visitor id, to `8095cc32-…`: HTTP 200, `ok`, `describe@1`, 2.6 s, Conway's two rules with `neighborCount range [2,3]` and no claim. The summary before and after: `describe@1` `ok` 363 → 364, model calls 1,984 → 1,985, spend 47,108 → 58,726 micro-USD (11,618), 4,674 input and 227 output tokens, nothing left reserved. No second request was needed. It was sent after the network change, in a second session of the same day.
+  - **Used of the approved limits:** 3 of 10 eval runs, 0.623 of 5.00 USD, 1 of 1 format check, 1 of 2 live requests, 5 of 5 development deploys (4 bodies and the restore). A further deploy needs a new approval.
+- **Task 10.** No code changed after 6.2's green `ci:dev`; the later commits are docs, on which `spec:check` and lint pass. The readings for the PR are the eight of "Readings this story adds", as implemented, and one more: 9. B9 and O1 ask that the cell beside five or more rivals is gone; a cell born on the same square in the same step is a new one.
 
 ### File List
 
@@ -535,6 +539,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Change Log
 
 - 2026-12-31: Tasks 1 to 8, 9.1, 9.2 and 9.4 done; 9.3 (one live request) and Task 10 open; status `in-progress`.
+- 2026-12-31: 9.3 done (`ok`); story closed, four decisions left for Sidiar; status `review`.
 
 Dev Model: opus   # architecture-shaping: picks the Worker's one rule-check import, the decline arm of the prompt runner and the engine-judged Describe case harness that Story 8.18's refine and R cases build on, and reshapes the rule checks' subject test in `@gol/simulation`
 Proposed lane gate: none
