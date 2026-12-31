@@ -79,10 +79,10 @@ Epic context (epics.md, Epic 8): fifteenth of 18 stories, second of the Describe
   - [x] 8.3 `describe@1`'s `maxTokens`, `callTimeoutMs` and `minCallMs` checked against the reports; the nearest-rank p95 of the whole-Describe latency over the three counting runs, against 15 s.
   - [x] 8.4 Record: each run's file, commit, verdict, schema repairs, trait repairs, tokens, cost, slowest Describe, largest output; total paid requests and calls; one `ok` result that holds a `range` condition (`deferred-work.md`, "has not round-tripped a real organism"); the pin's state.
 - [ ] **Task 9 — The live CPU run** (AC: 6) — FD13, on the final code of Task 8. **Only with the relayed approval.**
-  - [ ] 9.1 The four bodies, Story 8.12's method.
-  - [ ] 9.2 **Always:** `npm run deploy:dev`, the smoke, the `script-settings` re-read, no tail left, captures and `wrangler.measure.jsonc` deleted. Then the verdict.
+  - [x] 9.1 The four bodies, Story 8.12's method.
+  - [x] 9.2 **Always:** `npm run deploy:dev`, the smoke, the `script-settings` re-read, no tail left, captures and `wrangler.measure.jsonc` deleted. Then the verdict.
   - [ ] 9.3 One paid `describe` request through the deployed development Worker, the ops summary read before and after.
-  - [ ] 9.4 README checklist rows and figures; RFC-009 Decision 1's sentence on Story 8.15's measurement, with the figures.
+  - [x] 9.4 README checklist rows and figures; RFC-009 Decision 1's sentence on Story 8.15's measurement, with the figures.
 - [ ] **Task 10 — Close.** `npm run ci:dev` again if code changed after 6.2; the readings of "Readings this story adds" listed for the PR as implemented; File List; status `review`.
 
 ## Dev Notes
@@ -411,6 +411,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 ### Completion Notes List
 
 - Ultimate context engine analysis completed - comprehensive developer guide created
+- **⚠️ For Sidiar, open at the end of this session (2026-12-31):** (1) the `describe@1` pin awaits your confirmation; (2) the three `describe` bodies run over 10 ms of CPU at P99 (14, 22 and 25 ms) with no `exceededCpu`: accept them on the terms of Story 8.4's body B and Story 8.12's A and D, or not; (3) the B9 / O1 departure from FD10, below; (4) Task 9.3 is not done.
 - **Approval (Question 2):** the orchestrator relayed Sidiar's "yes, I approve" on 2026-12-31 for Tasks 8 and 9 within this story's limits: 10 eval runs with a 5.00 USD stop, 1 format check, 2 live `describe` requests, 5 development deploys with the restore.
 - **Departure from FD10, for Sidiar's reading: B9's and O1's "gone the next generation".** FD10 says the square "is not the organism's at the next generation". Read so, a right Die rule beside "born with three neighbours" fails: the three phases let the Born rule fill the square in the very step the Die rule emptied it (five rivals and three of its own around it). Found on a hand-made draft in the unit tests, before any paid run. The check asks that the *cell* is gone: held on both sides of the step with an age above 0, as FD10's own B6 row defines a survivor. `eval-cases.md` says "every cell with ≥ 5 rival neighbours is gone". What the literal reading would have said of the paid drafts is with Task 8's record.
 - FD7: `areValidClaims` parses each claim with `TraitClaimSchema` and checks count and uniqueness itself, because `TraitClaimsSchema` is not exported by `@gol/designer` and that package is not touched here. A table test holds it against the validator.
@@ -449,7 +450,91 @@ Claude Opus 5.6 (claude-opus-5-6)
   - `deferred-work.md`, "has not round-tripped a real organism": report 1, B1, `ok` with `neighborCount range [2,3]` on its Survive rule.
   - For Sidiar's reading of the prose: O1's name is "Classic Victim" in all three, which echoes the name the prompt used (the summaries say "another organism"); B9 dies at 5 or more rivals where O1 dies at 3; B1's organism is named "Conway's Game of Life"; B10's name and summaries are in Spanish.
 
+- **Task 9, the CPU run (2026-12-31, development only).** Version before it: `80b0ae29-aaec-42b5-a9cf-dcd601e85f62` (Story 8.12's). Method as FD13: five limits raised in the gitignored `wrangler.measure.jsonc`, a fresh deploy per body, the tail connected first, 125 s of waiting, 1 cold + 120 paced at 1 per second.
+
+    | Body (version) | Warm events | Answers | Cold | P50 | P90 | P99 | Max | Warm over 10 ms |
+    |---|---:|---|---:|---:|---:|---:|---:|---:|
+    | `describe-plain` (`e5536e34-…`) | 120 of 120 | 121 `ok` | 53 | 5 | 8 | **14** | 14 | 6 |
+    | `describe-worst` (`1df1728a-…`) | 120 of 120 | 121 `ok` | 58 | 10 | 14 | **22** | 25 | 43 |
+    | `repair-worst` (`5172a705-…`) | 120 of 120 | 121 `ok` | 44 | 11 | 15 | **25** | 27 | 71 |
+    | `small` (`14fc379b-…`) | 120 of 120 | 121 `ok` | 20 | 2 | 3 | 4 | 5 | 0 |
+
+    Milliseconds; no event of any body was `exceededCpu`, and all events were of the body's own version. The Durable Object's events, apart: P99 at most 2, max 4. `small` had a P99 of 9 in Story 8.12's run, so this was a faster day.
+  - **Where the time goes (local, Node, warm: shares only, on `describe-worst`).** The validator with the parse of the answer's text and the converter 8.2 ms, of which the two rule checks 3.1; the SDK's call 1.7; the message's byte count 0.1; the shape check and the message build under 0.02 each. The validator is about four fifths. The same script timed the output schema's parse, with the converter, at 2.5 ms.
+  - **The restore.** `npm run deploy:dev` → `8095cc32-c6b4-48b5-9b63-ae683937a6db` (11:52:42 UTC), 100% of traffic. The first read-backs, at 11:55:00, all failed on DNS: the Mac was changing networks. The last sample was in at 11:52:32, so no sample was touched by it. Read again from 11:55:53: status `available`; `script-settings`: invocation logs off, traces off, no tail consumer, Logpush off; the four limit variables and the throttle at their committed values; the live script holds neither the recorded answer nor the placeholder key; a query string is a 400; with a fresh visitor id, ten `refine` requests `unavailable` (no model call) and the eleventh `rate_limited`. No tail left; captures and `wrangler.measure.jsonc` deleted.
+  - **State written:** spend unchanged (47,108 micro-USD before and after). Counts: `describe@1` `ok` 0 → 363, `names@1` `ok` 1,137 → 1,258, model calls 1,500 → 1,984 (read before the smoke's ten).
+  - **Not done: 9.3**, the one paid `describe` request through the development Worker, with the ops summary before and after. The orchestrator stopped live work when the Mac had to change networks, on Sidiar's leaving. It needs no deploy; 0 of its 2 requests are used.
+  - **Used of the approved limits:** 3 of 10 eval runs, 0.612 of 5.00 USD, 1 of 1 format check, 0 of 2 live requests, 5 of 5 development deploys (4 bodies and the restore). A further deploy needs a new approval.
+- **Task 10 is open:** it waits for 9.3. The "Readings this story adds" stand as the story lists them, but for reading 5's neighbour: B9 / O1 ask that the cell, not the square, is gone.
+
 ### File List
+
+- `apps/designer-endpoint/eval/args.test.ts`
+- `apps/designer-endpoint/eval/cases/catalogue.test.ts`
+- `apps/designer-endpoint/eval/cases/catalogue.ts`
+- `apps/designer-endpoint/eval/cases/describe.test.ts` (new)
+- `apps/designer-endpoint/eval/cases/describe.ts` (new)
+- `apps/designer-endpoint/eval/cases/group.ts`
+- `apps/designer-endpoint/eval/engine.test.ts` (new)
+- `apps/designer-endpoint/eval/engine.ts` (new)
+- `apps/designer-endpoint/eval/fixtures.test.ts`
+- `apps/designer-endpoint/eval/fixtures/describe.ts` (new)
+- `apps/designer-endpoint/eval/report.test.ts`
+- `apps/designer-endpoint/eval/report.ts`
+- `apps/designer-endpoint/eval/run.test.ts`
+- `apps/designer-endpoint/eval/runner.test.ts`
+- `apps/designer-endpoint/eval/runner.ts`
+- `apps/designer-endpoint/measure/entry.test.ts`
+- `apps/designer-endpoint/measure/recordedAnswer.ts`
+- `apps/designer-endpoint/package.json`
+- `apps/designer-endpoint/README.md`
+- `apps/designer-endpoint/scripts/checkOutputSchemas.ts`
+- `apps/designer-endpoint/scripts/sendCapBodies.ts`
+- `apps/designer-endpoint/src/handleRequest.test.ts`
+- `apps/designer-endpoint/src/handleRequestLimits.test.ts`
+- `apps/designer-endpoint/src/prompts/active.ts`
+- `apps/designer-endpoint/src/prompts/contentHash.ts`
+- `apps/designer-endpoint/src/prompts/describe1.test.ts` (new)
+- `apps/designer-endpoint/src/prompts/describe1.ts` (new)
+- `apps/designer-endpoint/src/prompts/explain1.test.ts`
+- `apps/designer-endpoint/src/prompts/released.test.ts`
+- `apps/designer-endpoint/src/prompts/released.ts`
+- `apps/designer-endpoint/src/provider/describeRuleChecks.test.ts` (new)
+- `apps/designer-endpoint/src/provider/describeRuleChecks.ts` (new)
+- `apps/designer-endpoint/src/provider/modelCall.test.ts`
+- `apps/designer-endpoint/src/provider/modelCall.ts`
+- `apps/designer-endpoint/src/provider/outputFormats.test.ts`
+- `apps/designer-endpoint/src/provider/outputFormats.ts`
+- `apps/designer-endpoint/src/provider/providerDesigner.test.ts`
+- `apps/designer-endpoint/src/provider/providerDesigner.ts`
+- `apps/designer-endpoint/src/requestLog.test.ts`
+- `apps/designer-endpoint/src/requestShape.test.ts`
+- `apps/designer-endpoint/src/requestShape.ts`
+- `apps/designer-endpoint/test/capBodies.ts`
+- `apps/designer-endpoint/test/importGraph.test.ts`
+- `apps/designer-endpoint/test/importWalk.ts`
+- `apps/designer-endpoint/test/providerShape.ts` (new)
+- `apps/designer-endpoint/test/scriptedFetch.ts`
+- `apps/web/lib/designer/designerTimeouts.ts`
+- `docs/implementation-artifacts/8-15-describe-at-the-endpoint.md` (new)
+- `docs/implementation-artifacts/deferred-work.md`
+- `docs/implementation-artifacts/eval-reports/describe@1/2026-12-31-1.md` (new)
+- `docs/implementation-artifacts/eval-reports/describe@1/2026-12-31-2.md` (new)
+- `docs/implementation-artifacts/eval-reports/describe@1/2026-12-31-3.md` (new)
+- `docs/implementation-artifacts/sprint-status.yaml`
+- `docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md`
+- `docs/project-context.md`
+- `eslint.config.mjs`
+- `package-lock.json`
+- `packages/simulation/src/facts/ruleChecks.ts`
+- `packages/simulation/src/gol/ruleSubjects.test.ts`
+- `packages/simulation/src/gol/ruleSubjects.ts`
+- `packages/simulation/src/strategy/threePhaseRuleChecks.ts`
+- `scripts/check-engine-boundary.mjs`
+
+### Change Log
+
+- 2026-12-31: Tasks 1 to 8, 9.1, 9.2 and 9.4 done; 9.3 (one live request) and Task 10 open; status `in-progress`.
 
 Dev Model: opus   # architecture-shaping: picks the Worker's one rule-check import, the decline arm of the prompt runner and the engine-judged Describe case harness that Story 8.18's refine and R cases build on, and reshapes the rule checks' subject test in `@gol/simulation`
 Proposed lane gate: none
