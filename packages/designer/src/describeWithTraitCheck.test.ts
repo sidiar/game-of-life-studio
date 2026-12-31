@@ -297,10 +297,11 @@ describe('the trait repair', () => {
 
   it('that breaks a claim the first draft met is ok_mismatch', async () => {
     const lasting = { fact: 'maxAge', value: { atLeast: 7 } } as const;
-    const { result } = await run({
+    const { result, counts } = await run({
       answers: [ok(draft('First', GROWS, lasting)), ok(REPAIRED)],
       facts: [FACTS, { ...GROWING, maxAge: 2 }],
     });
+    expect(counts).toEqual([2, 2]);
     expect(result).toEqual({
       outcome: 'ok_mismatch',
       result: REPAIRED,
@@ -311,8 +312,12 @@ describe('the trait repair', () => {
 
   it('is not held to a claim only it makes', async () => {
     const eager = draft('Eager', GROWS, { fact: 'maxAge', value: 3 });
-    const { result } = await run({ answers: [ok(FIRST), ok(eager)], facts: [FACTS, GROWING] });
+    const { result, counts } = await run({
+      answers: [ok(FIRST), ok(eager)],
+      facts: [FACTS, GROWING],
+    });
     expect(result).toEqual(ok(eager));
+    expect(counts).toEqual([2, 2]);
   });
 });
 

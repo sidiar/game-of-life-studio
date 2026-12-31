@@ -59,9 +59,9 @@ export function compareClaims(
 /**
  * ⚠️ A plain age equal to the run's length is a lower bound, not an age at which cells die: the run
  * ended and the cell did not. Read literally, "cells live 500 cycles" would be a mismatch that no
- * repair can fix. The accepted cost: a claim above the run's length cannot be disproved here, not
- * even "cells die at exactly 500" (owner decision, 2026-12-31). This is the one place that looks inside a fact value instead of comparing
- * canonical forms.
+ * repair can fix. The accepted cost: against such a measurement a claim above the run's length
+ * cannot be disproved, not even "cells die at exactly 500" (owner decision, 2026-12-31). This is the
+ * one place that looks inside a fact value instead of comparing canonical forms.
  */
 function maxAgeMatches(claimed: MaxAgeValue, measured: MaxAgeValue, generations: number): boolean {
   if (measured === generations) {

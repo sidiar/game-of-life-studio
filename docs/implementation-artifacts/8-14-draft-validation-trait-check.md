@@ -4,7 +4,7 @@ baseline_commit: 76ae1f9
 
 # Story 8.14: Draft Validation & Trait Check
 
-Status: review
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -66,6 +66,18 @@ Code review of 2026-12-30 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter, Acc
 - [x] [Review][Patch] "the repair still does not match" scripted the same draft twice, so it could not tell the repaired draft from the first [packages/test-utils/src/describeWithTraitCheck.test.ts:194]
 - [x] [Review][Patch] `deferred-work.md` called the `maxAge` horizon reading "✅ Settled" while asking for the owner's confirmation in the same sentence [docs/implementation-artifacts/deferred-work.md:4214]
 - [x] [Review][Defer] The narrowed rule checks are further over 10 ms than Task 6.1's three outputs show [packages/designer/src/validateDescribeOutput.ts:128] — deferred, Story 8.15's by FD9
+
+Follow-up review of 2026-12-31 (Claude Fable 5.2; Blind Hunter, Edge Case Hunter, Acceptance Auditor; diff `16bf4cf..a659c7d`, `review_mode` full). The four answers are implemented as given in the code. 2 `decision-needed`, 7 `patch` (all applied), 0 `defer`, 14 dismissed. `npm run ci:dev` exit 0 after the patches.
+
+- [ ] [Review][Decision] A repaired draft is returned with its own claims, which nothing checked — `describeWithTraitCheck.ts:126` returns `result: repaired.result`. Answer 1(c) settles the verdict (the first draft's claims), not what the returned draft carries. So an `ok` draft can hold a claim its own measurement contradicts (test "is not held to a claim only it makes": claims `maxAge: 3`, measured `{ atLeast: 7 }`, `ok`), and an `ok_mismatch` can hold `result.claims` that disagree with `mismatches[].claimed` in the same object (the echo test: claims `stable`, mismatch says `grows` was claimed). Today the only guard is the ⚠️ on `DescribeWithTraitCheckResult`; nothing in `apps/` reads `result.claims` yet, Stories 8.16 and 8.17 and the eval suite are the first that could. Related, same root: the repair's claims are not used, yet they still have to pass the validator, so a repair whose rules would match but whose claims are malformed (two about one fact, an unknown value) is thrown away for the first draft with the note (Completion Notes; AC1 as written; no test pins it). Options: **(a)** as now, the ⚠️ comment is the contract, and Story 8.17 must not show or reuse a repaired draft's claims. **(b)** the returned repaired draft carries the first draft's claims (`result: { ...repaired.result, claims }`), so that `result.claims` is always what the verdict was about. **(c)** (b), and the repair's own claims are not validated either, since they are replaced: a repair is then never lost over a field nobody reads (needs a validator option and a line in RFC-009 Decision 5 step 5). **(d)** the returned repaired draft carries no claims.
+- [ ] [Review][Decision] Questions 1, 4, 5 and 6 are recorded as answered by the owner; the review can find no answer to them — the commit's scope is the four review decisions, which cover Questions 2 and 3 only. It also wrote "**Answered 2026-12-31: the default stands.**" under Questions 1, 4, 5 and 6, changed the heading to "1 to 6 answered on 2026-12-31", the first review's paragraph to "(all answered 2026-12-31)" and the Change Log to "Questions 1 to 6 answered". No decision item, `.decision-log.md` entry or `deferred-work.md` line records an owner answer to those four. Only the owner knows whether they were answered. Options: **(a)** they were: nothing to change, this item is checked off. **(b)** they were not: the four lines go back to "default applied, not answered", with the heading, the first review's paragraph and the Change Log, and the questions stay open (none blocks a task, none contradicts a document).
+- [x] [Review][Patch] Story 8.18's acceptance criteria did not carry the id that answer 4(b) hands to it; only `deferred-work.md` did [docs/planning-artifacts/epics.md:2040]
+- [x] [Review][Patch] RFC-009's wire table listed the `refine` request without the id that Decision 4 of the same RFC now says it will carry [docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md:187]
+- [x] [Review][Patch] The `.decision-log.md` entry recorded three of the four answers; the `selfId` one, which amends its own D4, was missing [docs/specs/spec-describe-an-organism/.decision-log.md:255]
+- [x] [Review][Patch] RFC-009 Decision 5 step 2 still paraphrased CAP-3 as "an unclaimed trait is never compared", and said "the draft" where steps 4 and 5 say "the first draft" [docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md:253]
+- [x] [Review][Patch] RFC-009 Decision 9 read every `ai/mismatch/describe` as a repair that did not help; with no time left none is sent [docs/planning-artifacts/rfcs/RFC-009-llm-designer-endpoint.md:354]
+- [x] [Review][Patch] Three comments said other than the code: the `maxAge` cost without "against such a measurement" (and one line over the wrap), "`ok` only when everything … was measured on it" for "matches", and `mismatches` and `measured` "about the first draft's" [packages/designer/src/traitClaims.ts:62, packages/designer/src/describeWithTraitCheck.ts:34]
+- [x] [Review][Patch] Two of the new repair tests asserted no request and run counts (AC8, "on every path") [packages/designer/src/describeWithTraitCheck.test.ts:298]
 
 ## Dev Notes
 
@@ -317,6 +329,7 @@ Claude Opus 5.6 (claude-opus-5-6)
 - 2026-12-30: story implemented; status `review`.
 - 2026-12-30: code review. Four patches applied (kept rules are not sent to the rule checks; `gte` in the Editor pin; a distinguishable repaired draft in the measured test; the `deferred-work.md` wording), one item deferred, four decisions left for the owner; status `in-progress`.
 - 2026-12-31: addressed code review findings, 4 decisions resolved; Questions 1 to 6 answered; status `review`.
+- 2026-12-31: follow-up review of the four decisions' commit. Seven patches applied (Story 8.18's AC and the RFC's wire table carry the refine's own id; the decision log has the fourth answer; RFC-009 Decision 5 step 2 and Decision 9 reworded; three comments; counts in two tests), two decisions left for the owner; status `in-progress`.
 
 Dev Model: opus   # architecture-shaping: picks `describeWithTraitCheck`'s result type and injected seams (measure, rule checks, clock) that Stories 8.15 and 8.17 build on, the record builder Stories 8.16–8.18 call, and extends the `StrategyAnalysis` contract
 Proposed lane gate: none
