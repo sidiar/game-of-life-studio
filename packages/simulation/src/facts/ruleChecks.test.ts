@@ -23,7 +23,7 @@ import { activeStrategyAnalysis } from '../strategy/strategyAnalysis';
 import { ruleArb } from '../testSupport/ruleArbitraries';
 import { createFactMeasurement } from './factMeasurement';
 import { checkRules } from './ruleChecks';
-import type { FactRunProtocol, RuleWarning, StrategyAnalysis } from './types';
+import type { FactRunProtocol, RuleWarning, RuleWarningId, StrategyAnalysis } from './types';
 
 type Conditions = SurvivalRule['conditions'];
 const make =
@@ -211,6 +211,20 @@ describe('checkRules', () => {
     ]);
   });
 
+  it('passes the asked warnings on to the analysis', () => {
+    const asked: unknown[] = [];
+    const recording: StrategyAnalysis = {
+      createCountingStep: activeStrategyAnalysis.createCountingStep,
+      checkRules: (_rules, _selfId, only) => {
+        asked.push(only);
+        return [];
+      },
+    };
+    checkRules(everyFinding, 'me', recording, ['unsatisfiable', 'notOwnCell']);
+    checkRules(everyFinding, 'me', recording);
+    expect(asked).toEqual([['unsatisfiable', 'notOwnCell'], undefined]);
+  });
+
   it('checks two rules that share an id as two rules', () => {
     expect(check([born('b', never), born('b', never)])).toEqual([
       { warning: 'unsatisfiable', ruleIds: ['b'] },
@@ -321,6 +335,39 @@ describe('checkRules properties (AR-41)', { timeout: 60_000 }, () => {
     expect(seen.notOwnCell).toBeGreaterThan(10);
     expect(seen.shadowedByDie).toBeGreaterThan(30);
     expect(seen.rivalRuns).toBeGreaterThan(30);
+  });
+
+  it('answers a subset with the full answer filtered to it (AC9)', () => {
+    const ids: RuleWarningId[] = [
+      'shadowedByDie',
+      'unsatisfiable',
+      'bornOnLiving',
+      'notOwnCell',
+      'noBornRule',
+    ];
+    const subsets = Array.from({ length: 2 ** ids.length }, (_, bits) =>
+      ids.filter((_, i) => (bits >> i) & 1),
+    );
+    const seen = new Set<RuleWarningId>();
+    // Half of the rule sets lose their Born rules, or `noBornRule` would hardly ever be found.
+    const mixedArb = fc
+      .tuple(rulesArb, fc.boolean())
+      .map(([rules, keepBorn]) =>
+        keepBorn ? rules : rules.filter(({ payload }) => payload.action !== 'born'),
+      );
+    fc.assert(
+      fc.property(mixedArb, fc.constantFrom('org-a', 'org-b', null), (rules, selfId) => {
+        const full = checkRules(rules, selfId, activeStrategyAnalysis);
+        for (const { warning } of full) seen.add(warning);
+        for (const only of subsets) {
+          expect(checkRules(rules, selfId, activeStrategyAnalysis, only)).toEqual(
+            full.filter(({ warning }) => only.includes(warning)),
+          );
+        }
+      }),
+      { seed: 813 },
+    );
+    expect([...seen].sort()).toEqual([...ids].sort());
   });
 
   it('is deterministic, on the rules and on a copy of them', () => {
