@@ -17,7 +17,7 @@ preflight, which carries no request, is a 204). The client maps every non-200 to
 `names` and `explain`; `refine` has no active prompt version yet and answers `unavailable`, with no
 model call (Story 8.18). A drafted organism is checked by `validateDescribeOutput` in `@gol/designer`
 with two of the rule checks, `unsatisfiable` and `notOwnCell`: the one use the Worker makes of
-`@gol/simulation/analysis`, through one module (`src/provider/describeRuleChecks.ts`; ESLint and
+`@gol/simulation/facts` and `@gol/simulation/analysis`, through one module (`src/provider/describeRuleChecks.ts`; ESLint and
 `test/importGraph.test.ts` keep it the only one). The Worker still never runs an organism: whether a
 draft behaves as it claims is measured by the client, which may ask once more with what it measured (a
 trait repair, a `describe` request of one model call). A decline is a final answer and is never repaired.

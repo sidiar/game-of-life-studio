@@ -94,6 +94,16 @@ describe('the fact runner and the rule checks', () => {
     ]);
   });
 
+  // Lint reads imports: a local `export { checkRules }` would hand the raw name to every module
+  // that may import this one, with no import of the entries to refuse.
+  it('lets that module export its one wrapper and nothing else', () => {
+    const source = readFileSync(resolve(SRC, RULE_CHECKS), 'utf8');
+    expect(source.match(/^export\b.*$/gm)).toEqual([
+      'export const describeRuleChecks: DescribeRuleChecks = (rules, selfId, only) =>',
+    ]);
+    expect(source.match(/\b(?:checkRules|activeStrategyAnalysis)\b/g)).toHaveLength(4);
+  });
+
   // The walk does see such an import where there is one.
   it('are imported by the eval suite', () => {
     const { packages } = importGraph(resolve(SRC, '../eval/run.ts'));

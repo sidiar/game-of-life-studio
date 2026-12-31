@@ -10,6 +10,7 @@ import {
   TEST_SALT,
   type FakeLedger,
 } from '../test/fakePorts';
+import { repairWorst } from '../test/capBodies';
 import {
   ALLOWED,
   assertEveryResponse,
@@ -207,6 +208,37 @@ describe('POST /v1/design, the order of the checks', () => {
     const badShape = await send(design(JSON.stringify({ type: 'names', visitor })), unconfigured);
     expect(badShape.status).toBe(400);
     expect(await badShape.json()).toEqual({ error: 'bad_request' });
+  });
+
+  // AC12 of Story 8.15, at the route: the claims a trait repair is validated with are a shape fault.
+  it('row 5: refuses a trait repair whose claims are not valid claims with a 400, before the visitor and any model call', async () => {
+    const repair = repairWorst() as { traitRepair: { claims: unknown } };
+    const withClaims = (claims: unknown) =>
+      design(JSON.stringify({ ...repair, traitRepair: { ...repair.traitRepair, claims } }));
+    const { deps, ledger, throttle } = createTestDeps({ script: [describeAnswer()] });
+    for (const claims of [
+      [{ fact: 'extinction', value: 'none' }],
+      [{ fact: 'oscillation', value: 11 }],
+      [
+        { fact: 'trend', value: 'grows' },
+        { fact: 'trend', value: 'stable' },
+      ],
+    ]) {
+      const response = await send(withClaims(claims), deps);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'bad_request' });
+    }
+    expect(ledger.calls).toEqual([]);
+    // The control: the same request with claims of its facts is visited and pays for its one call.
+    const served = await send(withClaims([{ fact: 'trend', value: 'grows' }]), deps);
+    expect(await served.json()).toMatchObject({ outcome: 'ok', promptVersion: 'describe@1' });
+    expect(ledger.calls.map(({ method }) => method)).toEqual([
+      'recordVisit',
+      'reserve',
+      'settle',
+      'recordRequest',
+    ]);
+    expect(throttle.keys).toHaveLength(4);
   });
 
   it('row 7: refuses the 11th request in 10 minutes as rate_limited, before the ledger', async () => {

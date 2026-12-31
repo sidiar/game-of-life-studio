@@ -139,6 +139,31 @@ describe('the recorded organisms', () => {
     }
   });
 
+  it('reach both checks on every rule: a Die or Survive rule off its own cell is found wherever it stands', () => {
+    let asked = 0;
+    for (let at = 0; at < RULES; at++) {
+      const organism = worstOrganism();
+      const rule = organism.rules[at];
+      const [state] = rule?.conditions ?? [];
+      if (rule === undefined || state?.property !== 'cellState') {
+        throw new Error('expected a cellState condition first');
+      }
+      // A Born rule is not this check's: it belongs on an empty cell.
+      if (rule.action === 'born') continue;
+      asked++;
+      state.pattern = 'occupied';
+      const verdict = validateDescribeOutput(organism, { checkRules: describeRuleChecks });
+      expect(verdict).toMatchObject({
+        ok: false,
+        errors: [expect.stringContaining(`rule ${at + 1}:`)],
+      });
+      expect(verdict).not.toMatchObject({
+        errors: [expect.stringContaining('no cell can ever meet')],
+      });
+    }
+    expect(asked).toBe(45);
+  });
+
   it('are at the rule limits, with every literal of a rule its own', () => {
     const { rules } = worstOrganism();
     expect(rules).toHaveLength(RULES);

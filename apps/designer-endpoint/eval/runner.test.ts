@@ -237,7 +237,11 @@ describe('the verdict where the threshold allows misses', () => {
     ['PASS', '11 passes and one unavailable', at(11, 0, 1)],
     ['PASS', '10 passes, one miss and one unavailable', at(10, 1, 1)],
     ['INCOMPLETE', '9 passes, one miss and two unavailable', at(9, 1, 2)],
-    ['FAIL', '9 passes, two misses beyond the allowed one, no answer missing', at(9, 3, 0)],
+    [
+      'FAIL',
+      '9 passes and three misses, one beyond the two allowed, no answer missing',
+      at(9, 3, 0),
+    ],
     ['FAIL', '8 passes, three misses and one unavailable', at(8, 3, 1)],
     ['INCOMPLETE', 'nothing answered', at(0, 0, 12)],
     ['INCOMPLETE', '9 passes, two misses and one not run', at(9, 2, 0, 1)],
@@ -253,6 +257,28 @@ describe('the verdict where the threshold allows misses', () => {
     expect(verdictOf(together(at(12, 0, 0), at(9, 1, 2)))).toBe('INCOMPLETE');
     expect(verdictOf(together(at(9, 1, 2), at(9, 3, 0)))).toBe('FAIL');
     expect(verdictOf(together(at(12, 0, 0), at(10, 2, 0)))).toBe('PASS');
+  });
+
+  // The entry's fourth situation: the missing answer and the allowed miss are in different groups.
+  it('is INCOMPLETE when a group at 100% lacks an answer beside an allowed miss in another', () => {
+    const [allowed] = at(11, 1, 0).groups;
+    if (allowed === undefined) throw new Error('expected a group');
+    const [first, ...rest] = allowed.cases;
+    if (first === undefined) throw new Error('expected a case');
+    const whole = (outcome: 'ok' | 'unavailable', passed: boolean): EvalRun['groups'][number] => ({
+      group: { ...NAMES_GROUP, threshold: { passes: 1, of: 1 } },
+      version,
+      cases: [{ ...first, result: { ...first.result, outcome, passed } }],
+    });
+    const beside = (group: EvalRun['groups'][number]): EvalRun => ({
+      groups: [group, allowed],
+      aborted: null,
+    });
+    expect(rest).toHaveLength(11);
+    expect(verdictOf(beside(whole('unavailable', false)))).toBe('INCOMPLETE');
+    // The controls: answered, the same pair passes; missed on its own answer, it fails.
+    expect(verdictOf(beside(whole('ok', true)))).toBe('PASS');
+    expect(verdictOf(beside(whole('ok', false)))).toBe('FAIL');
   });
 });
 
