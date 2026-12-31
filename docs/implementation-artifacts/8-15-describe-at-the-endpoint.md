@@ -568,3 +568,18 @@ Claude Opus 5.6 (claude-opus-5-6)
 
 Dev Model: opus   # architecture-shaping: picks the Worker's one rule-check import, the decline arm of the prompt runner and the engine-judged Describe case harness that Story 8.18's refine and R cases build on, and reshapes the rule checks' subject test in `@gol/simulation`
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 9s | 9s | 4 | 549 | 3,885 | 119,558 | 123,996 |
+| Step 1 — create | fable-5-2 | 1 | 10m 08s | 10m 08s | 110 | 166,608 | 763,633 | 8,224,072 | 9,154,423 |
+| Step 2 — implement | opus-5-6 | 1 | 1h 06m | 1h 06m | 506 | 408,363 | 1,890,634 | 45,502,838 | 47,802,341 |
+| Step 3 — review + PR | fable-5-2 | 4 | 20m 26s | 36m 04s | 392 | 289,997 | 2,242,568 | 27,048,105 | 29,581,062 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 120 | 31,962 | 103,526 | 4,230,665 | 4,366,273 |
+| **Total (create → PR ready)** | | 6 | **1h 37m** | 1h 53m | 1,012 | 865,517 | 4,900,720 | 80,894,573 | **86,661,822** |
+
+Run started 2026-12-31 11:41 CET; wall clock runs to the point the run stopped for the owner's review. Active excludes 1 idle gap totalling 15m 38s (15m 38s from 13:18) — stretches with no transcript activity in the session or any subagent, such as a usage-limit reset or the machine asleep. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
