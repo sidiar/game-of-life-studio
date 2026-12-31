@@ -1968,7 +1968,7 @@ So that users only see organisms that run, and are told when one may not match.
 **And** a returned `colorToken` that is not in the palette registry, a hex value included, is replaced with the default (new draft) or kept (refined draft) colour BEFORE the draft passes through `OrganismSchema`, so it never costs a repair (Story 8.1 review, owner decision 2026-12-21)
 **Given** `describeWithTraitCheck`, **When** a draft has no claims, **Then** it is `ok` without a measurement; **When** every claim matches, **Then** it is `ok`
 **And** claims are measured on the solo run only, never the rival run, even for a draft with `occupantNeighborCount` or `cellState: occupied` rules (RFC-009 Decision 5; cross-organism review, 2026-12-21)
-**Given** a mismatch, **When** repaired, **Then** exactly one trait repair is requested and measured: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, and a failed repair is `ok_mismatch` with the first draft (CAP-3)
+**Given** a mismatch, **When** repaired, **Then** at most one trait repair is requested and measured against the first draft's claims: a match is `ok`, a remaining mismatch is `ok_mismatch` with the repaired draft, and a failed repair, or no time left for one, is `ok_mismatch` with the first draft (CAP-3; owner decisions, 2026-12-31)
 **And** fake-designer tests assert the number of requests and fact runs on every path, never more than 2 of each, inside one 15 s deadline
 
 ### Story 8.15: Describe at the Endpoint

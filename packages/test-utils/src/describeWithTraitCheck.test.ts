@@ -190,7 +190,7 @@ describe('describeWithTraitCheck, measured (AC8)', () => {
     ]);
   });
 
-  it('2 requests, 2 runs: the repair still does not match, or only dropped its claim', async () => {
+  it('2 requests, 2 runs: the repair still does not match, or only its claim changed', async () => {
     // Under another name, or the repaired draft could not be told from the first.
     const again = { ...wrong(), name: 'Second statue' };
     const still = await run([ok(wrong()), ok(again)]);
@@ -200,6 +200,11 @@ describe('describeWithTraitCheck, measured (AC8)', () => {
     const dropped = await run([ok(wrong()), ok(silent)]);
     expect(dropped.result).toEqual({ ...firstDraft(), result: silent });
     expect(dropped.counts).toEqual([2, 2]);
+    // It claims what was measured, which the repair request told it.
+    const echo = describeResultFrom(createStatueOrganism(), [trendOf(statue)]);
+    const echoed = await run([ok(wrong()), ok(echo)]);
+    expect(echoed.result).toEqual({ ...firstDraft(), result: echo });
+    expect(echoed.counts).toEqual([2, 2]);
   });
 
   it('2 requests, 2 runs: the second measurement is stopped', async () => {

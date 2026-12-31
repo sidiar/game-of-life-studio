@@ -288,14 +288,31 @@ describe('the trait repair', () => {
     expect(repaired.counts).toEqual([2, 2]);
   });
 
-  it('is held to its own claim where it makes another, and not to one that matched before', async () => {
-    const claiming = draft('First', GROWS, { fact: 'maxAge', value: { atLeast: 7 } });
-    const wandering = draft('Wanderer', { fact: 'trend', value: 'wanders' });
+  it('that claims what the first draft measured is still held to the first claim', async () => {
+    const echo = draft('Echo', { fact: 'trend', value: 'stable' });
+    const { result, counts } = await run({ answers: [ok(FIRST), ok(echo)], facts: [FACTS, FACTS] });
+    expect(result).toEqual({ ...FIRST_AS_MEASURED, result: echo });
+    expect(counts).toEqual([2, 2]);
+  });
+
+  it('that breaks a claim the first draft met is ok_mismatch', async () => {
+    const lasting = { fact: 'maxAge', value: { atLeast: 7 } } as const;
     const { result } = await run({
-      answers: [ok(claiming), ok(wandering)],
-      facts: [FACTS, { ...FACTS, trend: 'wanders', maxAge: 2 }],
+      answers: [ok(draft('First', GROWS, lasting)), ok(REPAIRED)],
+      facts: [FACTS, { ...GROWING, maxAge: 2 }],
     });
-    expect(result).toEqual(ok(wandering));
+    expect(result).toEqual({
+      outcome: 'ok_mismatch',
+      result: REPAIRED,
+      mismatches: [{ fact: 'maxAge', claimed: { atLeast: 7 }, measured: 2 }],
+      measured: { trend: 'grows', maxAge: 2 },
+    });
+  });
+
+  it('is not held to a claim only it makes', async () => {
+    const eager = draft('Eager', GROWS, { fact: 'maxAge', value: 3 });
+    const { result } = await run({ answers: [ok(FIRST), ok(eager)], facts: [FACTS, GROWING] });
+    expect(result).toEqual(ok(eager));
   });
 });
 

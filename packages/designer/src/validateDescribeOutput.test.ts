@@ -335,6 +335,40 @@ describe('the rule checks (D4)', () => {
     expect(asked).toEqual([[['rule-1', 'rule-2'], null, ['unsatisfiable', 'notOwnCell']]]);
   });
 
+  describe("with the organism's own id (`selfId`)", () => {
+    const refineDraft = draftOf(rule('born', onCellsOf('me')), rule('born', onCellsOf('prey')));
+    const errorsWith = (selfId: string | null | undefined, ...rules: Rule[]) => {
+      const context = { checkRules: realChecks, refineDraft, selfId };
+      const verdict = validateDescribeOutput(organismWith({ rules }), context);
+      return verdict.ok ? [] : verdict.errors;
+    };
+
+    it('takes a new rule that names the organism itself for one about its own cells', () => {
+      const own = rule('survive', onCellsOf('me'), neighbors(2));
+      expect(errorsWith('me', own)).toEqual([]);
+      // The controls: with no id, and about another organism.
+      expect(errorsWith(undefined, own)).toEqual([SQUATTING]);
+      expect(errorsWith(null, own)).toEqual([SQUATTING]);
+      expect(errorsWith('me', rule('survive', onCellsOf('prey')))).toEqual([SQUATTING]);
+    });
+
+    it('refuses what only the id shows to be impossible', () => {
+      const contradiction = rule('born', OCCUPIED, onCellsOf('me'));
+      expect(errorsWith('me', contradiction)).toEqual([NEVER]);
+      expect(errorsWith(undefined, contradiction)).toEqual([]);
+    });
+
+    it('does not let a rule name an id the refined draft does not', () => {
+      const own = organismWith({ rules: [rule('survive', onCellsOf('me'))] });
+      const context = { checkRules: realChecks, selfId: 'me' };
+      const refused = { ok: false, errors: [expect.stringContaining('names "me"')] };
+      expect(validateDescribeOutput(own, context)).toEqual(refused);
+      expect(validateDescribeOutput(own, { ...context, refineDraft: draftOf(BIRTH) })).toEqual(
+        refused,
+      );
+    });
+  });
+
   it('does not send a rule kept from the refined draft', () => {
     const asked: string[][] = [];
     const checks: DescribeRuleChecks = (rules, selfId, only) => {

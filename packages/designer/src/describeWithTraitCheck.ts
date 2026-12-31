@@ -30,6 +30,9 @@ export type DescribeWithTraitCheckRequest = Omit<DescribeInput, 'traitRepair'>;
 /**
  * `ok_mismatch` exists only here, never on the wire (RFC-009 Decision 4). `promptVersion` is that of
  * the response whose draft is returned or, with no draft, of the last response.
+ *
+ * ⚠️ A repaired draft's own `result.claims` were not checked: `mismatches` and `measured` are about
+ * the first draft's.
  */
 export type DescribeWithTraitCheckResult =
   | { outcome: 'ok'; result: DescribeResult; promptVersion?: string }
@@ -49,8 +52,9 @@ export type DescribeWithTraitCheckResult =
   | { outcome: DesignerFailureOutcome; retryAfterSeconds?: number; promptVersion?: string };
 
 /**
- * One Describe, checked: a draft is `ok` only when everything it claims was measured, and a mismatch
- * gets one trait repair (CAP-3, RFC-009 Decision 5). At most 2 requests and 2 fact runs.
+ * One Describe, checked: a draft is `ok` only when everything the first one claims was measured on it,
+ * and a mismatch gets at most one trait repair, none when no time is left for it (CAP-3, RFC-009
+ * Decision 5). At most 2 requests and 2 fact runs.
  *
  * Always resolves. It sets no timer: the caller's signal ends the deadline and the user's cancel
  * alike, and `now` tells the two apart.
@@ -115,11 +119,9 @@ export async function describeWithTraitCheck(
   const repaired = validate(repair.result);
   if (!repaired.ok) return firstDraft;
 
-  // A repair that drops a claim has not made it true: the user's description still asks for it.
-  const stillClaimed = new Set(repaired.result.claims.map(({ fact }) => fact));
-  const mismatched = new Set(comparison.mismatches.map(({ fact }) => fact));
-  const dropped = claims.filter(({ fact }) => mismatched.has(fact) && !stillClaimed.has(fact));
-  const second = await measureClaims(repaired.candidate, [...repaired.result.claims, ...dropped]);
+  // The first draft's claims again, never the repair's own: they come from the user's description,
+  // which has not changed, and the repair was told what was measured and could just claim that.
+  const second = await measureClaims(repaired.candidate, claims);
   if (second === null) return firstDraft;
   const repairedDraft = { result: repaired.result, ...promptVersionOf(repair) };
   return second.mismatches.length === 0

@@ -33,6 +33,13 @@ export interface DescribeValidationContext {
    * checks a request's kinds and never its values, so its rules are compared and never indexed.
    */
   readonly refineDraft?: Pick<RefineInput['draft'], 'rules'>;
+  /**
+   * The organism's own library id, for the rule checks; absent or `null` for a draft that has none
+   * yet, a describe's always. Without it a refine's new rule about the organism's own cells
+   * (`organismType` naming itself) reads as one about another's. It does not widen which ids a rule
+   * may name: those are `refineDraft`'s alone.
+   */
+  readonly selfId?: string | null;
 }
 
 export type DescribeVerdict =
@@ -86,6 +93,7 @@ export function validateDescribeOutput(
 export function createDescribeValidator({
   checkRules,
   refineDraft,
+  selfId = null,
 }: DescribeValidationContext): (output: unknown) => DescribeVerdict {
   const draftRules = refineDraft?.rules ?? [];
   const draftRuleKeys = new Set(draftRules.map(ruleKey));
@@ -125,7 +133,7 @@ export function createDescribeValidator({
     forEachRule(({ conditions }, index) => (kept[index] ? [] : conditions.flatMap(literalFaults)));
     // Both warnings are about one rule alone, so a kept rule, whose answer nobody reads, is not sent.
     const unkept = candidate.survivalRules.filter((_, index) => !kept[index]);
-    const refused = refusedRules(checkRules(unkept, null, REFUSED_WARNINGS));
+    const refused = refusedRules(checkRules(unkept, selfId, REFUSED_WARNINGS));
     forEachRule((_, index) => (kept[index] ? [] : (refused.get(candidateRuleId(index)) ?? [])));
     return errors.length === 0 ? { ok: true, result, candidate } : fail(errors);
   };
