@@ -4,7 +4,7 @@ baseline_commit: 9023df8
 
 # Story 8.16: Open the Editor from a Draft
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -40,6 +40,17 @@ Epic context (epics.md, Epic 8): sixteenth of 18 stories, third of the Describe 
   - [x] 4.1 `npm run ci:dev` green, output recorded (no pipe: redirect to a file and echo `$?`)
   - [x] 4.2 `npm run build:standalone`, `npm run bundle:check`; if a route moved, `npm run bundle:baseline` and commit the JSON diff. Record each route's before and after
   - [x] 4.3 Record in the Dev Agent Record that no production code calls `requestCreateFromDraft` yet (Story 8.17 does)
+
+### Review Findings
+
+Code review 2027-01-01 (Blind Hunter, Edge Case Hunter, Acceptance Auditor): 0 `decision-needed`, 6 `patch`, 0 `defer`, 8 dismissed.
+
+- [x] [Review][Patch] The preview was shown but never run after its hidden mount (AC4): the test now plays one cycle [apps/web/components/organisms/editor/draftSession.test.tsx]
+- [x] [Review][Patch] The aging prefill could not fail: the fixture's value was the empty draft's default, so the fixture now has aging on [apps/web/components/organisms/editor/draftSession.test.tsx]
+- [x] [Review][Patch] "No other repository method was called" spied on `delete` only: every `OrganismRepository` method is now covered, on Save and on Discard (AC3) [apps/web/components/organisms/editor/draftSession.test.tsx]
+- [x] [Review][Patch] Assertions narrower than their test cases: the Preview panel is mounted and `hidden`, neither empty-state shortcut shows, and closing after the first Save does not ask [apps/web/components/organisms/editor/draftSession.test.tsx]
+- [x] [Review][Patch] FD5's silent case had no colour in use to warn about: added the full palette, where the default colour is worn [apps/web/components/organisms/editor/draftSession.test.tsx]
+- [x] [Review][Patch] Two comments out of place: the ✨ AI history comment sat above `opening`, and the one on `seed` said of every session that `draft` starts from it [apps/web/components/organisms/editor/OrganismEditorModal.tsx]
 
 ## Dev Notes
 
@@ -235,6 +246,7 @@ Claude Sonnet 5.6 (claude-sonnet-5-6)
 ## Change Log
 
 - 2027-01-01: Story 8.16 implemented; status → review.
+- 2027-01-01: Code review: 6 patches applied (tests and comments only); status → done.
 
 Dev Model: sonnet   # follows RFC-009 Decision 10 and the shapes fixed in this file (FD1–FD9); it picks no pattern of its own
 Proposed lane gate: none

@@ -527,8 +527,6 @@ export default function OrganismEditorModal({
   deleteError = null,
   openBattle = null,
 }: OrganismEditorModalProps) {
-  // The ✨ AI tab's history and which side tab shows (RFC-009 Decision 10). Beside the draft, never on
-  // it: neither is saved, and neither makes the Editor dirty.
   const opening = organism === null ? editorSeed : null;
   // Minted once per mount: the reducer takes its ids from the caller.
   const [openingTurns] = useState(() =>
@@ -536,6 +534,8 @@ export default function OrganismEditorModal({
       ? undefined
       : [describePromptTurn(crypto.randomUUID(), opening.session.prompt)],
   );
+  // The ✨ AI tab's history and which side tab shows (RFC-009 Decision 10). Beside the draft, never on
+  // it: neither is saved, and neither makes the Editor dirty.
   const session = useAiSession(openingTurns === undefined ? undefined : 'ai', openingTurns);
   const { tab, turns, hasNew, aiOpened, selectTab } = session;
   // The ✨ AI panel's chunk failed, which lasts until a reload: no result could be shown.
@@ -549,8 +549,8 @@ export default function OrganismEditorModal({
   // "the default never warns" a token comparison rather than a flag (Story 4.9, FD2). An edit
   // session (Story 4.17) seeds from the record instead. That branch is IMPURE (it mints condition
   // ids through `crypto.randomUUID()`), which is fine for a lazy initialiser and would not be for
-  // an updater: React keeps exactly ONE result of the initialiser, and `draft` below is initialised
-  // from `seed`'s VALUE, so the two cannot disagree about which ids the rows carry.
+  // an updater: React keeps exactly ONE result of the initialiser, and there `draft` below is
+  // initialised from `seed`'s VALUE, so the two cannot disagree about which ids the rows carry.
   const [seed] = useState<OrganismDraft>(() =>
     organism === null
       ? createNewOrganismDraft(library.map((entry) => entry.colorToken))

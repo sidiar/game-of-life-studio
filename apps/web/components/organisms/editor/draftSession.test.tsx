@@ -27,7 +27,8 @@ const UNUSED_TOKEN = PALETTE.find(({ id }) =>
 
 /** The record `buildDescribedOrganism` would hand over: its own id, hashed rules. */
 async function describedDraft(colorToken: string = UNUSED_TOKEN): Promise<Organism> {
-  const source = MOCKS[0];
+  // Aging on, unlike an empty create draft: a prefill that dropped it would show.
+  const source = MOCKS[1];
   return {
     ...source,
     id: 'described-draft',
@@ -43,11 +44,13 @@ async function describedDraft(colorToken: string = UNUSED_TOKEN): Promise<Organi
   };
 }
 
-function mount(draft: Organism | null | undefined) {
-  const repositories = createFakeRepositories({ organisms: [...LIBRARY] });
-  const { organisms } = repositories;
+function mount(draft: Organism | null | undefined, library: readonly Organism[] = LIBRARY) {
+  const { organisms } = createFakeRepositories({ organisms: [...library] });
   const save = vi.spyOn(organisms, 'save');
-  const remove = vi.spyOn(organisms, 'delete');
+  const others = (['load', 'list', 'delete', 'exists', 'replaceAll'] as const).map((method) =>
+    vi.spyOn(organisms, method),
+  );
+  const expectOnlySaves = () => others.forEach((spy) => expect(spy).not.toHaveBeenCalled());
   const onClose = vi.fn();
   render(
     <OrganismEditorModal
@@ -63,13 +66,13 @@ function mount(draft: Organism | null | undefined) {
       seed={draft && { draft, session: { prompt: PROMPT } }}
       onClose={onClose}
       onSaved={vi.fn()}
-      library={LIBRARY}
+      library={library}
       battleSummaries={[]}
       organisms={organisms}
       onRequestDelete={vi.fn()}
     />,
   );
-  return { save, remove, onClose };
+  return { save, expectOnlySaves, onClose };
 }
 
 const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Organism Name' });
@@ -93,10 +96,8 @@ describe('the Editor on a generated draft', () => {
     expect(screen.getByRole('textbox', { name: 'Dominance value' })).toHaveValue(
       String(draft.dominance),
     );
-    const aging = screen.getByRole('switch', { name: 'Aging Degradation' });
-    expect(aging.getAttribute('aria-checked') ?? String((aging as HTMLInputElement).checked)).toBe(
-      String(draft.agingEnabled),
-    );
+    expect(draft.agingEnabled).toBe(true);
+    expect(screen.getByRole('switch', { name: 'Aging Degradation' })).toBeChecked();
     await user.click(button('Change Color'));
     expect(screen.getByRole('radio', { checked: true })).toHaveAccessibleName(
       resolvePaletteColor(draft.colorToken).name,
@@ -110,12 +111,16 @@ describe('the Editor on a generated draft', () => {
   it('opens on the ✨ AI tab with the prompt as its one turn (AC1)', async () => {
     mount(await describedDraft());
     expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('✨ AI');
-    expect(screen.queryByRole('tabpanel', { name: 'Preview & Test' })).toBeNull();
+    // Mounted but hidden, not absent.
+    const previewId = tab('Preview & Test').getAttribute('aria-controls')!;
+    expect(document.getElementById(previewId)).toHaveAttribute('hidden');
+    expect(document.querySelector('[data-preview-cycle]')).not.toBeNull();
     const [turn, ...others] = await turns();
     expect(others).toEqual([]);
     expect(turn).toHaveTextContent('You · ✨ Describe');
     expect(turn).toHaveTextContent(PROMPT);
-    expect(screen.queryByRole('button', { name: '✨ Suggest names' })).toBeNull();
+    const panel = within(screen.getByRole('tabpanel', { name: '✨ AI' }));
+    expect(panel.queryByRole('button', { name: /Suggest names|Explain this organism/ })).toBeNull();
   });
 
   it.each([
@@ -125,7 +130,7 @@ describe('the Editor on a generated draft', () => {
   ])('untouched, %s asks first, and nothing is written (AC2, AC3)', async (_, leave) => {
     const user = userEvent.setup();
     const draft = await describedDraft();
-    const { save, onClose } = mount(draft);
+    const { save, expectOnlySaves, onClose } = mount(draft);
     await leave(user);
     await user.click(within(await confirmation()).getByRole('button', { name: 'Keep Editing' }));
     await confirmationGone();
@@ -137,12 +142,13 @@ describe('the Editor on a generated draft', () => {
     await user.click(within(await confirmation()).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(save).not.toHaveBeenCalled();
+    expectOnlySaves();
   });
 
   it('Save creates the organism under a new id, and later saves upsert it (AC3)', async () => {
     const user = userEvent.setup();
     const draft = await describedDraft();
-    const { save, remove, onClose } = mount(draft);
+    const { save, expectOnlySaves, onClose } = mount(draft);
     await user.click(button('Save'));
     await waitFor(() => expect(button('Save')).toBeEnabled());
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
@@ -157,7 +163,18 @@ describe('the Editor on a generated draft', () => {
     await user.click(button('Close'));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog', { name: /unsaved/i })).toBeNull();
-    expect(remove).not.toHaveBeenCalled();
+    expectOnlySaves();
+  });
+
+  it('closes without asking after its first Save (AC3)', async () => {
+    const user = userEvent.setup();
+    const { save, onClose } = mount(await describedDraft());
+    await user.click(button('Save'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button('Close')).toBeEnabled());
+    await user.click(button('Close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: /unsaved/i })).toBeNull();
   });
 
   it('the confirmation’s Save writes the same record and closes (AC2, AC3)', async () => {
@@ -225,7 +242,14 @@ describe('the Editor on a generated draft', () => {
     expect((await turns())[0]).toHaveTextContent(PROMPT);
 
     await user.click(tab('Preview & Test'));
-    expect(screen.getByRole('tabpanel', { name: 'Preview & Test' })).toBeVisible();
+    const preview = screen.getByRole('tabpanel', { name: 'Preview & Test' });
+    expect(preview).toBeVisible();
+    // Its controls work after a mount inside a hidden panel.
+    await user.click(within(preview).getByRole('button', { name: 'Play' }));
+    // An empty dish runs one cycle, then pauses itself.
+    await waitFor(() =>
+      expect(preview.querySelector('[data-preview-cycle]')).toHaveTextContent('0001'),
+    );
     await user.click(tab('✨ AI'));
     expect((await turns())[0]).toHaveTextContent(PROMPT);
   });
@@ -237,6 +261,18 @@ describe('the Editor on a generated draft', () => {
 
   it('does not warn for the next unused colour', async () => {
     mount(await describedDraft());
+    expect(reuseStatus()).toBeEmptyDOMElement();
+  });
+
+  it('does not warn for the default colour even when the whole palette is in use', async () => {
+    // One wearer per colour: the default is then the first colour, which is worn.
+    const library = PALETTE.map(({ id }, index) => ({
+      ...MOCKS[0],
+      id: `wearer-${index}`,
+      name: `Wearer ${index}`,
+      colorToken: id,
+    }));
+    mount(await describedDraft(PALETTE[0].id), library);
     expect(reuseStatus()).toBeEmptyDOMElement();
   });
 
