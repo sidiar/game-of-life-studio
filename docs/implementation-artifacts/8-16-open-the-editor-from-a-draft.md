@@ -250,3 +250,18 @@ Claude Sonnet 5.6 (claude-sonnet-5-6)
 
 Dev Model: sonnet   # follows RFC-009 Decision 10 and the shapes fixed in this file (FD1–FD9); it picks no pattern of its own
 Proposed lane gate: none
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 17s | 17s | 10 | 5,493 | 8,168 | 293,523 | 307,194 |
+| Step 1 — create | fable-5-2 | 1 | 5m 50s | 5m 50s | 94 | 67,923 | 358,993 | 5,436,584 | 5,863,594 |
+| Step 2 — implement | sonnet-5-6 | 1 | 11m 09s | 11m 09s | 96 | 43,595 | 461,569 | 4,808,828 | 5,314,088 |
+| Step 3 — review + PR | opus-5-6 | 4 | 24m 56s | 24m 56s | 216 | 83,740 | 1,242,485 | 6,799,740 | 8,126,181 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 36 | 14,276 | 30,054 | 1,100,707 | 1,145,073 |
+| **Total (create → PR ready)** | | 6 | **42m 12s** | 42m 12s | 416 | 200,751 | 2,071,215 | 17,338,675 | **19,611,057** |
+
+Run started 2027-01-01 18:44 CET; wall clock runs to the point the run stopped for the owner's review. No idle gaps were excluded; Active and Wall clock agree. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
