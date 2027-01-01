@@ -13,6 +13,8 @@ export interface ImportGraph {
   sdkImporters: string[];
   /** Every package name or subpath one of them names, as written. */
   packages: string[];
+  /** For each of those, the files that name it. */
+  packageImporters: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -22,7 +24,7 @@ export interface ImportGraph {
 export function importGraph(entry: string, { runtimeOnly = false } = {}): ImportGraph {
   const files = new Set<string>();
   const sdkImporters = new Set<string>();
-  const packages = new Set<string>();
+  const packages = new Map<string, Set<string>>();
   const queue = [entry];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
     if (files.has(file)) continue;
@@ -31,7 +33,7 @@ export function importGraph(entry: string, { runtimeOnly = false } = {}): Import
     const read = runtimeOnly ? source.replace(TYPE_ONLY, '') : source;
     for (const [, specifier = ''] of read.matchAll(SPECIFIER)) {
       if (!specifier.startsWith('.')) {
-        packages.add(specifier);
+        packages.set(specifier, (packages.get(specifier) ?? new Set()).add(file));
         if (specifier.startsWith('@anthropic-ai')) sdkImporters.add(file);
         continue;
       }
@@ -44,5 +46,10 @@ export function importGraph(entry: string, { runtimeOnly = false } = {}): Import
       queue.push(target);
     }
   }
-  return { files: [...files], sdkImporters: [...sdkImporters], packages: [...packages] };
+  return {
+    files: [...files],
+    sdkImporters: [...sdkImporters],
+    packages: [...packages.keys()],
+    packageImporters: new Map([...packages].map(([name, by]) => [name, [...by]])),
+  };
 }

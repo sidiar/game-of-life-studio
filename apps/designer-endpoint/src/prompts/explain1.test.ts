@@ -65,33 +65,38 @@ describe('explain@1, the message', () => {
     expect(Object.keys((document as ExplainInput).facts)).not.toContain('withRival');
   });
 
-  it('keeps any request text inside the document, with no raw control character', () => {
-    fc.assert(
-      fc.property(fc.string({ unit: 'binary', minLength: 1 }), (text) => {
-        // Every string of the request, a rule id included: any of them can be anything.
-        const solo = { ...RUN, trend: text, ruleFired: Object.fromEntries([[text, 1]]) };
-        const odd: unknown = input({
-          organism: {
-            name: text,
-            description: text,
-            rules: [{ ...RULE, id: text, summary: text }],
-          },
-          facts: { ...input().facts, solo: solo as never, neverFired: [text] },
-          warnings: [{ warning: 'unsatisfiable', ruleIds: [text] }],
-        });
-        const message = EXPLAIN_1.buildMessage(odd as ExplainInput);
-        const [leadIn, , ...rest] = message.split('\n\n');
-        expect(leadIn).toBe('Explain the organism in this JSON document:');
-        expect(rest).toEqual([]);
-        expect(message.replaceAll('\n', '')).not.toMatch(/[\p{Cc}\u2028\u2029]/u);
-        const document = documentOf(message) as ExplainInput;
-        expect(document.organism).toMatchObject({ name: text, description: text });
-        expect(document.organism.rules[0]).toMatchObject({ id: text, summary: text });
-        expect(Object.entries(document.facts.solo.ruleFired)).toEqual([[text, 1]]);
-        expect(document.warnings).toEqual([{ warning: 'unsatisfiable', ruleIds: [text] }]);
-      }),
-    );
-  });
+  // A property run is slow under coverage beside the engine-heavy eval tests: more than the 5 s default.
+  it(
+    'keeps any request text inside the document, with no raw control character',
+    { timeout: 20_000 },
+    () => {
+      fc.assert(
+        fc.property(fc.string({ unit: 'binary', minLength: 1 }), (text) => {
+          // Every string of the request, a rule id included: any of them can be anything.
+          const solo = { ...RUN, trend: text, ruleFired: Object.fromEntries([[text, 1]]) };
+          const odd: unknown = input({
+            organism: {
+              name: text,
+              description: text,
+              rules: [{ ...RULE, id: text, summary: text }],
+            },
+            facts: { ...input().facts, solo: solo as never, neverFired: [text] },
+            warnings: [{ warning: 'unsatisfiable', ruleIds: [text] }],
+          });
+          const message = EXPLAIN_1.buildMessage(odd as ExplainInput);
+          const [leadIn, , ...rest] = message.split('\n\n');
+          expect(leadIn).toBe('Explain the organism in this JSON document:');
+          expect(rest).toEqual([]);
+          expect(message.replaceAll('\n', '')).not.toMatch(/[\p{Cc}\u2028\u2029]/u);
+          const document = documentOf(message) as ExplainInput;
+          expect(document.organism).toMatchObject({ name: text, description: text });
+          expect(document.organism.rules[0]).toMatchObject({ id: text, summary: text });
+          expect(Object.entries(document.facts.solo.ruleFired)).toEqual([[text, 1]]);
+          expect(document.warnings).toEqual([{ warning: 'unsatisfiable', ruleIds: [text] }]);
+        }),
+      );
+    },
+  );
 
   it('keeps the count of a rule whose id shadows a member of Object.prototype', () => {
     const ruleFired = Object.fromEntries([

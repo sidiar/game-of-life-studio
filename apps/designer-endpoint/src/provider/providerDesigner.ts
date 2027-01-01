@@ -1,7 +1,10 @@
 import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk';
 import {
+  createDescribeValidator,
   createExplainValidator,
   createNamesValidator,
+  DescribeDeclineOutputSchema,
+  type DescribeDeclineOutput,
   type DesignerAbortSignal,
   type DesignerFailureOutcome,
   type DesignerResult,
@@ -13,8 +16,13 @@ import type { ReservationHandle, ReserveResult, SettleEnd } from '../ledger/ledg
 import type { SpendGate } from '../ledger/spendGate';
 import type { ActivePrompts, PromptVersion } from '../prompts/promptVersion';
 import type { ModelCallReport, RequestMeter } from '../requestMeter';
+import { describeRuleChecks } from './describeRuleChecks';
 import { modelCallSpec, readAnswer, tokenUsage } from './modelCall';
-import { fromProviderExplainOutput, fromProviderNamesOutput } from './outputFormats';
+import {
+  fromProviderDescribeOutput,
+  fromProviderExplainOutput,
+  fromProviderNamesOutput,
+} from './outputFormats';
 
 /** The SDK client's own `fetch` option: the one seam below the SDK (tests, the CPU measurement). */
 export type ProviderFetch = NonNullable<ClientOptions['fetch']>;
@@ -37,7 +45,11 @@ export interface ProviderDesignerOptions {
 }
 
 type Failure = { outcome: DesignerFailureOutcome; retryAfterSeconds?: number };
-type Verdict<TResult> = { ok: true; result: TResult } | { ok: false; errors: readonly string[] };
+type Verdict<TResult> =
+  | { ok: true; result: TResult }
+  | { ok: false; errors: readonly string[] }
+  /** The model declined: an answer like any other, final on every call and never repaired. */
+  | { ok: false; decline: DescribeDeclineOutput['reason'] };
 
 /** How one model call ended, for the loop: a result, a failure, or an answer worth a repair. */
 type CallEnd<TResult> =
@@ -51,7 +63,7 @@ export interface PromptRun<TInput, TResult> {
   input: TInput & { deadlineMs: number };
   validate: (value: unknown) => Verdict<TResult>;
   signal: DesignerAbortSignal;
-  /** `false`: one model call and no more (RFC-009 Decision 5's trait repair, Story 8.15). */
+  /** `false`: one model call and no more (RFC-009 Decision 5's trait repair). */
   repair: boolean;
 }
 
@@ -64,10 +76,37 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
   const { prompts, blocklist } = options;
   const run = createPromptRunner(options);
   // No active version: no reservation and no model call. Never a canned answer, which would be a
-  // made-up organism (Story 8.15 serves these).
+  // made-up organism (Story 8.18 serves `refine`).
   const notServed = async () => ({ outcome: 'unavailable' }) as const;
   return {
-    describe: notServed,
+    describe: async (input, signal) => {
+      const version = prompts.describe;
+      if (version === undefined) return notServed();
+      const { traitRepair } = input;
+      const check = createDescribeValidator({
+        checkRules: describeRuleChecks,
+        // The request's own list, not `traitRepair.draft.claims`: it carries both, and nothing makes
+        // them agree. The result then holds these, whatever the model wrote.
+        ...(traitRepair === undefined ? {} : { firstDraftClaims: traitRepair.claims }),
+      });
+      return run({
+        version,
+        input,
+        signal,
+        repair: traitRepair === undefined,
+        validate: (value) => {
+          const output = fromProviderDescribeOutput(value);
+          if (isDecline(output)) {
+            const decline = DescribeDeclineOutputSchema.safeParse(output);
+            return decline.success
+              ? { ok: false, decline: decline.data.reason }
+              : { ok: false, errors: ['the decline has no reason of the format'] };
+          }
+          const verdict = check(output);
+          return verdict.ok ? { ok: true, result: verdict.result } : verdict;
+        },
+      });
+    },
     refine: notServed,
     suggestNames: async (input, signal) => {
       const version = prompts.names;
@@ -100,6 +139,9 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
     },
   };
 }
+
+const isDecline = (output: unknown): boolean =>
+  typeof output === 'object' && output !== null && 'kind' in output && output.kind === 'decline';
 
 /**
  * The call budget and the deadline (RFC-009 Decision 5), once for every request type: a first call
@@ -205,9 +247,9 @@ export function createPromptRunner({
       return { kind: 'invalid', rejected: text, errors: [answer.error] };
     }
     const verdict = validate(answer.value);
-    return verdict.ok
-      ? { kind: 'ok', result: verdict.result }
-      : { kind: 'invalid', rejected: text, errors: verdict.errors };
+    if (verdict.ok) return { kind: 'ok', result: verdict.result };
+    if ('decline' in verdict) return failed(verdict.decline);
+    return { kind: 'invalid', rejected: text, errors: verdict.errors };
   }
 
   /**

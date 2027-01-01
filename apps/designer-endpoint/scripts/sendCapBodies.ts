@@ -5,11 +5,11 @@
 // 8.4 send the same bodies with it when they re-run the full measurement after adding work to the
 // same 10 ms budget. This script only sends one body per invocation: the fresh deploy per body, the
 // stop rule and the closing `script-settings` re-read are the operator's steps (FD14 in Story 8.2's
-// file). Story 8.15 measures only `validateDescribeOutput` on a 50-rule output (owner decision
-// 2026-12-24, Story 8.2's fourth review).
+// file). Story 8.15 sends the three `describe` bodies and `small` only: it added work to that type
+// alone (owner decision 2026-12-24, Story 8.2's fourth review).
 //
 //   npx tsx scripts/sendCapBodies.ts <worker-url> <body> <count> [delay-ms]
-//   body: A | B | C | D | small | over
+//   body: A | B | C | D | describe-plain | describe-worst | repair-worst | small | over
 //
 // D is A with an own `__proto__` key on every object the check walks, which `checkRequestShape`
 // deletes in place. Owner decision 2026-12-24 (Story 8.2's third review): D is measured with the
@@ -31,10 +31,13 @@
 // that one field and never prints a body.
 
 import {
+  describePlain,
+  describeWorst,
   namesFull,
   nodeDenseExplain,
   nodeDenseWithProto,
   overCapText,
+  repairWorst,
   smallNames,
   stringHeavy,
 } from '../test/capBodies';
@@ -44,6 +47,9 @@ const BODIES: Record<string, () => string> = {
   B: () => JSON.stringify(namesFull()),
   C: () => JSON.stringify(stringHeavy()),
   D: () => JSON.stringify(nodeDenseWithProto()),
+  'describe-plain': () => JSON.stringify(describePlain()),
+  'describe-worst': () => JSON.stringify(describeWorst()),
+  'repair-worst': () => JSON.stringify(repairWorst()),
   small: () => JSON.stringify(smallNames()),
   over: overCapText,
 };
@@ -54,7 +60,8 @@ const make = name !== undefined && Object.hasOwn(BODIES, name) ? BODIES[name] : 
 const count = Number(countText);
 const delayMs = Number(delayText);
 if (url === undefined || make === undefined || !Number.isInteger(count) || count < 1) {
-  console.error('usage: sendCapBodies.ts <worker-url> <A|B|C|D|small|over> <count> [delay-ms]');
+  const names = Object.keys(BODIES).join('|');
+  console.error(`usage: sendCapBodies.ts <worker-url> <${names}> <count> [delay-ms]`);
   process.exit(1);
 }
 

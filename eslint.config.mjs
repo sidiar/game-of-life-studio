@@ -78,8 +78,44 @@ function nextPublicReadBans(allowed) {
 // so each scope gets one block holding its whole list, built here from one source:
 //   - the provider SDK only under src/provider/ (RFC-009 Decision 4),
 //   - @gol/test-utils only in `*.test.ts`,
-//   - @gol/persistence and any relative path into apps/web nowhere.
+//   - @gol/persistence and any relative path into apps/web nowhere,
+//   - the measuring entries of @gol/simulation nowhere in the Worker, except the two names of the rule
+//     checks in one module (`facts: 'ruleChecks'`, Story 8.15).
 const ENDPOINT_SRC = 'apps/designer-endpoint/src';
+const ENDPOINT_RULE_CHECKS = `${ENDPOINT_SRC}/provider/describeRuleChecks.ts`;
+const NEVER_MEASURES =
+  'The Worker never measures (RFC-009 Decisions 1 and 6): a fact run does not fit its 10 ms of CPU. ' +
+  'The two rule checks validateDescribeOutput needs come through src/provider/describeRuleChecks.ts ' +
+  'alone (`checkRules` and `activeStrategyAnalysis`), and eval/, which runs in Node, imports freely.';
+/** The entries of the fact runner and the counting companion; `facts` is false, 'all' or 'ruleChecks'. */
+function endpointMeasuringBans(facts) {
+  if (!facts) return [];
+  const entries =
+    facts === 'ruleChecks'
+      ? [
+          { group: ['@gol/simulation/facts'], allowImportNames: ['checkRules'] },
+          { group: ['@gol/simulation/analysis'], allowImportNames: ['activeStrategyAnalysis'] },
+          { group: ['@gol/simulation/facts/**', '@gol/simulation/analysis/**'] },
+        ]
+      : [
+          {
+            group: [
+              '@gol/simulation/facts',
+              '@gol/simulation/facts/**',
+              '@gol/simulation/analysis',
+              '@gol/simulation/analysis/**',
+            ],
+          },
+        ];
+  return [
+    ...entries.map((entry) => ({ ...entry, message: NEVER_MEASURES })),
+    {
+      // The same two entries by a relative path, which the groups above do not match.
+      regex: '(^|/)packages/simulation/src/(facts|analysis)(/|$)',
+      message: 'The Worker never measures (RFC-009 Decisions 1 and 6), by a relative path either.',
+    },
+  ];
+}
 function endpointImportBans({ sdk, testUtils, facts }) {
   return [
     ...(sdk
@@ -102,27 +138,7 @@ function endpointImportBans({ sdk, testUtils, facts }) {
           },
         ]
       : []),
-    ...(facts
-      ? [
-          {
-            group: [
-              '@gol/simulation/facts',
-              '@gol/simulation/facts/**',
-              '@gol/simulation/analysis',
-              '@gol/simulation/analysis/**',
-            ],
-            message:
-              'The Worker never measures (RFC-009 Decisions 1 and 6): a fact run or a rule check ' +
-              'does not fit its 10 ms of CPU. Only eval/, which runs in Node, imports these entries.',
-          },
-          {
-            // The same two entries by a relative path, which the group above does not match.
-            regex: '(^|/)packages/simulation/src/(facts|analysis)(/|$)',
-            message:
-              'The Worker never measures (RFC-009 Decisions 1 and 6), by a relative path either.',
-          },
-        ]
-      : []),
+    ...endpointMeasuringBans(facts),
     {
       group: ['@gol/persistence', '@gol/persistence/**'],
       message:
@@ -143,36 +159,49 @@ const endpointImportBoundary = [
     ignores: [`${ENDPOINT_SRC}/provider/**`, '**/*.test.ts'],
     sdk: true,
     testUtils: true,
-    facts: true,
+    facts: 'all',
   },
   {
     files: [`${ENDPOINT_SRC}/**/*.test.ts`],
     ignores: [`${ENDPOINT_SRC}/provider/**`],
     sdk: true,
     testUtils: false,
-    facts: true,
+    facts: 'all',
   },
   {
     files: [`${ENDPOINT_SRC}/provider/**/*.ts`],
-    ignores: ['**/*.test.ts'],
+    ignores: ['**/*.test.ts', ENDPOINT_RULE_CHECKS],
     sdk: false,
     testUtils: true,
-    facts: true,
+    facts: 'all',
   },
   {
     files: [`${ENDPOINT_SRC}/provider/**/*.test.ts`],
     sdk: false,
     testUtils: false,
-    facts: true,
+    facts: 'all',
+  },
+  {
+    files: [ENDPOINT_RULE_CHECKS],
+    sdk: false,
+    testUtils: true,
+    facts: 'ruleChecks',
+    // The allowed names stay in this module: a re-export would hand them to every other one.
+    syntax: [
+      {
+        selector: ':matches(ExportNamedDeclaration[source], ExportAllDeclaration)',
+        message: `No re-export here: ${NEVER_MEASURES}`,
+      },
+    ],
   },
   // The CPU measurement's entry: a Worker too. Its recorded answer is typed by the SDK.
   {
     files: ['apps/designer-endpoint/measure/**/*.ts'],
     sdk: false,
     testUtils: true,
-    facts: true,
+    facts: 'all',
   },
-].map(({ files, ignores, ...bans }) => ({
+].map(({ files, ignores, syntax = [], ...bans }) => ({
   files,
   ...(ignores ? { ignores } : {}),
   rules: {
@@ -188,6 +217,7 @@ const endpointImportBoundary = [
           'No dynamic import() in the endpoint: no-restricted-imports cannot see it, so it would ' +
           'bypass the import bans of this scope (RFC-009 Decisions 1 and 6, Decision L.5).',
       },
+      ...syntax,
     ],
   },
 }));
@@ -706,7 +736,7 @@ export default tseslint.config(
     },
   },
 
-  // Import boundary of the endpoint's Worker code: four blocks, one per scope, built above.
+  // Import boundary of the endpoint's Worker code: one block per scope, built above.
   //
   // ⚠️ FIFTH and SIXTH independent boundaries (this and the globals block below). Do not merge them
   // into the ones above: their scopes, exemptions and the rules their messages cite are their own.

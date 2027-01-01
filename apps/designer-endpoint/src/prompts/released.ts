@@ -1,6 +1,7 @@
-import type { ExplainInput, NamesInput } from '@gol/designer';
+import type { DescribeInput, ExplainInput, NamesInput } from '@gol/designer';
 import type { PromptVersionId } from '../requestMeter';
 import type { HashFixture } from './contentHash';
+import { DESCRIBE_1 } from './describe1';
 import { EXPLAIN_1 } from './explain1';
 import { NAMES_1 } from './names1';
 import type { PromptVersion } from './promptVersion';
@@ -102,6 +103,51 @@ const EXPLAIN_FIXTURE: HashFixture<ExplainInput> = {
   errors: ['sentence 1, tag: Invalid input', 'no sentence names the neverFired rules ["never"]'],
 };
 
+const DESCRIBE_INPUT: DescribeInput = {
+  prompt: 'crece "rápido"\ny se detiene\u0085\u2028',
+  palette: ['sky-blue', 'vermillion', 'teal'],
+  deadlineMs: 15_000,
+};
+const DESCRIBE_CLAIMS: NonNullable<DescribeInput['traitRepair']>['claims'] = [
+  { fact: 'trend', value: 'grows' },
+  { fact: 'oscillation', value: 2 },
+  { fact: 'maxAge', value: { atLeast: 7 } },
+];
+
+/** ⚠️ Part of the hash: editing it changes every `describe` hash. */
+const DESCRIBE_FIXTURE: HashFixture<DescribeInput> = {
+  input: DESCRIBE_INPUT,
+  more: [
+    {
+      ...DESCRIBE_INPUT,
+      traitRepair: {
+        draft: {
+          kind: 'organism',
+          name: 'Marea',
+          dominance: 60,
+          agingEnabled: true,
+          colorToken: 'teal',
+          rules: [
+            {
+              conditions: [
+                { property: 'cellState', operator: 'eq', pattern: 'empty' },
+                { property: 'neighborCount', operator: 'range', pattern: [2, 3] },
+              ],
+              action: 'born',
+              summary: 'Nace junto a dos o tres',
+            },
+          ],
+          claims: DESCRIBE_CLAIMS,
+        },
+        claims: DESCRIBE_CLAIMS,
+        measured: { trend: 'dies_out', oscillation: ['none', 2, 'none'], maxAge: 4 },
+      },
+    },
+  ],
+  rejected: '{"kind":"organism","rules":[]}\u007f',
+  errors: ['there are no rules', 'the name is blank'],
+};
+
 function released<TInput, TVersion extends PromptVersion<TInput>>(
   version: TVersion,
   fixture: HashFixture<TInput>,
@@ -129,5 +175,10 @@ export const RELEASED = registry({
     EXPLAIN_1,
     EXPLAIN_FIXTURE,
     '3a6c40756055cc1f0fd930971641d5709e1ea5b6d41727924732019969d14b14',
+  ),
+  'describe@1': released(
+    DESCRIBE_1,
+    DESCRIBE_FIXTURE,
+    'cfb6812b231dbf36424bc6c76dab916e53b394af94e1348fb977efa87be8e486',
   ),
 });

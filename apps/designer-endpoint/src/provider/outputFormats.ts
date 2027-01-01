@@ -6,7 +6,6 @@ import {
   MAX_CONDITIONS_PER_RULE,
   MAX_RULES_PER_ORGANISM,
   NamesOutputSchema,
-  type DescribeOutput,
 } from '@gol/designer';
 import { z } from 'zod';
 
@@ -79,31 +78,38 @@ export const ProviderDescribeOutputSchema = z.union([
   organismOutputSchema(DescribeConditionSchema),
   DescribeDeclineOutputSchema,
 ]);
-export type ProviderRefineOutput = z.infer<typeof ProviderRefineOutputSchema>;
-export type ProviderDescribeOutput = z.infer<typeof ProviderDescribeOutputSchema>;
 
-type ProviderCondition = z.infer<typeof RefineConditionSchema>;
-type Condition = Extract<
-  DescribeOutput,
-  { kind: 'organism' }
->['rules'][number]['conditions'][number];
+type JsonObject = { [key: string]: unknown };
 
-function toCondition(condition: ProviderCondition): Condition {
-  if (condition.operator !== 'range') return condition;
-  return { ...condition, pattern: [condition.pattern.min, condition.pattern.max] };
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** `{ min, max }` back to `[min, max]`; an inverted pair stays inverted, for our schema to refuse. */
+function toCondition(condition: unknown): unknown {
+  if (!isJsonObject(condition) || condition.operator !== 'range') return condition;
+  const { pattern } = condition;
+  if (!isJsonObject(pattern) || !Object.hasOwn(pattern, 'min') || !Object.hasOwn(pattern, 'max')) {
+    return condition;
+  }
+  return { ...condition, pattern: [pattern.min, pattern.max] };
 }
 
 /**
- * Back to `DescribeOutputSchema`'s shape. Only the range pattern changes; an inverted `{ min, max }`
- * stays inverted, for `DescribeOutputSchema` to reject.
+ * Back to `DescribeOutputSchema`'s shape: only a `range` pattern changes. ⚠️ It takes any value,
+ * never throws and refuses nothing, which is left to our validator. A parse with
+ * `ProviderDescribeOutputSchema` here would refuse a trait repair for the claims that validator is
+ * about to replace (RFC-009 Decision 5, Story 8.15).
  */
-export function fromProviderDescribeOutput(
-  output: ProviderDescribeOutput | ProviderRefineOutput,
-): DescribeOutput {
-  if (output.kind === 'decline') return output;
+export function fromProviderDescribeOutput(output: unknown): unknown {
+  if (!isJsonObject(output) || !Array.isArray(output.rules)) return output;
   return {
     ...output,
-    rules: output.rules.map((rule) => ({ ...rule, conditions: rule.conditions.map(toCondition) })),
+    rules: output.rules.map((rule: unknown) =>
+      isJsonObject(rule) && Array.isArray(rule.conditions)
+        ? { ...rule, conditions: rule.conditions.map(toCondition) }
+        : rule,
+    ),
   };
 }
 
@@ -118,12 +124,6 @@ export function fromProviderExplainOutput(output: unknown): unknown {
   return output;
 }
 
-type JsonSchema = { [key: string]: unknown };
-
-function isJsonObject(value: unknown): value is JsonSchema {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * Replace every `{ "$ref": "#/$defs/<name>" }` with its definition and drop `$defs`. The SDK builds
  * the JSON Schema with `reused: 'ref'`, so a Zod schema used twice becomes a `$defs` entry at the
@@ -132,7 +132,7 @@ function isJsonObject(value: unknown): value is JsonSchema {
  * sent inlined. The model fills exactly the same shape; only the encoding changes. None of these
  * schemas is recursive, so inlining terminates.
  */
-export function inlineDefinitions(schema: JsonSchema): JsonSchema {
+export function inlineDefinitions(schema: JsonObject): JsonObject {
   const defs = isJsonObject(schema.$defs) ? schema.$defs : {};
   const inline = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(inline);

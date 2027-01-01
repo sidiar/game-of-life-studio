@@ -5,6 +5,9 @@ import {
   ageRepresentatives,
   foreignCellSubjects,
   matchesSome,
+  matchesSomeCell,
+  matchesSomeForeignCell,
+  matchesSomeOwnCell,
   ownCellSubjects,
   ruleMatchesSubject,
   ruleSubjects,
@@ -100,5 +103,88 @@ describe('the subject space (RFC-009 Decision 7)', () => {
       { seed: 811, numRuns: 2000 },
     );
     expect(met).toBeGreaterThan(100);
+  });
+});
+
+describe('the subject test, one part of a cell at a time (RFC-009 Decision 7)', () => {
+  const ageRangeArb = fc
+    .tuple(fc.integer({ min: 0, max: 12 }), fc.integer({ min: 1, max: 8 }))
+    .map(([low, width]) => ({
+      property: 'age' as const,
+      operator: 'range' as const,
+      pattern: [low, low + width],
+    }));
+  // What a rule that skipped the sweep can carry: never met, whatever part of the cell it reads.
+  const unreadableArb = fc.constantFrom(
+    { property: 'toString', operator: 'eq', pattern: 1 },
+    { property: 'age', operator: 'ne', pattern: 1 },
+    { property: 'neighborCount', operator: 'gte', pattern: '2' },
+  ) as unknown as fc.Arbitrary<SurvivalRule['conditions'][number]>;
+  const mixedRuleArb = fc
+    .tuple(
+      ruleArb,
+      fc.array(ageRangeArb, { maxLength: 2 }),
+      fc.oneof(
+        { weight: 9, arbitrary: fc.constant([]) },
+        { weight: 1, arbitrary: unreadableArb.map((condition) => [condition]) },
+      ),
+    )
+    .map(([generated, ranges, unreadable]) => ({
+      ...generated,
+      conditions: [...generated.conditions, ...ranges, ...unreadable],
+    }));
+
+  // Three enumerations a run: slow beside other suites or under coverage, so more than the 5 s default.
+  it('answers as the enumeration does, whoever the organism is', { timeout: 30_000 }, () => {
+    const seen = new Set<string>();
+    fc.assert(
+      // `org-a` is an id the rules name, `nobody-names-it` one they never do.
+      fc.property(
+        mixedRuleArb,
+        fc.constantFrom(null, 'org-a', 'nobody-names-it'),
+        (generated, selfId) => {
+          const own = matchesSome(generated, ownCellSubjects([generated], selfId));
+          const foreign = matchesSome(generated, foreignCellSubjects([generated], selfId));
+          expect(matchesSomeOwnCell(generated, selfId)).toBe(own);
+          expect(matchesSomeForeignCell(generated, selfId)).toBe(foreign);
+          expect(matchesSomeCell(generated, selfId)).toBe(
+            matchesSome(generated, ruleSubjects([generated], selfId)),
+          );
+          seen.add(`self ${selfId}: own ${own}, foreign ${foreign}`);
+          for (const { property, operator, pattern } of generated.conditions) {
+            if (property === 'organismType') {
+              seen.add(pattern === selfId ? 'names itself' : 'names another');
+            }
+            if (property === 'age' && operator === 'range') seen.add('age range');
+            if (property === ('toString' as string)) seen.add('unreadable');
+          }
+        },
+      ),
+      { seed: 815, numRuns: 1000 },
+    );
+    const answers = [null, 'org-a', 'nobody-names-it'].flatMap((selfId) =>
+      [true, false].flatMap((own) =>
+        [true, false].map((foreign) => `self ${selfId}: own ${own}, foreign ${foreign}`),
+      ),
+    );
+    expect([...seen].sort()).toEqual(
+      [...answers, 'names itself', 'names another', 'age range', 'unreadable'].sort(),
+    );
+  });
+
+  it('is met by some cell of every class when a rule has no condition', () => {
+    expect(matchesSomeOwnCell(rule([]), null)).toBe(true);
+    expect(matchesSomeForeignCell(rule([]), null)).toBe(true);
+    expect(matchesSomeCell(rule([]), null)).toBe(true);
+  });
+
+  it('keeps the two neighbour counts together', () => {
+    const five = (property: 'neighborCount' | 'occupantNeighborCount') =>
+      ({ property, operator: 'eq', pattern: 5 }) as const;
+    expect(matchesSomeCell(rule([five('neighborCount')]), 'me')).toBe(true);
+    expect(matchesSomeCell(rule([five('occupantNeighborCount')]), 'me')).toBe(true);
+    expect(
+      matchesSomeCell(rule([five('neighborCount'), five('occupantNeighborCount')]), 'me'),
+    ).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
-import type { ExplainOutput } from '@gol/designer';
+import type { DescribeResult, ExplainOutput } from '@gol/designer';
+import { asProviderWrites } from './providerShape';
 import type { ProviderFetch } from '../src/provider/providerDesigner';
 
 // The provider, scripted BELOW the real SDK: at its client's `fetch` option. So the SDK's request
@@ -100,6 +101,33 @@ export const EXPLANATION: ExplainOutput = {
   ],
 };
 export const explainAnswer = (output: unknown = EXPLANATION): Step =>
+  message(JSON.stringify(output));
+
+/** A valid organism, as the contract holds it. Its Survive rule has a range. */
+export const DESCRIBED: DescribeResult = {
+  kind: 'organism',
+  name: 'Slow Blob',
+  dominance: 50,
+  agingEnabled: false,
+  rules: [
+    {
+      conditions: [
+        { property: 'cellState', operator: 'eq', pattern: 'empty' },
+        { property: 'neighborCount', operator: 'eq', pattern: 3 },
+      ],
+      action: 'born',
+      summary: 'Born beside three neighbours',
+    },
+    {
+      conditions: [{ property: 'neighborCount', operator: 'range', pattern: [2, 3] }],
+      action: 'survive',
+      summary: 'Lives on with two or three neighbours',
+    },
+  ],
+  claims: [{ fact: 'trend', value: 'grows' }],
+};
+
+export const describeAnswer = (output: unknown = asProviderWrites(DESCRIBED)): Step =>
   message(JSON.stringify(output));
 
 /** An HTTP error of the provider's, in its error shape. */

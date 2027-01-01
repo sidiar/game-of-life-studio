@@ -8,6 +8,7 @@ import {
   MAX_PALETTE_TOKENS,
   MAX_RULES_PER_ORGANISM,
   MAX_TRAIT_CLAIMS,
+  TraitClaimSchema,
   VisitorTokenSchema,
   type DesignerRequest,
 } from '@gol/designer';
@@ -36,7 +37,10 @@ import {
 // So the code that reads a request (the prompt builder, Story 8.4; the validators that compare an
 // answer with its request, Stories 8.12, 8.14, 8.15) can rely on the kinds, never on the values.
 // One value IS checked, because it is a discriminant: a trait repair's `draft.kind` is exactly
-// `'organism'` (second review, owner decision 2026-12-24). And a reader that looks a rule id up in
+// `'organism'` (second review, owner decision 2026-12-24). A second value check: a trait repair's
+// own `claims` are valid claims, one per fact (Story 8.15). The validator takes them as they are and
+// puts them in the result, so without the check a hand-made request would pay for a model call and
+// end `invalid_output`, blamed on the model. `draft.claims`, which nothing reads, is not checked. And a reader that looks a rule id up in
 // `ruleFired` asks `Object.hasOwn` first: an id can be any string (`constructor`, `__proto__`), and
 // a plain lookup of an absent one finds `Object.prototype`'s member, in the contract's own output
 // as much as here.
@@ -144,6 +148,21 @@ const isClaims = (value: unknown) =>
     (claim) => isObject(claim) && isString(claim.fact) && isFactValue(claim.value),
   );
 
+/**
+ * Exactly the lists `validateDescribeOutput` takes as `firstDraftClaims` (`requestShape.test.ts`
+ * holds the two together). At most `MAX_TRAIT_CLAIMS` entries by then, so it costs next to nothing.
+ */
+function areValidClaims(value: unknown): boolean {
+  if (!isClaims(value) || !Array.isArray(value)) return false;
+  const facts = new Set<string>();
+  for (const claim of value) {
+    const parsed = TraitClaimSchema.safeParse(claim);
+    if (!parsed.success || facts.has(parsed.data.fact)) return false;
+    facts.add(parsed.data.fact);
+  }
+  return true;
+}
+
 /** What a trait repair measured: each of the three claimable traits, when present, of its kind. */
 const isMeasured = (value: unknown) =>
   isObject(value) &&
@@ -179,7 +198,7 @@ function isTraitRepair(value: unknown): boolean {
     optional(draft.colorToken, isString) &&
     isRules({ generated: true })(draft.rules) &&
     isClaims(draft.claims) &&
-    isClaims(value.claims) &&
+    areValidClaims(value.claims) &&
     isMeasured(value.measured)
   );
 }

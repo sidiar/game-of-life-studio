@@ -32,6 +32,13 @@ describe.each(Object.entries(RELEASED))('%s', (id, { version, fixture, hash }) =
     expect(await hashOf({ ...version, ...edit } as typeof version)).not.toBe(hash);
   });
 
+  it.runIf('more' in fixture)('an edit to what it says for a further input does', async () => {
+    const input = (fixture as HashFixture<unknown>).input;
+    const buildMessage = (asked: never) =>
+      `${(version as PromptVersion<never>).buildMessage(asked)}${asked === input ? '' : ' '}`;
+    expect(await hashOf({ ...version, buildMessage } as typeof version)).not.toBe(hash);
+  });
+
   it("the order of a part's keys does not", async () => {
     const prices = Object.fromEntries(Object.entries(version.prices).reverse());
     expect(await hashOf({ ...version, prices } as typeof version)).toBe(hash);
@@ -44,6 +51,7 @@ describe('released prompt versions', () => {
     expect(active.map(([type]) => type)).toEqual([
       'names',
       'explain',
+      'describe',
     ] satisfies DesignerRequestType[]);
     for (const [type, version] of active) {
       expect(RELEASED).toHaveProperty([version.id]);

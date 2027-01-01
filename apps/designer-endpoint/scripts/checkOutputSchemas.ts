@@ -35,13 +35,11 @@ const PARSE_BACK: Record<FormatName, (value: unknown) => boolean> = {
     ExplainOutputSchema.safeParse(fromProviderExplainOutput(ExplainOutputSchema.parse(value)))
       .success,
   describe: (value) =>
-    DescribeOutputSchema.safeParse(
-      fromProviderDescribeOutput(ProviderDescribeOutputSchema.parse(value)),
-    ).success,
+    ProviderDescribeOutputSchema.safeParse(value).success &&
+    DescribeOutputSchema.safeParse(fromProviderDescribeOutput(value)).success,
   refine: (value) =>
-    DescribeOutputSchema.safeParse(
-      fromProviderDescribeOutput(ProviderRefineOutputSchema.parse(value)),
-    ).success,
+    ProviderRefineOutputSchema.safeParse(value).success &&
+    DescribeOutputSchema.safeParse(fromProviderDescribeOutput(value)).success,
 };
 
 function parsesBack(format: FormatName, text: string): boolean {

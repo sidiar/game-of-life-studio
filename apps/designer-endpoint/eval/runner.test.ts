@@ -15,7 +15,7 @@ import { RELEASED } from '../src/prompts/released';
 import { NAMES_GROUP } from './cases/names';
 import type { EvalGroup } from './cases/group';
 import { N1_INPUT } from './fixtures/names';
-import { maxModelCalls, runGroups, verdictOf, type EvalPlan } from './runner';
+import { maxModelCalls, runGroups, verdictOf, type EvalPlan, type EvalRun } from './runner';
 
 const version = RELEASED['names@1'];
 const PLAN: EvalPlan = [{ group: NAMES_GROUP, version }];
@@ -210,6 +210,75 @@ describe('the verdict of a run with an unavailable case', () => {
     const { run: result } = await run([good, good, others, down]);
     expect(verdictOf(result)).toBe('INCOMPLETE');
     expect(verdictOf({ ...result, aborted: 'a fault' })).toBe('FAIL');
+  });
+});
+
+// The four situations `deferred-work.md` left open for the first group that may miss a case, and the
+// line between them (Story 8.15).
+describe('the verdict where the threshold allows misses', () => {
+  /** A group of 12 at 10, its cases by outcome. */
+  const at = (passes: number, misses: number, unavailable: number, notRun = 0): EvalRun => {
+    const cases = [
+      ...Array.from({ length: passes }, () => ['ok', true] as const),
+      ...Array.from({ length: misses }, () => ['ok', false] as const),
+      ...Array.from({ length: unavailable }, () => ['unavailable', false] as const),
+      ...Array.from({ length: notRun }, () => ['not_run', false] as const),
+    ].map(([outcome, passed], index) => ({
+      id: String(index),
+      review: '',
+      result: { outcome, passed, failures: [], output: null, requests: [] },
+    }));
+    expect(cases).toHaveLength(12);
+    const group: EvalGroup = { ...NAMES_GROUP, threshold: { passes: 10, of: 12 } };
+    return { groups: [{ group, version, cases }], aborted: null };
+  };
+
+  it.each([
+    ['PASS', '11 passes and one unavailable', at(11, 0, 1)],
+    ['PASS', '10 passes, one miss and one unavailable', at(10, 1, 1)],
+    ['INCOMPLETE', '9 passes, one miss and two unavailable', at(9, 1, 2)],
+    [
+      'FAIL',
+      '9 passes and three misses, one beyond the two allowed, no answer missing',
+      at(9, 3, 0),
+    ],
+    ['FAIL', '8 passes, three misses and one unavailable', at(8, 3, 1)],
+    ['INCOMPLETE', 'nothing answered', at(0, 0, 12)],
+    ['INCOMPLETE', '9 passes, two misses and one not run', at(9, 2, 0, 1)],
+  ])('is %s at %s', (verdict, _situation, run) => {
+    expect(verdictOf(run)).toBe(verdict);
+  });
+
+  it('is the worst of its groups', () => {
+    const together = (...runs: EvalRun[]): EvalRun => ({
+      groups: runs.flatMap(({ groups }) => groups),
+      aborted: null,
+    });
+    expect(verdictOf(together(at(12, 0, 0), at(9, 1, 2)))).toBe('INCOMPLETE');
+    expect(verdictOf(together(at(9, 1, 2), at(9, 3, 0)))).toBe('FAIL');
+    expect(verdictOf(together(at(12, 0, 0), at(10, 2, 0)))).toBe('PASS');
+  });
+
+  // The entry's fourth situation: the missing answer and the allowed miss are in different groups.
+  it('is INCOMPLETE when a group at 100% lacks an answer beside an allowed miss in another', () => {
+    const [allowed] = at(11, 1, 0).groups;
+    if (allowed === undefined) throw new Error('expected a group');
+    const [first, ...rest] = allowed.cases;
+    if (first === undefined) throw new Error('expected a case');
+    const whole = (outcome: 'ok' | 'unavailable', passed: boolean): EvalRun['groups'][number] => ({
+      group: { ...NAMES_GROUP, threshold: { passes: 1, of: 1 } },
+      version,
+      cases: [{ ...first, result: { ...first.result, outcome, passed } }],
+    });
+    const beside = (group: EvalRun['groups'][number]): EvalRun => ({
+      groups: [group, allowed],
+      aborted: null,
+    });
+    expect(rest).toHaveLength(11);
+    expect(verdictOf(beside(whole('unavailable', false)))).toBe('INCOMPLETE');
+    // The controls: answered, the same pair passes; missed on its own answer, it fails.
+    expect(verdictOf(beside(whole('ok', true)))).toBe('PASS');
+    expect(verdictOf(beside(whole('ok', false)))).toBe('FAIL');
   });
 });
 

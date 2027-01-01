@@ -6,10 +6,19 @@ import {
   type ExplainInput,
   type ExplainOutput,
 } from '@gol/designer';
+import { DESCRIBE_LEAD_IN, TRAIT_REPAIR_LEAD_IN } from '../src/prompts/describe1';
 import { EXPLAIN_1, EXPLAIN_LEAD_IN } from '../src/prompts/explain1';
 import type { ProviderFetch } from '../src/provider/providerDesigner';
 import { checkRequestShape } from '../src/requestShape';
-import { nodeDenseExplain, nodeDenseWithProto } from '../test/capBodies';
+import {
+  nodeDenseExplain,
+  nodeDenseWithProto,
+  PLAIN_PROMPT,
+  plainOrganism,
+  WORST_PROMPT,
+  worstOrganism,
+} from '../test/capBodies';
+import { asProviderWrites } from '../test/providerShape';
 
 /**
  * Length of the padded `signature`, in characters: a deliberate over-estimate. The Worker keeps
@@ -129,7 +138,15 @@ const EXPLAIN_BODIES = [nodeDenseExplain, nodeDenseWithProto].map((make) => {
   };
 });
 
+const PLAIN_BODY = JSON.stringify(messageOf(asProviderWrites(plainOrganism())));
+const WORST_BODY = JSON.stringify(messageOf(asProviderWrites(worstOrganism())));
+
 function answerFor(request: string): string | undefined {
+  if (request.includes(TRAIT_REPAIR_LEAD_IN)) return WORST_BODY;
+  if (request.includes(DESCRIBE_LEAD_IN)) {
+    if (request.includes(WORST_PROMPT)) return WORST_BODY;
+    return request.includes(PLAIN_PROMPT) ? PLAIN_BODY : undefined;
+  }
   if (!request.includes(EXPLAIN_LEAD_IN)) return NAMES_BODY;
   return EXPLAIN_BODIES.find(({ firstRuleId }) => request.includes(firstRuleId))?.body;
 }

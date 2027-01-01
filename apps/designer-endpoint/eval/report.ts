@@ -1,7 +1,9 @@
+import { MAX_DEADLINE_MS } from '@gol/designer';
 import type { TokenUsage } from '../src/ledger/cost';
 import { CATALOGUE, type CatalogueEntry } from './cases/catalogue';
 import type { CallMetrics, CaseResult, RequestMetrics } from './cases/group';
 import {
+  everyCaseAnswered,
   passesOf,
   thresholdMet,
   verdictOf,
@@ -41,7 +43,9 @@ export function commitFault(commit: string): string | null {
 
 /**
  * Whether a run is one of the three a pin needs (RFC-009 Decision 4): it passed, on committed code,
- * and it ran every group of the request type its version serves.
+ * with every case answered (a `PASS` may hold unanswered ones where a threshold allows misses; owner
+ * decision, Sidiar, 2027-01-01, Story 8.15's review), and it ran every group of the request type its
+ * version serves.
  */
 export function countsTowardPin(
   run: EvalRun,
@@ -49,6 +53,7 @@ export function countsTowardPin(
   catalogue: readonly CatalogueEntry[] = CATALOGUE,
 ): boolean {
   if (verdictOf(run) !== 'PASS' || commitFault(commit) !== null) return false;
+  if (!everyCaseAnswered(run)) return false;
   const letters = run.groups.map(({ group }) => group.letter);
   const types = run.groups.map(({ group }) => group.requestType);
   return catalogue
@@ -78,7 +83,6 @@ export function renderReport(whole: EvalRun, context: ReportContext): string {
   const run = runOfVersion(whole, context.version);
   const { version, hash } = context.version;
   const cases = run.groups.flatMap((group) => group.cases);
-  const requests = cases.flatMap(({ result }) => result.requests);
   return [
     `# Eval report: \`${version.id}\``,
     verdictLine(run, context.commit),
@@ -114,16 +118,18 @@ export function renderReport(whole: EvalRun, context: ReportContext): string {
         'Result',
         'Model calls',
         'Schema repair',
+        'Trait repair',
         'Input tokens',
         'Output tokens',
         'Cost (micro-USD)',
         'Latency (ms)',
+        'Describe (ms)',
       ],
       cases.map(caseRow),
     ),
     ...failureList(cases),
     '## Totals',
-    totals(requests, version.maxTokens),
+    totals(cases, version.maxTokens),
     '## For a person to review',
     'Outside every threshold: no check in code judges these.',
     ...cases.flatMap(reviewOf),
@@ -136,15 +142,19 @@ function verdictLine(run: EvalRun, commit: string): string {
   const verdict = verdictOf(run);
   const meaning: Record<RunVerdict, string> = {
     PASS: 'every group that ran met its threshold.',
-    FAIL: "a group missed its threshold, a case failed on the model's own answer beside an `unavailable` one, or the suite aborted the run.",
+    FAIL: 'a group missed its threshold, and no answer still missing could have met it, or the suite aborted the run.',
     INCOMPLETE:
-      "a case ended `unavailable`, the provider or the network failing, and none failed on the model's own answer.",
+      'a group is short of its threshold only by cases that got no answer: `unavailable`, the provider or the network failing, or `not_run` because of one.',
   };
   const counts = countsTowardPin(run, commit);
-  // The commit's reason at every verdict; for a pass on a clean commit, the one reason left.
+  // The commit's reason at every verdict; for a pass on a clean commit, what else is missing.
   const fault =
     commitFault(commit) ??
-    (verdict === 'PASS' && !counts ? 'not every group of its request type ran' : null);
+    (verdict === 'PASS' && !counts
+      ? everyCaseAnswered(run)
+        ? 'not every group of its request type ran'
+        : 'not every case was answered'
+      : null);
   return `**${verdict}** (counts toward the pin: ${counts ? 'yes' : `no${fault === null ? '' : `, ${fault}`}`}): ${meaning[verdict]}`;
 }
 
@@ -179,12 +189,18 @@ function caseRow({ id, result }: CaseRun): string[] {
     result.passed ? 'pass' : '**fail**',
     String(sum(requests.map(({ modelCalls }) => modelCalls))),
     repairs.length === 0 ? 'no' : repairs.join(', '),
+    sentTraitRepair(result) ? 'yes' : 'no',
     String(tokens.inputTokens),
     String(tokens.outputTokens),
     `${knownCost(calls)}${unknown === 0 ? '' : ` (+ ${unknown} unknown)`}`,
     String(sum(requests.map(({ latencyMs }) => latencyMs))),
+    result.latencyMs === undefined ? '' : String(result.latencyMs),
   ];
 }
+
+/** A Describe's second request is its trait repair: one call, never confused with a schema repair. */
+const sentTraitRepair = ({ latencyMs, requests }: CaseResult): boolean =>
+  latencyMs !== undefined && requests.length > 1;
 
 function failureList(cases: readonly CaseRun[]): string[] {
   const failed = cases.filter(({ result }) => !result.passed);
@@ -197,7 +213,23 @@ function failureList(cases: readonly CaseRun[]): string[] {
   ];
 }
 
-function totals(requests: readonly RequestMetrics[], maxTokens: number): string {
+/** The 15 s a visitor waits at most for a whole Describe (RFC-009 Decision 5). */
+const DESCRIBE_TARGET_MS = MAX_DEADLINE_MS;
+
+function describeTotals(results: readonly CaseResult[]): string[] {
+  const waits = results.flatMap(({ latencyMs }) => (latencyMs === undefined ? [] : [latencyMs]));
+  if (waits.length === 0) return [];
+  const over = waits.filter((ms) => ms > DESCRIBE_TARGET_MS).length;
+  return [
+    `Describes that sent a trait repair: ${results.filter(sentTraitRepair).length}`,
+    `Slowest Describe: ${Math.max(...waits)} ms`,
+    `Describes over ${DESCRIBE_TARGET_MS.toLocaleString('en-US')} ms: ${over} of ${waits.length}`,
+  ];
+}
+
+function totals(cases: readonly CaseRun[], maxTokens: number): string {
+  const results = cases.map(({ result }) => result);
+  const requests = results.flatMap((result) => result.requests);
   const calls = requests.flatMap((request) => request.calls);
   const tokens = sumTokens(calls);
   const cost = knownCost(calls);
@@ -216,6 +248,7 @@ function totals(requests: readonly RequestMetrics[], maxTokens: number): string 
       : `Calls without a known cost: ${unknown.length}, at most ${sum(unknown.map(({ worstCaseMicroUsd }) => worstCaseMicroUsd))} micro-USD between them. Not in the tokens or the cost above.`,
     `Slowest request: ${Math.max(0, ...requests.map(({ latencyMs }) => latencyMs))} ms`,
     `Largest output of one call: ${Math.max(0, ...calls.map(({ usage }) => usage?.outputTokens ?? 0))} tokens, of \`max_tokens\` ${maxTokens}`,
+    ...describeTotals(results),
   ];
   return lines.map((line) => `- ${line}`).join('\n');
 }

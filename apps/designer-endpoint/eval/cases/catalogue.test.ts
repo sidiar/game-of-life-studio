@@ -14,8 +14,8 @@ describe('the catalogue', () => {
     expect(new Set(letters).size).toBe(letters.length);
   });
 
-  it('implements naming and explaining', () => {
-    expect(implemented.map(({ entry }) => entry.letter)).toEqual(['N', 'E']);
+  it('implements every group but refining', () => {
+    expect(implemented.map(({ entry }) => entry.letter)).toEqual(['B', 'C', 'O', 'N', 'E', 'D']);
   });
 
   it.each(implemented)('agrees with group $entry.letter', ({ entry, group }) => {

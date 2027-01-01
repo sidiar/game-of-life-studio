@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { minimalRequests } from '../../test/requests';
 import { worstCaseMicroUsd } from '../ledger/cost';
 import { ACTIVE_PROMPTS } from '../prompts/active';
+import { DESCRIBE_1 } from '../prompts/describe1';
 import { EXPLAIN_1 } from '../prompts/explain1';
 import { NAMES_1 } from '../prompts/names1';
 import type { ActivePrompts } from '../prompts/promptVersion';
@@ -45,6 +46,17 @@ describe('statusProbe', () => {
     // With dearer `names`, the probe follows `explain`.
     const dear = { ...NAMES_1, maxTokens: 100_000 };
     expect(cost({ names: dear, explain: EXPLAIN_1 })).toBe(explain);
+  });
+
+  it('costs no more than any describe request, and is in the running when it is served', () => {
+    const probe = statusProbe({ describe: DESCRIBE_1 });
+    if (probe === null) throw new Error('expected a probe');
+    const message = DESCRIBE_1.buildMessage(minimalRequests().describe as never);
+    expect(worstCaseMicroUsd(probe)).toBeLessThan(
+      worstCaseMicroUsd(modelCallSpec(DESCRIBE_1, message)),
+    );
+    const dear = { ...NAMES_1, maxTokens: 100_000 };
+    expect(statusProbe({ names: dear, describe: DESCRIBE_1 })).toEqual(probe);
   });
 
   it('costs no more than any explain request', () => {

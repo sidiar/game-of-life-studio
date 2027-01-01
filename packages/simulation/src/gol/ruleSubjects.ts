@@ -94,8 +94,8 @@ function* emptyCellSubjects(): Generator<RuleSubject> {
   }
 }
 
-/** The cells of others: every other organism the rules name, and one they do not. */
-function* otherCellSubjects(rules: SurvivalRules, selfId: string | null): Generator<RuleSubject> {
+/** Who can hold a cell of others: every other organism the rules name, and one they do not. */
+function otherOccupants(rules: SurvivalRules, selfId: string | null): Set<string | symbol> {
   const occupants = new Set<string | symbol>([UNNAMED]);
   for (const { conditions } of rules) {
     for (const { property, pattern } of conditions) {
@@ -104,8 +104,13 @@ function* otherCellSubjects(rules: SurvivalRules, selfId: string | null): Genera
       }
     }
   }
+  return occupants;
+}
+
+/** The cells of others. */
+function* otherCellSubjects(rules: SurvivalRules, selfId: string | null): Generator<RuleSubject> {
   const ages = ageRepresentatives(rules);
-  for (const organismType of occupants) {
+  for (const organismType of otherOccupants(rules, selfId)) {
     for (const age of ages) {
       for (const [neighborCount, occupantNeighborCount] of NEIGHBOR_PAIRS) {
         yield { state: 'occupied', organismType, age, neighborCount, occupantNeighborCount };
@@ -133,4 +138,89 @@ export function* ruleSubjects(rules: SurvivalRules, selfId: string | null): Gene
 export function matchesSome(rule: SurvivalRule, subjects: Iterable<RuleSubject>): boolean {
   for (const subject of subjects) if (ruleMatchesSubject(rule, subject)) return true;
   return false;
+}
+
+// The same question without the product. A condition reads one property and a rule is a conjunction,
+// so within one kind of cell (own, empty, another's) who holds it, its age and its neighbour counts
+// are asked about separately: a cell meets the rule exactly when each part can be met. The product
+// did not fit the endpoint's 10 ms of CPU at the rule limits. The generators above stay for the
+// shadow check, which reads the cells themselves, and as what the tests compare these answers with.
+
+/** A rule cut by the part of the cell each condition reads. */
+interface RuleParts {
+  readonly occupancy: SurvivalRule;
+  readonly age: SurvivalRule;
+  /** The two counts are one part, for they share a sum. Also takes a property no cell has. */
+  readonly neighbors: SurvivalRule;
+}
+
+function partsOf(rule: SurvivalRule): RuleParts {
+  const occupancy: SurvivalRule['conditions'][number][] = [];
+  const age: SurvivalRule['conditions'][number][] = [];
+  const neighbors: SurvivalRule['conditions'][number][] = [];
+  for (const condition of rule.conditions) {
+    const { property } = condition;
+    if (property === 'cellState' || property === 'organismType') occupancy.push(condition);
+    else if (property === 'age') age.push(condition);
+    else neighbors.push(condition);
+  }
+  return {
+    occupancy: { ...rule, conditions: occupancy },
+    age: { ...rule, conditions: age },
+    neighbors: { ...rule, conditions: neighbors },
+  };
+}
+
+/** An empty cell with no neighbours, which each part varies only where it looks. */
+const EMPTY_CELL: RuleSubject = Object.freeze({
+  state: 'empty',
+  organismType: null,
+  age: 0,
+  neighborCount: 0,
+  occupantNeighborCount: 0,
+});
+
+const meetsNeighbors = ({ neighbors }: RuleParts): boolean =>
+  NEIGHBOR_PAIRS.some(([neighborCount, occupantNeighborCount]) =>
+    ruleMatchesSubject(neighbors, { ...EMPTY_CELL, neighborCount, occupantNeighborCount }),
+  );
+
+const meetsSomeAge = ({ age: rule }: RuleParts): boolean =>
+  ageRepresentatives([rule]).some((age) => ruleMatchesSubject(rule, { ...EMPTY_CELL, age }));
+
+const meetsOwnOccupancy = ({ occupancy }: RuleParts, selfId: string | null): boolean =>
+  ruleMatchesSubject(occupancy, {
+    ...EMPTY_CELL,
+    state: 'alive',
+    organismType: selfId ?? SELF_WITHOUT_ID,
+  });
+
+function meetsOtherOccupancy({ occupancy }: RuleParts, selfId: string | null): boolean {
+  for (const organismType of otherOccupants([occupancy], selfId)) {
+    const subject: RuleSubject = { ...EMPTY_CELL, state: 'occupied', organismType };
+    if (ruleMatchesSubject(occupancy, subject)) return true;
+  }
+  return false;
+}
+
+/** An empty cell has one occupancy and one age, both `EMPTY_CELL`'s. */
+const meetsEmpty = ({ occupancy, age }: RuleParts): boolean =>
+  ruleMatchesSubject(occupancy, EMPTY_CELL) && ruleMatchesSubject(age, EMPTY_CELL);
+
+/** `matchesSome` over `ownCellSubjects([rule], selfId)`. */
+export function matchesSomeOwnCell(rule: SurvivalRule, selfId: string | null): boolean {
+  const parts = partsOf(rule);
+  return meetsOwnOccupancy(parts, selfId) && meetsNeighbors(parts) && meetsSomeAge(parts);
+}
+
+/** `matchesSome` over `foreignCellSubjects([rule], selfId)`. */
+export function matchesSomeForeignCell(rule: SurvivalRule, selfId: string | null): boolean {
+  const parts = partsOf(rule);
+  if (!meetsNeighbors(parts)) return false;
+  return meetsEmpty(parts) || (meetsOtherOccupancy(parts, selfId) && meetsSomeAge(parts));
+}
+
+/** `matchesSome` over `ruleSubjects([rule], selfId)`. */
+export function matchesSomeCell(rule: SurvivalRule, selfId: string | null): boolean {
+  return matchesSomeOwnCell(rule, selfId) || matchesSomeForeignCell(rule, selfId);
 }
