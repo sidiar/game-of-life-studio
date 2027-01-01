@@ -52,7 +52,7 @@ import { readGridColors } from '@/lib/canvas/themeColors';
 import { projectOrganismForSave } from '@/lib/organisms/organismRecord';
 import { saveFailureMessage } from '@/lib/saveFailureMessage';
 import { ORGANISM_DELETE_GONE, saveOutcomeMessage } from '@/lib/organisms/saveOutcome';
-import { useAiSession } from '@/lib/designer/aiSession';
+import { describePromptTurn, useAiSession, type DescribeSession } from '@/lib/designer/aiSession';
 import { descriptionFromExplanation } from '@/lib/designer/explanationText';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import { useExplanation } from '@/lib/designer/useExplanation';
@@ -88,6 +88,12 @@ const SAVE_SX = { ...BUTTON_SX, transition: 'none' } as const;
 
 export type OrganismEditorOrigin = 'library' | 'battle';
 
+/** A generated draft to open a create session on (RFC-009 Decision 10). */
+export interface EditorSeed {
+  readonly draft: Organism;
+  readonly session: DescribeSession;
+}
+
 /** The lifecycle half — what `useOrganismEditorModal` assembles and nothing more. */
 export interface OrganismEditorLifecycleProps {
   open: boolean;
@@ -104,6 +110,11 @@ export interface OrganismEditorLifecycleProps {
    * no-op during that window). The whole mode switch: no title change, no `mode` prop.
    */
   organism: Organism | null;
+  /**
+   * What a create session opens on, when it is not the empty draft (Story 8.16). Read at mount,
+   * and only when `organism` is `null`.
+   */
+  seed?: EditorSeed | null;
   /**
    * The unguarded close. The ✕, the back label and Escape reach it only through the modal's own
    * unsaved-changes guard (Story 4.23), which sits IN FRONT of this callback; a caller invoking it
@@ -501,6 +512,8 @@ export default function OrganismEditorModal({
   open,
   origin,
   organism,
+  // Renamed: `seed` below is the draft's open-time baseline.
+  seed: editorSeed = null,
   onClose,
   onExited,
   onSaved,
@@ -516,7 +529,14 @@ export default function OrganismEditorModal({
 }: OrganismEditorModalProps) {
   // The ✨ AI tab's history and which side tab shows (RFC-009 Decision 10). Beside the draft, never on
   // it: neither is saved, and neither makes the Editor dirty.
-  const session = useAiSession();
+  const opening = organism === null ? editorSeed : null;
+  // Minted once per mount: the reducer takes its ids from the caller.
+  const [openingTurns] = useState(() =>
+    opening === null
+      ? undefined
+      : [describePromptTurn(crypto.randomUUID(), opening.session.prompt)],
+  );
+  const session = useAiSession(openingTurns === undefined ? undefined : 'ai', openingTurns);
   const { tab, turns, hasNew, aiOpened, selectTab } = session;
   // The ✨ AI panel's chunk failed, which lasts until a reload: no result could be shown.
   const [panelFailed, setPanelFailed] = useState(false);
@@ -536,7 +556,11 @@ export default function OrganismEditorModal({
       ? createNewOrganismDraft(library.map((entry) => entry.colorToken))
       : organismDraftFrom(organism, () => crypto.randomUUID()),
   );
-  const [draft, setDraft] = useState<OrganismDraft>(seed);
+  // A generated draft replaces the initial value only. `seed` and `baseline` stay the empty create
+  // draft, so it counts as unsaved from the first render (RFC-009 Decision 10).
+  const [draft, setDraft] = useState<OrganismDraft>(() =>
+    opening === null ? seed : organismDraftFrom(opening.draft, () => crypto.randomUUID()),
+  );
   // Story 4.23, FD2: the second cell the editor's own dirty diff compares against. `seed` stays
   // untouched — it still feeds `ColorPickerField`'s `seedValue` (Story 4.9) — while `baseline`
   // moves to the exact draft snapshot a SUCCESSFUL Save projected, so a later Back/Escape/✕ does

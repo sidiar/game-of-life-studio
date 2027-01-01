@@ -91,12 +91,15 @@ function usageOf(battles: number): OrganismGateUsage {
  * conditional mounts, and the reason the hook exposes both flags at all.
  */
 function Probe({
+  describeButton = false,
   onSaved,
   cloneResult,
   cards = LIBRARY,
   origin = 'library',
   usageFor = (organism) => usageOf(USED_IN[organism.id] ?? 0),
 }: {
+  /** Story 8.16: the page carries the ✨ Describe trigger. */
+  describeButton?: boolean;
   onSaved?: (organism: Organism) => void;
   /** Story 4.18: the injected `onCloneAndEdit` option, controlled per-test — the `Probe` gains a
    * `cloneResult` the test controls, per the story's Task 4 test rig. */
@@ -120,6 +123,11 @@ function Probe({
       <button type="button" data-create-organism="" onClick={result.requestCreate}>
         + Create New Organism
       </button>
+      {describeButton && (
+        <button type="button" data-describe-organism="">
+          ✨ Describe
+        </button>
+      )}
       {cards.map((organism) => (
         <button
           key={organism.id}
@@ -1127,5 +1135,112 @@ describe('useOrganismEditorModal', () => {
       });
       expect(document.activeElement).toBe(editButton(used));
     });
+  });
+});
+
+describe('useOrganismEditorModal: a create from a draft (Story 8.16)', () => {
+  const draft: Organism = { ...createMockOrganisms()[0], id: 'described-draft' };
+  const session = { prompt: 'A reef that spreads slowly' };
+  const openDraft = () => act(() => hook().requestCreateFromDraft(draft, session));
+  const close = () => act(() => hook().modalProps.onClose());
+  const exit = () =>
+    act(async () => {
+      hook().modalProps.onExited?.();
+    });
+
+  it('mounts and opens a create session carrying the draft', () => {
+    render(<Probe />);
+    openDraft();
+    expect(hook().mounted).toBe(true);
+    expect(hook().modalProps.open).toBe(true);
+    expect(hook().modalProps.organism).toBeNull();
+    expect(hook().modalProps.seed).toEqual({ draft, session });
+  });
+
+  it('keeps the draft through the exit fade, and no later session inherits it', async () => {
+    render(<Probe />);
+    openDraft();
+    close();
+    expect(hook().modalProps.open).toBe(false);
+    expect(hook().mounted).toBe(true);
+    expect(hook().modalProps.seed).toEqual({ draft, session });
+
+    await exit();
+    expect(hook().modalProps.seed).toBeNull();
+    act(() => hook().requestCreate());
+    expect(hook().modalProps.seed).toBeNull();
+    close();
+    await exit();
+    act(() => hook().requestEdit(LIBRARY[2], usageOf(0)));
+    expect(hook().modalProps.seed).toBeNull();
+  });
+
+  it('is a no-op while the editor is mounted, open or fading', () => {
+    render(<Probe />);
+    act(() => hook().requestCreate());
+    openDraft();
+    expect(hook().modalProps.seed).toBeNull();
+    close();
+    openDraft();
+    expect(hook().modalProps.seed).toBeNull();
+    expect(hook().modalProps.open).toBe(false);
+  });
+
+  it('is a no-op while the gate is mounted, and for the battle origin', () => {
+    const { unmount } = render(<Probe />);
+    act(() => hook().requestEdit(LIBRARY[1], usageOf(2)));
+    openDraft();
+    expect(hook().mounted).toBe(false);
+    expect(hook().modalProps.seed).toBeNull();
+    unmount();
+
+    render(<Probe origin="battle" />);
+    openDraft();
+    expect(hook().mounted).toBe(false);
+    expect(hook().modalProps.seed).toBeNull();
+  });
+
+  it('keeps the background inert until the exit has finished', async () => {
+    const background = appendBackground();
+    render(<Probe />);
+    openDraft();
+    expect(isInert(background)).toBe(true);
+    close();
+    expect(isInert(background)).toBe(true);
+    await exit();
+    expect(isInert(background)).toBe(false);
+  });
+
+  it.each([
+    [true, '✨ Describe'],
+    [false, '+ Create New Organism'],
+  ])(
+    'restores focus after close (Describe button on the page: %s)',
+    async (describeButton, name) => {
+      render(<Probe describeButton={describeButton} />);
+      openDraft();
+      close();
+      await exit();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name }));
+    },
+  );
+
+  it('hands the last saved record on after the exit', async () => {
+    const onSaved = vi.fn();
+    render(<Probe onSaved={onSaved} />);
+    openDraft();
+    act(() => hook().modalProps.onSaved(draft));
+    close();
+    expect(onSaved).not.toHaveBeenCalled();
+    await exit();
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(draft);
+  });
+
+  it('keeps `modalProps` identity across a re-render that changes nothing', () => {
+    const { rerender } = render(<Probe />);
+    openDraft();
+    const first = hook().modalProps;
+    rerender(<Probe />);
+    expect(hook().modalProps).toBe(first);
   });
 });

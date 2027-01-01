@@ -58,8 +58,18 @@ export type AiSessionAction =
   | { type: 'addTurn'; turn: AiTurn }
   | { type: 'settleTurn'; id: string; content: AiTurnContent; label?: string };
 
-export function createAiSession(tab: EditorSideTab): AiSessionState {
-  return { tab, turns: [], hasNew: false, aiOpened: tab === 'ai' };
+export function createAiSession(tab: EditorSideTab, turns: readonly AiTurn[] = []): AiSessionState {
+  return { tab, turns, hasNew: false, aiOpened: tab === 'ai' };
+}
+
+/** What a session opened from ✨ Describe starts with. Story 8.17 adds to it. */
+export interface DescribeSession {
+  readonly prompt: string;
+}
+
+/** A Describe session's first turn: the prompt as typed (RFC-009 Decision 10). */
+export function describePromptTurn(id: string, prompt: string): AiTurn {
+  return { id, from: 'user', label: 'You · ✨ Describe', content: { kind: 'text', text: prompt } };
 }
 
 /** Whether a turn's request is still running, even if part of its result shows already. */
@@ -117,8 +127,14 @@ export interface AiSession extends AiSessionState {
  * closes (RFC-009 Decision 10). Never persisted, and never part of `OrganismDraft`: a turn does not
  * make the Editor dirty.
  */
-export function useAiSession(initialTab: EditorSideTab = 'preview'): AiSession {
-  const [state, dispatch] = useReducer(aiSessionReducer, initialTab, createAiSession);
+export function useAiSession(
+  initialTab: EditorSideTab = 'preview',
+  initialTurns: readonly AiTurn[] = [],
+): AiSession {
+  // Read at mount only.
+  const [state, dispatch] = useReducer(aiSessionReducer, undefined, () =>
+    createAiSession(initialTab, initialTurns),
+  );
   const selectTab = useCallback((tab: EditorSideTab) => dispatch({ type: 'selectTab', tab }), []);
   const addTurn = useCallback((turn: AiTurn) => dispatch({ type: 'addTurn', turn }), []);
   const settleTurn = useCallback(
