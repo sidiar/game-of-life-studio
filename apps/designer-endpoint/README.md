@@ -340,7 +340,8 @@ left out of the total. Reports reach the repository through a pull request.
 
 **Pinning a version** (RFC-009 Decision 4): three consecutive passing runs of every group of its request
 type, then Sidiar's confirmation. A pull request that changes `active.ts` carries the three reports. An
-`INCOMPLETE` run neither counts nor breaks the three. A run of uncommitted code (`-dirty`), or whose
+`INCOMPLETE` run neither counts nor breaks the three, and neither does a `PASS` with a case that was not
+answered (owner decision, Sidiar, 2027-01-01). A run of uncommitted code (`-dirty`), or whose
 commit could not be read (`unknown`), does not count either, whatever its verdict, and the report's
 verdict line says why: commit first, then run (owner decision, Sidiar, 2026-12-28). `-dirty` is any
 changed or untracked file under `apps/designer-endpoint` or `packages`, or a changed root `package.json`,
@@ -348,6 +349,7 @@ changed or untracked file under `apps/designer-endpoint` or `packages`, or a cha
 its first call, and runs all the same. Reports 1, 4 and 5 of
 2026-12-28 say "yes" beside a `-dirty` commit: they were made before that rule. `names@1` is pinned on
 reports 7 to 9, which are clean. `explain@1` is pinned on its reports 5 to 7 of 2026-12-29 (confirmed by Sidiar, 2026-12-30).
+`describe@1` is pinned on its reports 1 to 3 of 2026-12-31 (confirmed by Sidiar, 2027-01-01).
 
 **What a naming run proves.** The designer validates an answer before it says `ok`, and the case runs the
 same validator again, with production's blocklist, so for an `ok` answer the check confirms and does not

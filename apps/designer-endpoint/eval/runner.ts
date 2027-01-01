@@ -215,6 +215,10 @@ export const thresholdMet = (run: GroupRun): boolean => passesOf(run) >= run.gro
 const notAnswered = ({ outcome }: CaseResult): boolean =>
   outcome === 'unavailable' || outcome === 'not_run';
 
+/** Whether the model got to answer every case: a run that left one out is not evidence for a pin. */
+export const everyCaseAnswered = ({ groups }: EvalRun): boolean =>
+  groups.every(({ cases }) => !cases.some(({ result }) => notAnswered(result)));
+
 /** Could it still have met its threshold, had every case that got no answer passed? */
 const canReachThreshold = (run: GroupRun): boolean =>
   passesOf(run) + run.cases.filter(({ result }) => notAnswered(result)).length >=

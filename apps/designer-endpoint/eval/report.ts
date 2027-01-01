@@ -3,6 +3,7 @@ import type { TokenUsage } from '../src/ledger/cost';
 import { CATALOGUE, type CatalogueEntry } from './cases/catalogue';
 import type { CallMetrics, CaseResult, RequestMetrics } from './cases/group';
 import {
+  everyCaseAnswered,
   passesOf,
   thresholdMet,
   verdictOf,
@@ -42,7 +43,9 @@ export function commitFault(commit: string): string | null {
 
 /**
  * Whether a run is one of the three a pin needs (RFC-009 Decision 4): it passed, on committed code,
- * and it ran every group of the request type its version serves.
+ * with every case answered (a `PASS` may hold unanswered ones where a threshold allows misses; owner
+ * decision, Sidiar, 2027-01-01, Story 8.15's review), and it ran every group of the request type its
+ * version serves.
  */
 export function countsTowardPin(
   run: EvalRun,
@@ -50,6 +53,7 @@ export function countsTowardPin(
   catalogue: readonly CatalogueEntry[] = CATALOGUE,
 ): boolean {
   if (verdictOf(run) !== 'PASS' || commitFault(commit) !== null) return false;
+  if (!everyCaseAnswered(run)) return false;
   const letters = run.groups.map(({ group }) => group.letter);
   const types = run.groups.map(({ group }) => group.requestType);
   return catalogue
@@ -143,10 +147,14 @@ function verdictLine(run: EvalRun, commit: string): string {
       'a group is short of its threshold only by cases that got no answer: `unavailable`, the provider or the network failing, or `not_run` because of one.',
   };
   const counts = countsTowardPin(run, commit);
-  // The commit's reason at every verdict; for a pass on a clean commit, the one reason left.
+  // The commit's reason at every verdict; for a pass on a clean commit, what else is missing.
   const fault =
     commitFault(commit) ??
-    (verdict === 'PASS' && !counts ? 'not every group of its request type ran' : null);
+    (verdict === 'PASS' && !counts
+      ? everyCaseAnswered(run)
+        ? 'not every group of its request type ran'
+        : 'not every case was answered'
+      : null);
   return `**${verdict}** (counts toward the pin: ${counts ? 'yes' : `no${fault === null ? '' : `, ${fault}`}`}): ${meaning[verdict]}`;
 }
 

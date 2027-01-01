@@ -230,6 +230,23 @@ describe('countsTowardPin', () => {
       expect(countsTowardPin(runOf(), commit), commit).toBe(false);
     }
   });
+
+  it('needs every case answered, even where the threshold allows the miss', () => {
+    const withThreeOfFour = (...results: CaseResult[]): EvalRun => {
+      const run = runOf(...results);
+      const group = { ...NAMES_GROUP, threshold: { passes: 3, of: 4 } };
+      return { ...run, groups: run.groups.map((groupRun) => ({ ...groupRun, group })) };
+    };
+    // A miss of the model's own is allowed by the threshold, and still counts.
+    expect(countsTowardPin(withThreeOfFour(failed('timeout')), 'abc1234')).toBe(true);
+    for (const outcome of ['unavailable', 'not_run'] as const) {
+      const run = withThreeOfFour(failed(outcome));
+      expect(countsTowardPin(run, 'abc1234'), outcome).toBe(false);
+      expect(render(run)).toContain(
+        '**PASS** (counts toward the pin: no, not every case was answered)',
+      );
+    }
+  });
 });
 
 describe('reportPath', () => {
