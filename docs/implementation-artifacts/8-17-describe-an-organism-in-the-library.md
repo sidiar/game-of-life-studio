@@ -487,3 +487,18 @@ Modified:
 
 Proposed lane gate: none
 Dev Model: opus   # architecture-shaping: the first draft-producing ✨ action in the app; `runDescribe`'s result, the draft turn and the modal's whole-draft replace are picked here, and Story 8.18's refine builds on all three
+
+---
+
+This story was implemented with the 'Implement next story' skill with the following stats:
+
+| Phase | Agent model | Agents | Active | Wall clock | Input | Output | Cache write | Cache read | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 0 — re-entry guard | — | 0 | 27s | 27s | 20 | 8,890 | 19,429 | 640,481 | 668,820 |
+| Step 1 — create | fable-5-2 | 1 | 10m 34s | 10m 34s | 134 | 116,395 | 587,881 | 10,924,808 | 11,629,218 |
+| Step 2 — implement | opus-5-6 | 1 | 27m 49s | 27m 49s | 234 | 238,299 | 1,932,619 | 18,166,669 | 20,337,821 |
+| Step 3 — review + PR | fable-5-2 | 4 | 16m 44s | 16m 44s | 316 | 225,082 | 1,344,216 | 17,527,225 | 19,096,839 |
+| _of which the orchestrator_ | opus-5-6 | — | — | — | 54 | 22,979 | 61,694 | 1,949,044 | 2,033,771 |
+| **Total (create → PR ready)** | | 6 | **55m 34s** | 55m 34s | 704 | 588,666 | 3,884,145 | 47,259,183 | **51,732,698** |
+
+Run started 2027-01-02 10:46 CET; wall clock runs to the point the run stopped for the owner's review. No idle gaps were excluded; Active and Wall clock agree. (A gap counts as idle above 15 min.) Each phase row covers the phase agent, any agents it spawned, and the orchestrator's own turns in that window — the orchestrator row breaks its share out again, it is not additional. Cache reads dominate the token totals and are billed at a fraction of input rate, so read the Input and Output columns for effort and the total only as a ceiling. The orchestrator's final turn is still being written when these numbers are taken.
