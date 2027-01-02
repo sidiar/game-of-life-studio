@@ -8,13 +8,8 @@ import {
   type TraitClaim,
 } from '@gol/designer';
 import type { Organism } from '@gol/domain';
-import {
-  createActiveFactRunStep,
-  factValuesEqual,
-  type FactRunOrganism,
-  type GridFacts,
-} from '@gol/simulation';
-import { activeStrategyAnalysis } from '@gol/simulation/analysis';
+import { factValuesEqual, type FactRunOrganism, type GridFacts } from '@gol/simulation';
+import { activeStrategyAnalysis, createActiveFactRunStep } from '@gol/simulation/analysis';
 import { checkRules, createBehaviourRun } from '@gol/simulation/facts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { describeResultFrom } from './describeResultFrom';

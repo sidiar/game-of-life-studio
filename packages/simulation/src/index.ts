@@ -111,11 +111,10 @@ export { birthSurvivalPhase } from './strategy/birthSurvivalPhase';
 export { conflictPhase } from './strategy/conflictPhase';
 export { activeStrategy, threePhaseStep } from './strategy/threePhaseStep';
 export { createRng } from './strategy/rng';
-// The step the fact runner is handed. The runner itself is NOT exported here: it ships from the
-// `@gol/simulation/facts` subpath (see ./facts/index.ts). Nor is the counting companion,
-// `activeStrategyAnalysis`: an `export const` that reaches all three phases, it ships from
+// The fact runner is NOT exported here: it ships from the `@gol/simulation/facts` subpath (see
+// ./facts/index.ts). Nor are the step it is handed, `createActiveFactRunStep`, and the counting
+// companion, `activeStrategyAnalysis`: both reach all three phases, and ship from
 // `@gol/simulation/analysis` (see ./strategy/strategyAnalysis.ts).
-export { createActiveFactRunStep } from './strategy/factRunStep';
 export type { Claims } from './strategy/claims';
 export type { ConflictDeps, OrganismRuntime, PhaseDeps } from './strategy/phaseDeps';
 export type { Rng } from './strategy/rng';

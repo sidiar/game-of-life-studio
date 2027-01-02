@@ -9,10 +9,9 @@ import type { SimulationDeps } from './threePhaseStep';
  * because the runner never imports three-phase code (RFC-009 Decision 6). Story 8.10's counting
  * step replaces it as the default without a change to the runner.
  *
- * ⚠️ A function declaration, not `const createActiveFactRunStep: CreateFactRunStep = …`. The battle
- * routes load the three-phase code lazily and import the main barrel statically; written as a const,
- * Turbopack moved that code into their first-load JS (+1.1 KB gzipped on three routes, measured with
- * `npm run bundle:check`) although no route uses this export.
+ * ⚠️ It ships from `@gol/simulation/analysis`, never from the main barrel (lint-enforced). The battle
+ * routes load the three-phase code lazily and import the barrel statically; re-exported there, this
+ * function moved that code into their first-load JS (see ./strategyAnalysis.ts).
  *
  * ⚠️ The roster is copied. A fact run spans many frames, and Phase 3 reads `dominance` off the
  * roster at every step: with the caller's own objects, a Dominance edited between two slices would
