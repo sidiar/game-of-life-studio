@@ -1,5 +1,5 @@
 # generated: 2026-07-16
-# last_updated: 2026-12-31
+# last_updated: 2027-01-01
 # project: GameOfLife
 # project_key: NOKEY
 # tracking_system: file-system
@@ -218,7 +218,7 @@ development_status:
   8-13-explain-this-organism: done
   8-14-draft-validation-trait-check: done
   8-15-describe-at-the-endpoint: done
-  8-16-open-the-editor-from-a-draft: backlog
+  8-16-open-the-editor-from-a-draft: done
   8-17-describe-an-organism-in-the-library: backlog
   8-18-refine-a-draft: backlog
   epic-8-retrospective: optional

@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Organism } from '@gol/domain';
 import type {
+  EditorSeed,
   OrganismEditorLifecycleProps,
   OrganismEditorOrigin,
 } from '@/components/organisms/editor/OrganismEditorModal';
+import type { DescribeSession } from '@/lib/designer/aiSession';
 import type { OrganismInUseDialogProps } from '@/components/organisms/OrganismInUseDialog';
 import type { OrganismGateUsage } from '@/lib/organisms/usageLabels';
 import { useInertBackground } from '@/lib/useInertBackground';
@@ -62,6 +64,10 @@ const NO_GATE_USAGE: OrganismGateUsage = { battleNames: [], ruleCount: 0, refere
  * it opens renders Cancel / Edit Anyway only. `requestEdit` now takes the RESOLVED usage — names,
  * rule count, referencing names — rather than a bare count, so the gate can render FR-1.3's
  * "expandable [N]" through the same `<UsageIndicator>` the editor footer uses (AC6).
+ *
+ * Story 8.16 adds the third way in, a create session opened on a generated draft (RFC-009
+ * Decision 10). The record is carried as data: turning it into an editor draft is the modal's,
+ * since that is a value import and this hook sits in first-load JS.
  */
 export interface UseOrganismEditorModalResult {
   /** Wire to the create button. */
@@ -75,6 +81,11 @@ export interface UseOrganismEditorModalResult {
    * list is still loading opens a placed organism unwarned.
    */
   requestEdit(organism: Organism, usage: OrganismGateUsage): void;
+  /**
+   * Opens a create session prefilled with a generated, unsaved draft (Story 8.16). Library origin
+   * only: ✨ Describe exists nowhere else.
+   */
+  requestCreateFromDraft(draft: Organism, session: DescribeSession): void;
   /**
    * "The editor is on screen in some form" — open OR still fading out. Gates the caller's
    * conditional mount so the lazy chunk is never requested until the first open (the
@@ -133,6 +144,10 @@ export function useOrganismEditorModal(
   // lesson: a record emptied at close would re-seed nothing under a still-visible dialog).
   const [editing, setEditing] = useState<Organism | null>(null);
 
+  // Story 8.16: the generated draft a create session opened on. Cleared with `editing`, after the
+  // fade, so that a later session never inherits it.
+  const [seed, setSeed] = useState<EditorSeed | null>(null);
+
   // Story 4.17: the in-use gate, in the same two-cell shape as the editor — `gate` is the mounted
   // window (the organism and its usage, held through the exit fade), `gateOpen` drives the fade.
   const [gate, setGate] = useState<{ organism: Organism; usage: OrganismGateUsage } | null>(null);
@@ -145,7 +160,8 @@ export function useOrganismEditorModal(
 
   /**
    * Where focus is owed once the exit transition has finished: the create button, or the edited
-   * organism's own Edit button (Story 4.17), or nothing.
+   * organism's own Edit button (Story 4.17), or the Describe button (Story 8.16, falling back to
+   * the create button), or nothing.
    *
    * ⚠️ A DOM lookup at restore time, never a captured element — WebKit does not focus a `<button>`
    * on click, so `document.activeElement` at open time is `<body>` there and MUI's own restore
@@ -171,9 +187,9 @@ export function useOrganismEditorModal(
    * Library's own create button is the correct target for its own create (this file's own
    * `useOrganismEditorModal.test.tsx` pins the Library staying put).
    */
-  const restoreFocusRef = useRef<{ kind: 'create' } | { kind: 'edit'; organismId: string } | null>(
-    null,
-  );
+  const restoreFocusRef = useRef<
+    { kind: 'create' } | { kind: 'describe' } | { kind: 'edit'; organismId: string } | null
+  >(null);
 
   // Story 4.16, FD4, Task 11: holds the LATEST saved record across every save-while-open and
   // across the exit transition — overwritten by every `handleSaved` call (the last record wins),
@@ -241,12 +257,14 @@ export function useOrganismEditorModal(
     // Looked up now, not held as a captured element: a rename re-sorts the grid, but React keys
     // the cards by id so the node survives; if the card is gone anyway, the create button is the
     // fallback (the `useDeleteBattleDialog` trigger/fallback idiom).
-    const trigger =
-      intent.kind === 'edit'
-        ? document.querySelector<HTMLElement>(
-            `[data-edit-organism-id="${CSS.escape(intent.organismId)}"]`,
-          )
-        : null;
+    let trigger: HTMLElement | null = null;
+    if (intent.kind === 'edit') {
+      trigger = document.querySelector<HTMLElement>(
+        `[data-edit-organism-id="${CSS.escape(intent.organismId)}"]`,
+      );
+    } else if (intent.kind === 'describe') {
+      trigger = document.querySelector<HTMLElement>('[data-describe-organism]');
+    }
     (trigger ?? document.querySelector<HTMLElement>('[data-create-organism]'))?.focus();
   }, [anyMounted]);
 
@@ -262,6 +280,19 @@ export function useOrganismEditorModal(
     setMounted(true);
     setDialogOpen(true);
   }, [anyMounted]);
+
+  // Validates nothing: the record passed `OrganismSchema`, and the Save gate judges the draft like
+  // any other.
+  const requestCreateFromDraft = useCallback(
+    (draft: Organism, session: DescribeSession) => {
+      if (anyMounted || origin === 'battle') return;
+      restoreFocusRef.current = { kind: 'describe' };
+      setSeed({ draft, session });
+      setMounted(true);
+      setDialogOpen(true);
+    },
+    [anyMounted, origin],
+  );
 
   // Story 4.17, AC1: the FR-1.3 gate. No battle names (N = 0) opens the editor directly on the
   // record; otherwise the warning opens FIRST and the editor follows only through
@@ -417,6 +448,7 @@ export function useOrganismEditorModal(
   const handleExited = useCallback(() => {
     setMounted(false);
     setEditing(null);
+    setSeed(null);
     const saved = pendingSavedRef.current;
     pendingSavedRef.current = null;
     if (saved !== null) onSavedRef.current?.(saved);
@@ -427,11 +459,12 @@ export function useOrganismEditorModal(
       open: dialogOpen,
       origin,
       organism: editing,
+      seed,
       onClose: handleClose,
       onExited: handleExited,
       onSaved: handleSaved,
     }),
-    [dialogOpen, origin, editing, handleClose, handleExited, handleSaved],
+    [dialogOpen, origin, editing, seed, handleClose, handleExited, handleSaved],
   );
 
   const gateProps = useMemo<OrganismInUseDialogProps>(
@@ -460,6 +493,7 @@ export function useOrganismEditorModal(
   return {
     requestCreate,
     requestEdit,
+    requestCreateFromDraft,
     mounted,
     modalProps,
     gateMounted: gate !== null,

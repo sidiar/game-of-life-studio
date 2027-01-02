@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   aiSessionReducer,
   createAiSession,
+  describePromptTurn,
   useAiSession,
   type AiSessionAction,
   type AiSessionState,
@@ -155,5 +156,40 @@ describe('useAiSession', () => {
     expect(result.current).toMatchObject({ tab: 'ai', hasNew: false });
     unmount();
     expect(renderHook(() => useAiSession()).result.current.turns).toEqual([]);
+  });
+});
+
+describe('a Describe session (Story 8.16)', () => {
+  const prompt = describePromptTurn('p', 'A reef that spreads slowly');
+
+  it('the prompt turn is a user turn, labelled as in the mock', () => {
+    expect(prompt).toEqual({
+      id: 'p',
+      from: 'user',
+      label: 'You · ✨ Describe',
+      content: { kind: 'text', text: 'A reef that spreads slowly' },
+    });
+  });
+
+  it('starts with its turns: nothing new, nothing running, the panel wanted', () => {
+    const { result } = renderHook(() => useAiSession('ai', [prompt]));
+    expect(result.current).toMatchObject({
+      tab: 'ai',
+      turns: [prompt],
+      hasNew: false,
+      aiOpened: true,
+      busy: false,
+    });
+    act(() => result.current.addTurn(turn('a', 'ai', names)));
+    expect(result.current.turns).toEqual([prompt, turn('a', 'ai', names)]);
+  });
+
+  it('without arguments a session is what it was', () => {
+    expect(createAiSession('preview')).toEqual({
+      tab: 'preview',
+      turns: [],
+      hasNew: false,
+      aiOpened: false,
+    });
   });
 });
