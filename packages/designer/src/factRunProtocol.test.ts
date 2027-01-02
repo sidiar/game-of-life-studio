@@ -1,7 +1,6 @@
 import { CONWAYS_CLASSIC } from '@gol/domain';
-import { createActiveFactRunStep } from '@gol/simulation';
 import type { FactRunOrganism } from '@gol/simulation';
-import { activeStrategyAnalysis } from '@gol/simulation/analysis';
+import { activeStrategyAnalysis, createActiveFactRunStep } from '@gol/simulation/analysis';
 import { createBehaviourRun, createFactMeasurement } from '@gol/simulation/facts';
 import { describe, expect, it } from 'vitest';
 import { FACT_RUN_PROTOCOL, FACT_RUN_RIVAL } from './factRunProtocol';

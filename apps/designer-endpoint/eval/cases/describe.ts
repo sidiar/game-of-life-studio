@@ -10,13 +10,12 @@ import {
   type TraitClaim,
 } from '@gol/designer';
 import {
-  createActiveFactRunStep,
   factValuesEqual,
   type FactRunOrganism,
   type GridFacts,
   type SurvivalRule,
 } from '@gol/simulation';
-import { activeStrategyAnalysis } from '@gol/simulation/analysis';
+import { activeStrategyAnalysis, createActiveFactRunStep } from '@gol/simulation/analysis';
 import { createBehaviourRun, createFactMeasurement } from '@gol/simulation/facts';
 import { describeRuleChecks } from '../../src/provider/describeRuleChecks';
 import { neighborsHeldBy, populationOf, rivalRun, soloRun, type WatchedSoup } from '../engine';

@@ -279,14 +279,16 @@ const runnerModuleBan = (regex) => ({
 // The counting companion (RFC-009 Decision 6, Stories 8.10 and 8.11): its four files, by any path that ends on
 // one of them, and the subpath they ship from. Matching the last segment covers `./strategy/./x`,
 // `.//x` and `../strategy/x/../y` alike.
+// The active fact step ships from the same subpath and is banned with them, for the same reason.
 const ANALYSIS_MODULE_PATH =
-  '(^|/)(strategyAnalysis|threePhaseAnalysis|threePhaseRuleChecks|compileCountingSession)(\\.[a-z]+)?$' +
+  '(^|/)(strategyAnalysis|threePhaseAnalysis|threePhaseRuleChecks|compileCountingSession|factRunStep)(\\.[a-z]+)?$' +
   '|^@gol/simulation/analysis(/|$)';
 const ANALYSIS_MODULE_BAN = {
   regex: ANALYSIS_MODULE_PATH,
   message:
-    'The counting companion ships from `@gol/simulation/analysis` only (RFC-009 Decision 10): it ' +
-    'reaches all three phases, so one import of it on the main barrel puts them in first-load JS. ' +
+    'The counting companion and the active fact step ship from `@gol/simulation/analysis` only ' +
+    '(RFC-009 Decision 10): they reach all three phases, so one import of either on the main ' +
+    'barrel puts them in first-load JS. ' +
     'Outside its four files only tests import it. Its types are in `facts/types`.',
 };
 
@@ -472,8 +474,8 @@ export default tseslint.config(
               group: ['@gol/simulation/facts', '@gol/simulation/facts/**'],
               message:
                 "The fact runner stays out of every route's first-load JS (RFC-009 Decision 10): " +
-                "load it with `import('@gol/simulation/facts')` on first use. Its types, " +
-                '`canonicalFactValue` and the active step are on `@gol/simulation`.',
+                "load it with `import('@gol/simulation/facts')` on first use. Its types " +
+                'and `canonicalFactValue` are on `@gol/simulation`.',
             },
             {
               // As above: `import()` is the mechanism.

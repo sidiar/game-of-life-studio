@@ -242,8 +242,9 @@ a run that matches zero test files now fails, in all four workspaces.
   statically, and import nothing of it into `facts/types.ts` or `facts/canonicalFactValue.ts`,
   which the barrel exports from. Tests are exempt from these bans, so source in either package
   never imports a `*.test.ts` file or `packages/simulation/src/testSupport/`. All of it is
-  lint-enforced and probed by `npm run boundary:check`. Their types, `canonicalFactValue` and
-  `createActiveFactRunStep` are on the main barrel. The rule checks' `checkRules`
+  lint-enforced and probed by `npm run boundary:check`. Their types and `canonicalFactValue`
+  are on the main barrel. `createActiveFactRunStep` is not: it ships from the analysis entry, because
+  its re-export on the barrel kept all three phases in three routes' first-load JS. The rule checks' `checkRules`
   ships from the facts entry, so `@gol/designer` takes it as a parameter too (Story 8.11); it can
   be asked for a subset of the warnings, and then does not pay for the others (Story 8.14).
   `apps/designer-endpoint` imports both entries under `eval/`, which runs in Node, and in one Worker

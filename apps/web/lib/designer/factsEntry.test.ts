@@ -13,8 +13,10 @@ describe('@gol/simulation/facts', () => {
 
 describe('@gol/simulation/analysis', () => {
   it("resolves through this app's own resolver, by import()", async () => {
-    const { activeStrategyAnalysis } = await import('@gol/simulation/analysis');
+    const { activeStrategyAnalysis, createActiveFactRunStep } =
+      await import('@gol/simulation/analysis');
     expect(activeStrategyAnalysis.createCountingStep).toBeTypeOf('function');
     expect(activeStrategyAnalysis.checkRules).toBeTypeOf('function');
+    expect(createActiveFactRunStep).toBeTypeOf('function');
   });
 });

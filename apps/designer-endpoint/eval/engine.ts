@@ -1,13 +1,13 @@
 import { FACT_RUN_PROTOCOL, FACT_RUN_RIVAL } from '@gol/designer';
 import {
   cloneGrid,
-  createActiveFactRunStep,
   createGrid,
   createRng,
   type FactRunOrganism,
   type Grid,
   type OrganismRef,
 } from '@gol/simulation';
+import { createActiveFactRunStep } from '@gol/simulation/analysis';
 import { createSoup } from '@gol/simulation/facts';
 
 /** One soup of the protocol, watched generation by generation: what the facts do not say. */

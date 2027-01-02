@@ -546,11 +546,11 @@ const BOUNDARIES = [
     file: 'packages/simulation/src/__boundary_probe__.ts',
     block:
       'the packages/simulation/src/, apps/web or packages/designer/src/ block that bans the analysis modules',
-    minReject: 50,
+    minReject: 56,
     minAccept: 16,
     mustReject: [
       // The main barrel, each file under each spelling that resolves to it.
-      ...ANALYSIS_FILES.flatMap((name) => [
+      ...[...ANALYSIS_FILES, 'factRunStep'].flatMap((name) => [
         [`a re-export of ${name}`, `export { a } from './strategy/${name}';\n`],
         [`a star re-export of ${name}`, `export * from './strategy/${name}';\n`],
         [`${name} behind a . segment`, `export { a } from './strategy/./${name}';\n`],

@@ -8,3 +8,8 @@ import { threePhaseAnalysis } from './threePhaseAnalysis';
 
 /** The active strategy's companion. Must name the same strategy as `activeStrategy` does. */
 export const activeStrategyAnalysis: StrategyAnalysis = threePhaseAnalysis;
+
+// The step the fact runner is handed, here and not on the main barrel: once `apps/web` used it, its
+// re-export there kept all three phases in the first-load JS of three routes, even with the app
+// loading it from this entry (+1.3 to +1.7 KB gzipped, measured after Story 8.17).
+export { createActiveFactRunStep } from './factRunStep';

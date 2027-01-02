@@ -1,14 +1,13 @@
 import { FACT_RUN_PROTOCOL } from '@gol/designer';
-import {
-  createActiveFactRunStep,
-  type BehaviourRun,
-  type FactMeasurement,
-  type FactMeasurementInput,
-  type FactRunOrganism,
-  type RuleWarning,
-  type RuleWarningId,
-  type StrategyAnalysis,
-  type SurvivalRules,
+import type {
+  BehaviourRun,
+  FactMeasurement,
+  FactMeasurementInput,
+  FactRunOrganism,
+  RuleWarning,
+  RuleWarningId,
+  StrategyAnalysis,
+  SurvivalRules,
 } from '@gol/simulation';
 
 export interface FactTools {
@@ -35,7 +34,7 @@ export interface FactTools {
  * a state for the caller to show, not something to try again.
  */
 export async function loadFactTools(): Promise<FactTools> {
-  const [facts, { activeStrategyAnalysis }] = await Promise.all([
+  const [facts, { activeStrategyAnalysis, createActiveFactRunStep }] = await Promise.all([
     import('@gol/simulation/facts'),
     import('@gol/simulation/analysis'),
   ]);
