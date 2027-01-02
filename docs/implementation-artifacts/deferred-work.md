@@ -2917,6 +2917,9 @@ Reviewed on **Fable** against an **Opus** implementation, via three parallel adv
   suppressed whenever a dialog is open (accepted for Clone & Edit, since the editor taking focus is
   itself the announcement). The class fix is a shared live-region host portalled OUTSIDE the inert
   root, which every page's alerts and statuses write into. Out of scope for one story in Epic 4.
+  **Also covers** (owner decision, 2027-01-02, Story 8.17's review) the Library's ✨ reason line: its
+  `role="status"` can get its sentence under the Describe dialog or the Editor. Nothing is lost
+  today, since the dialog's own alert says the failure and the trigger carries the sentence.
 - **A Clone click dropped by the `cloningRef` latch must become reported behind the AR-2 seam** —
   AC10's 2026-09-23 amendment accepts the silent drop only while the write is synchronous-fast
   (well under a millisecond against localStorage, so no human click lands inside the latch). When
@@ -4303,3 +4306,7 @@ Known limits of "Try again" that the story names (its FD8) and leaves:
 
 - **A dialog chunk that neither loads nor fails leaves the Library refusing everything, with nothing on screen** (`apps/web/lib/organisms/useDescribeDialog.ts`, `request`). The window is taken (`windowRef`) before the `import()` and given back only by its rejection or by the dialog's exit, so on a stalled connection Create, Edit, Clone, Delete and Describe all do nothing until the browser gives the fetch up. Nothing is inert meanwhile (`useInertBackground` only follows MUI's `aria-hidden`), and the delete window's lazy dialog has the same shape (`useOrganismDelete`). A fix is for both: give the window back after a time, or let another action take it from a window that has nothing to show yet.
 - **A "Try again" result that lands while the "Use as description" confirmation is open** (`apps/web/lib/designer/useDescribeRetry.ts`, `onSettled`; `apps/web/components/organisms/editor/OrganismEditorModal.tsx`, `handleReplaceExited`). Its Replace then writes the old draft's explanation as the description of the new draft. The third of the limits Story 8.17 recorded above (the unsaved-changes confirmation is the first), with the same cause: a result replaces the draft under whatever window is open.
+
+## Owner decisions on the review of 8-17-describe-an-organism-in-the-library (Sidiar, 2027-01-02)
+
+- **↪ Before Story 8.18, as its own small PR: take the three-phase engine code out of the first-load JS of `/`, `/battle` and `/battle/new`** (decision 1; `apps/web/lib/designer/factTools.ts`). Its value import of `createActiveFactRunStep` from the `@gol/simulation` main barrel costs those routes 1.3 to 1.7 KB gzip. Export the step from the lazy `@gol/simulation/analysis` subpath as well, take it from there in `loadFactTools`, and refresh the bundle baselines down. An `import()` of the main barrel does not help (measured in the review).
