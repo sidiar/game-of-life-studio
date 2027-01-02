@@ -1,6 +1,12 @@
 import { useCallback, useMemo, useReducer } from 'react';
 // ⚠️ `import type` only: the Editor's layout imports this file.
-import type { DesignerFailureOutcome, RuleWarning, TaggedSentence } from '@gol/designer';
+import type {
+  DesignerFailureOutcome,
+  RuleWarning,
+  TaggedSentence,
+  TraitClaim,
+  TraitMismatch,
+} from '@gol/designer';
 
 /** The Editor's right column: which of its two tabs is showing. */
 export type EditorSideTab = 'preview' | 'ai';
@@ -16,6 +22,15 @@ export type ExplanationState =
   /** Never sent: the request is over a limit (`buildExplainInput`), with or without a measurement. */
   | { state: 'not_sent' };
 
+/** What a generated draft claimed, and where its measurement disagreed (CAP-3). */
+export interface DraftReport {
+  readonly name: string;
+  readonly ruleCount: number;
+  readonly claims: readonly TraitClaim[];
+  /** Empty for `ok`. */
+  readonly mismatches: readonly TraitMismatch[];
+}
+
 export type AiTurnContent =
   | { kind: 'text'; text: string }
   | { kind: 'progress'; text: string }
@@ -27,6 +42,8 @@ export type AiTurnContent =
       warnings: readonly RuleWarning[] | null;
       explanation: ExplanationState;
     }
+  /** A generated draft is in the Editor. It names the draft as it was built, not as it is now. */
+  | { kind: 'draft'; report: DraftReport }
   | {
       kind: 'failure';
       action: FailedAction;
@@ -62,14 +79,22 @@ export function createAiSession(tab: EditorSideTab, turns: readonly AiTurn[] = [
   return { tab, turns, hasNew: false, aiOpened: tab === 'ai' };
 }
 
-/** What a session opened from ✨ Describe starts with. Story 8.17 adds to it. */
+/** What a session opened from ✨ Describe starts with. */
 export interface DescribeSession {
   readonly prompt: string;
+  readonly report: DraftReport;
 }
 
 /** A Describe session's first turn: the prompt as typed (RFC-009 Decision 10). */
 export function describePromptTurn(id: string, prompt: string): AiTurn {
   return { id, from: 'user', label: 'You · ✨ Describe', content: { kind: 'text', text: prompt } };
+}
+
+export const DRAFT_TURN_LABEL = '✨ AI · draft';
+
+/** A Describe session's second turn: the draft it opened on. */
+export function describeDraftTurn(id: string, report: DraftReport): AiTurn {
+  return { id, from: 'ai', label: DRAFT_TURN_LABEL, content: { kind: 'draft', report } };
 }
 
 /** Whether a turn's request is still running, even if part of its result shows already. */

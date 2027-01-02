@@ -18,11 +18,15 @@ import { normalizeOrganismSearch, organismNameMatches } from '@/lib/organisms/or
 import { saveFailureMessage } from '@/lib/saveFailureMessage';
 import { sortLibrary } from '@/lib/organisms/sortLibrary';
 import { useOrganismDelete } from '@/lib/organisms/useOrganismDelete';
+import { useDescribeDialog } from '@/lib/organisms/useDescribeDialog';
 import { useOrganismEditorModal } from '@/lib/organisms/useOrganismEditorModal';
+import { availabilityMessage, DESCRIBE_LOAD_FAILED } from '@/lib/designer/availabilityCopy';
 import { useDesignerAvailability } from '@/lib/designer/useDesignerAvailability';
+import { defaultColorToken } from '@/lib/palette/defaultColorToken';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import type { WorkspaceSeedStatus } from '@/lib/gallery/useWorkspaceSeed';
 import { pickStorageFailure, UNCLASSIFIED_STORAGE_FAILURE } from '@/lib/storage/storageFailure';
+import { countAiEvent } from '@/components/analytics/aiEvents';
 import StorageFailureNotice from '@/components/storage/StorageFailureNotice';
 import OrganismCard from './OrganismCard';
 
@@ -86,6 +90,7 @@ export interface OrganismLibraryProps {
 }
 
 const HEADING_ID = 'organism-library-heading';
+const DESCRIBE_REASON_ID = 'describe-organism-reason';
 
 // Mockup: .section-header/.section-title/.section-subtitle
 // (organism-library.html:88-102) — same shape as BattleGallery's own section header. Duplicated
@@ -135,6 +140,8 @@ const ToolbarLeft = styled('div')({
   display: 'flex',
   alignItems: 'center',
   gap: '15px',
+  // Two buttons and the search do not fit in one line at every width.
+  flexWrap: 'wrap',
   flex: 1,
 });
 
@@ -168,10 +175,45 @@ const CreateButton = styled('button')({
   },
 });
 
+// Mock: `.btn-ai` (`ai-features.html`), at the create button's size. No `transition` (the axe-mid-fade
+// rule above), and `<AiTriggerButton>`'s disabled styles without the component: its MUI Tooltip alone
+// is more than this route may grow (AR-3).
+const DescribeButton = styled('button')({
+  background: 'var(--gol-ai-soft)',
+  color: 'var(--gol-ai)',
+  border: '1px solid var(--gol-ai-border)',
+  padding: '13px 24px',
+  fontSize: '14px',
+  // The emoji's own line is taller than the text's.
+  lineHeight: '17px',
+  fontWeight: 600,
+  fontFamily: 'inherit',
+  textTransform: 'uppercase',
+  letterSpacing: '0.5px',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
+  '&:hover:not([aria-disabled="true"])': {
+    background: 'var(--gol-ai-hover)',
+  },
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '2px',
+  },
+  '&[aria-disabled="true"]': {
+    opacity: 0.4,
+    cursor: 'not-allowed',
+  },
+  // The fade takes the focus ring with it, and a disabled ✨ still gets the focus (SC 1.4.11).
+  '&[aria-disabled="true"]:focus-visible': {
+    opacity: 0.6,
+  },
+});
+
 // Mockup: .search-container (:139-142).
 const SearchField = styled('div')({
   position: 'relative',
   flex: 1,
+  minWidth: '200px',
   maxWidth: '400px',
 });
 
@@ -446,6 +488,7 @@ export default function OrganismLibrary({
   const {
     requestCreate,
     requestEdit,
+    requestCreateFromDraft,
     mounted: editorMounted,
     modalProps,
     gateMounted,
@@ -453,6 +496,23 @@ export default function OrganismLibrary({
   } = useOrganismEditorModal('library', { onSaved, onCloneAndEdit: cloneOrganism });
   // One answer for the page, handed to the Editor (RFC-009 Decision 10). Nothing here waits on it.
   const availability = useDesignerAvailability(designer, { library: true, editor: editorMounted });
+
+  // ✨ Describe an Organism (Story 8.17). Until the first answer it is enabled, and while it is off
+  // `+ Create New Organism` is not.
+  const describeMessage = availabilityMessage(availability.status, 'library');
+  const describe = useDescribeDialog({
+    blocked: describeMessage !== null,
+    // Called once the dialog has left the page, never from the request (AC2).
+    onDraft: ({ draft, session, mismatch }) => {
+      if (mismatch) countAiEvent('ai/mismatch/describe');
+      requestCreateFromDraft(draft, session);
+    },
+    onReleased: publishQueuedCloneError,
+  });
+  const { isWindowActive: isDescribeWindowActive } = describe;
+  const describeReason = describe.failed
+    ? DESCRIBE_LOAD_FAILED
+    : describeMessage && `${describeMessage.title} ${describeMessage.body}`;
 
   // The gate's call site. `handleGateExited` FIRST — it is what unmounts the gate and releases
   // `inert` — then the publish, in the same event handler so React batches both into one commit:
@@ -484,9 +544,9 @@ export default function OrganismLibrary({
   const canOpenDelete = useCallback(
     (origin: 'card' | 'editor') =>
       origin === 'card'
-        ? !editorMounted && !gateMounted
+        ? !editorMounted && !gateMounted && !isDescribeWindowActive()
         : editorMounted && editorOpen && !gateMounted,
-    [editorMounted, editorOpen, gateMounted],
+    [editorMounted, editorOpen, gateMounted, isDescribeWindowActive],
   );
   // ⚠️ The editor-origin close after a successful delete. `modalProps.onClose` is the channel the
   // modal's OWN unsaved-changes guard (Story 4.23) sits in front of, for its own three controls —
@@ -530,7 +590,9 @@ export default function OrganismLibrary({
   const onEditorExited = useCallback(() => {
     editorExited?.();
     onDeleteEditorExited();
-  }, [editorExited, onDeleteEditorExited]);
+    // A clone that failed while ✨ Describe was up, and then handed over to this editor.
+    publishQueuedCloneError();
+  }, [editorExited, onDeleteEditorExited, publishQueuedCloneError]);
 
   // Story 4.22: the editor's Column-1 Delete, bound to the record the hook opened the editor with
   // (FD11: after an in-session rename-and-save the dialog names the OLD name until the Library
@@ -545,9 +607,14 @@ export default function OrganismLibrary({
   // guard, now the hook's authority — on the FIRST Delete of a session the lazy dialog chunk is
   // still loading and nothing is inert yet).
   const guardedCreate = useCallback(() => {
-    if (isDeleteWindowActive()) return;
+    if (isDeleteWindowActive() || isDescribeWindowActive()) return;
     requestCreate();
-  }, [isDeleteWindowActive, requestCreate]);
+  }, [isDeleteWindowActive, isDescribeWindowActive, requestCreate]);
+  // The same for ✨ Describe. Here and not in its hook, which comes before the delete hook.
+  const guardedDescribe = () => {
+    if (editorMounted || gateMounted || isDeleteWindowActive()) return;
+    describe.request();
+  };
 
   // Story 4.17, AC1: N is the number of DISTINCT saved battles whose placed set holds the id
   // (Decision H: "used" = placed) — read from the SAME settled list the page holds.
@@ -565,7 +632,7 @@ export default function OrganismLibrary({
   // Bails while the delete window is open (Story 4.21 code review; the hook's authority).
   const onRequestEdit = useCallback(
     (organism: Organism) => {
-      if (isDeleteWindowActive()) return;
+      if (isDeleteWindowActive() || isDescribeWindowActive()) return;
       const sortedLibrary = sortLibrary(loadedOrganisms);
       requestEdit(
         organism,
@@ -577,7 +644,7 @@ export default function OrganismLibrary({
         }),
       );
     },
-    [isDeleteWindowActive, requestEdit, usage, summaries, loadedOrganisms],
+    [isDeleteWindowActive, isDescribeWindowActive, requestEdit, usage, summaries, loadedOrganisms],
   );
 
   // Folded at render, exactly as BattleGallery folds seedStatus against its own load state
@@ -628,6 +695,18 @@ export default function OrganismLibrary({
           <CreateButton type="button" onClick={guardedCreate} data-create-organism="">
             + Create New Organism
           </CreateButton>
+          {/* `aria-disabled`, never `disabled`: it keeps its Tab stop, and the focus.
+              `data-describe-organism` is where the focus comes back to, from the dialog and from an
+              Editor that a draft opened. */}
+          <DescribeButton
+            type="button"
+            onClick={describeReason === null ? guardedDescribe : undefined}
+            aria-disabled={describeReason !== null || undefined}
+            aria-describedby={describeReason === null ? undefined : DESCRIBE_REASON_ID}
+            data-describe-organism=""
+          >
+            ✨ Describe an Organism
+          </DescribeButton>
           <SearchField role="search">
             <SearchInput
               type="text"
@@ -645,6 +724,11 @@ export default function OrganismLibrary({
           </CountBadge>
         )}
       </Toolbar>
+      {/* Why ✨ Describe is off, in the page and not in a tooltip (the button's comment says why). The
+          region is always mounted, so that the sentence is announced. */}
+      <div role="status" id={DESCRIBE_REASON_ID} data-describe-reason="">
+        {describeReason !== null && <StatusText>{describeReason}</StatusText>}
+      </div>
       {/* Story 4.18, AC10/FD10: OUTSIDE the aria-busy wrapper, the same reason the toolbar is — a
           refused clone must not be withheld while a reload is in flight. `role="alert"`: a refused
           clone is an error. (It was also chosen, in 4.18, to dodge a second `role="status"` while
@@ -722,9 +806,13 @@ export default function OrganismLibrary({
                       // below — "publish once your window is gone" — and this entry point has none,
                       // UNLESS a Delete on another card opened a delete dialog while the write was
                       // pending: then the delete window's release publishes it (Story 4.21 review).
+                      // ✨ Describe's window is the same case.
                       onRequestClone={() => {
+                        if (isDescribeWindowActive()) return;
                         void cloneOrganism(organism).then(() => {
-                          if (!isDeleteWindowActive()) publishQueuedCloneError();
+                          if (!isDeleteWindowActive() && !isDescribeWindowActive()) {
+                            publishQueuedCloneError();
+                          }
                         });
                       }}
                       onRequestDelete={() => requestDelete(organism, 'card')}
@@ -760,6 +848,16 @@ export default function OrganismLibrary({
           onRequestDelete={onEditorRequestDelete}
           deleteError={editorDeleteError}
           onSaveSucceeded={clearEditorDeleteError}
+        />
+      )}
+      {/* ✨ Describe's prompt. `sorted` is the list the Editor will get as `library`, so the colour a
+          draft falls back to is the one that Editor would pick itself. */}
+      {describe.Dialog !== null && describe.mounted && (
+        <describe.Dialog
+          {...describe.dialogProps}
+          designer={designer}
+          availability={availability}
+          fallbackColorToken={defaultColorToken(sorted.map((organism) => organism.colorToken))}
         />
       )}
       {/* Story 4.17: the in-use gate, mounted on ITS window (the hook's `gateMounted`), for the

@@ -1140,7 +1140,10 @@ describe('useOrganismEditorModal', () => {
 
 describe('useOrganismEditorModal: a create from a draft (Story 8.16)', () => {
   const draft: Organism = { ...createMockOrganisms()[0], id: 'described-draft' };
-  const session = { prompt: 'A reef that spreads slowly' };
+  const session = {
+    prompt: 'A reef that spreads slowly',
+    report: { name: 'Slow Reef', ruleCount: 1, claims: [], mismatches: [] },
+  };
   const openDraft = () => act(() => hook().requestCreateFromDraft(draft, session));
   const close = () => act(() => hook().modalProps.onClose());
   const exit = () =>

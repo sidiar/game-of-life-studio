@@ -35,6 +35,9 @@ import LazyAiTabPanel from './ai/LazyAiTabPanel';
 import UsageIndicator, { type UsageIndicatorHandle } from './UsageIndicator';
 import EditorUnsavedChangesDialog from './EditorUnsavedChangesDialog';
 import ReplaceDescriptionDialog from './ReplaceDescriptionDialog';
+import ReplaceDraftDialog from './ReplaceDraftDialog';
+import { countAiEvent } from '@/components/analytics/aiEvents';
+import VisuallyHidden from '@/components/VisuallyHidden';
 import SmallScreenGate from '@/components/layout/SmallScreenGate';
 import { NoticeButton } from '@/components/layout/Notice';
 import { useSmallScreenGated } from '@/lib/layout/smallScreen';
@@ -52,9 +55,16 @@ import { readGridColors } from '@/lib/canvas/themeColors';
 import { projectOrganismForSave } from '@/lib/organisms/organismRecord';
 import { saveFailureMessage } from '@/lib/saveFailureMessage';
 import { ORGANISM_DELETE_GONE, saveOutcomeMessage } from '@/lib/organisms/saveOutcome';
-import { describePromptTurn, useAiSession, type DescribeSession } from '@/lib/designer/aiSession';
+import {
+  describeDraftTurn,
+  describePromptTurn,
+  useAiSession,
+  type DescribeSession,
+} from '@/lib/designer/aiSession';
+import { draftAnnouncement } from '@/lib/designer/designerCopy';
 import { descriptionFromExplanation } from '@/lib/designer/explanationText';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
+import { useDescribeRetry } from '@/lib/designer/useDescribeRetry';
 import { useExplanation } from '@/lib/designer/useExplanation';
 import { useNameSuggestions } from '@/lib/designer/useNameSuggestions';
 import { useRuleChecks } from '@/lib/designer/useRuleChecks';
@@ -532,12 +542,20 @@ export default function OrganismEditorModal({
   const [openingTurns] = useState(() =>
     opening === null
       ? undefined
-      : [describePromptTurn(crypto.randomUUID(), opening.session.prompt)],
+      : [
+          describePromptTurn(crypto.randomUUID(), opening.session.prompt),
+          describeDraftTurn(crypto.randomUUID(), opening.session.report),
+        ],
   );
   // The ✨ AI tab's history and which side tab shows (RFC-009 Decision 10). Beside the draft, never on
   // it: neither is saved, and neither makes the Editor dirty.
   const session = useAiSession(openingTurns === undefined ? undefined : 'ai', openingTurns);
   const { tab, turns, hasNew, aiOpened, selectTab } = session;
+  // What ✨ Describe brought, said once the Editor has entered: the turns above are in the log from the
+  // mount, so the log announces neither, and every region of the Library is inert by then.
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  // `ai/kept/describe` has been counted: one kept draft per session, however often it is saved.
+  const keptDescribeRef = useRef(false);
   // The ✨ AI panel's chunk failed, which lasts until a reload: no result could be shown.
   const [panelFailed, setPanelFailed] = useState(false);
   // The lazy-initialiser form, so the factory runs once per mount, not once per render — reading
@@ -890,9 +908,13 @@ export default function OrganismEditorModal({
       // turn a stored write into "could not be saved".
       onSaveSucceeded?.();
       onSaved(record);
+      if (opening !== null && !keptDescribeRef.current) {
+        keptDescribeRef.current = true;
+        countAiEvent('ai/kept/describe');
+      }
     }
     return record !== null;
-  }, [errors, draft, organisms, onSaved, onSaveSucceeded, saveStamp, open]);
+  }, [errors, draft, organisms, onSaved, onSaveSucceeded, saveStamp, open, opening]);
 
   const handleSave = useCallback(() => {
     void saveOrganism();
@@ -978,6 +1000,31 @@ export default function OrganismEditorModal({
       ?.querySelector<HTMLElement>(`[data-use-description="${CSS.escape(turnId)}"]`)
       ?.focus();
   }, [replacing]);
+
+  const describeRetry = useDescribeRetry({
+    openingPrompt: opening?.session.prompt ?? null,
+    designer,
+    availability,
+    session,
+    draft,
+    fallbackColorToken: seed.colorToken,
+    panelFailed,
+    open,
+    shellRef,
+    beforeConfirm: () => {
+      // `takeAsDescription`'s two reasons.
+      if (savingRef.current) return false;
+      usageIndicatorRef.current?.closePanel();
+      return true;
+    },
+    // The whole draft. `baseline`, `seed` and `saveStamp` stay: it is unsaved, and a session that has
+    // saved goes on saving the same organism.
+    onReplace: (described) => {
+      const replaced = organismDraftFrom(described, () => crypto.randomUUID());
+      setDraft(replaced);
+      return replaced;
+    },
+  });
 
   const tryInPreview = () => {
     selectTab('preview');
@@ -1167,7 +1214,14 @@ export default function OrganismEditorModal({
         // MuiPaper.root) — right for a 440px confirmation, wrong for a full-viewport surface, which
         // would otherwise paint a 1px `--gol-border` edge and `--gol-radius` corners against the
         // window. Overridden here at the call site, never in the theme, per that file's own rule.
-        slotProps={{ paper: { sx: { border: 'none', borderRadius: 0 } } }}
+        slotProps={{
+          paper: { sx: { border: 'none', borderRadius: 0 } },
+          transition: {
+            onEntered: () => {
+              if (opening !== null) setAnnouncement(draftAnnouncement(opening.session.report));
+            },
+          },
+        }}
         aria-labelledby={TITLE_ID}
       >
         {/* Inside the paper, so the gate covers the editor and not the page behind it; its way
@@ -1185,6 +1239,10 @@ export default function OrganismEditorModal({
           }
         >
           <Shell ref={shellRef}>
+            {/* Always mounted: a region inserted together with its message is not announced. */}
+            <VisuallyHidden role="status" data-draft-announcement="">
+              {announcement}
+            </VisuallyHidden>
             <EditorHeader>
               <BackButton
                 type="button"
@@ -1412,6 +1470,7 @@ export default function OrganismEditorModal({
                     isSaving={isSaving}
                     ruleNumbers={ruleNumbers}
                     ruleChecks={ruleChecks}
+                    describe={describeRetry.input}
                     onLoadFailed={() => setPanelFailed(true)}
                   />
                 }
@@ -1462,6 +1521,7 @@ export default function OrganismEditorModal({
           onExited={handleReplaceExited}
         />
       )}
+      {describeRetry.confirm !== null && <ReplaceDraftDialog {...describeRetry.confirm} />}
     </>
   );
 }

@@ -1,67 +1,21 @@
 import {
   FACT_RUN_PROTOCOL,
   type DesignerFailureOutcome,
-  type DesignerStatus,
+  type ClaimableFact,
   type FactValue,
+  type MeasuredTraits,
   type RuleWarningId,
   type TaggedSentence,
+  type TraitClaim,
+  type TraitMismatch,
 } from '@gol/designer';
-import type { FailedAction } from './aiSession';
+import type { DraftReport, FailedAction } from './aiSession';
+import { availabilityMessage, BY_HAND, restingUntil } from './availabilityCopy';
 import type { DesignerSizeBlock } from './designerSize';
 import type { AiTriggerBlock } from './useNameSuggestions';
 
 // Every sentence the ✨ features say about why they cannot do something (`failure-modes.md`,
 // RFC-009 Decision 3). Suitable for children, and never a raw error or an outcome id.
-
-const BY_HAND = 'You can still build and edit organisms by hand.';
-const DAY_SECONDS = 86_400;
-
-/**
- * Names the limit itself, because a turn and a tooltip show this sentence alone.
- *
- * The daily cap ends within a day and the monthly one later. On the last day of a month both end
- * tomorrow, and the endpoint does not say which cap it was: "until tomorrow" is true both ways,
- * "for today" is not when it was the monthly one (accepted as rare, owner decision 2026-12-29).
- * A failure may come without its time, and then no day is promised.
- */
-function restingUntil(retryAfterSeconds: number | undefined): string {
-  if (retryAfterSeconds === undefined) {
-    return '✨ AI has reached its limit and is resting for now.';
-  }
-  return retryAfterSeconds <= DAY_SECONDS
-    ? '✨ AI has reached its limit for today and is resting until tomorrow.'
-    : '✨ AI has reached its limit for this month and is resting until next month.';
-}
-
-export interface AvailabilityMessage {
-  title: string;
-  body: string;
-}
-
-/** Why the ✨ features are off, or `null` when they are not (or it is not known yet). */
-export function availabilityMessage(status: DesignerStatus | null): AvailabilityMessage | null {
-  if (status === null) return null;
-  switch (status.status) {
-    case 'available':
-      return null;
-    case 'not_configured':
-      return { title: "✨ AI isn't set up in this build.", body: BY_HAND };
-    case 'budget_exhausted':
-      return {
-        title: restingUntil(status.retryAfterSeconds),
-        body: `The ✨ features are off until it's back. ${BY_HAND}`,
-      };
-    case 'unavailable':
-      return {
-        title: 'The AI designer is resting right now.',
-        // The last sentence is for a client whose code could not be fetched, which only a reload
-        // brings back (`lib/designerFactory.ts`). The port cannot say that this was the cause, so
-        // it is shown for every `unavailable`. Saving comes first: nothing in the Editor guards a
-        // reload, and offline, the commonest cause, a reload loses the draft and the page.
-        body: 'You can still build organisms by hand. If it stays this way, save your organism, then reload the page.',
-      };
-  }
-}
 
 const TOO_LARGE: Record<DesignerSizeBlock, string> = {
   too_many_rules: 'This organism has too many rules for the AI designer',
@@ -78,13 +32,16 @@ export function triggerBlockReason(block: AiTriggerBlock): string {
       return '✨ AI could not be loaded. Save your organism, then reload the page.';
     case 'availability':
       // An available designer blocks nothing, so there is always a message.
-      return availabilityMessage(block.status)?.title ?? '';
+      return availabilityMessage(block.status, 'editor')?.title ?? '';
     case 'size':
       return TOO_LARGE[block.block];
     case 'no_rules':
       return "Add a rule first: there's nothing to explain yet.";
     case 'rules_invalid':
       return 'Finish or remove the rules that have errors first.';
+    case 'no_prompt':
+      // The empty box beside the button is the reason.
+      return '';
   }
 }
 
@@ -204,4 +161,71 @@ export function factChipRuleIds({ fact, value, ruleId }: FactTag): readonly stri
     default:
       return [];
   }
+}
+
+/** ✨ Describe's own `too_large`: `TOO_LARGE`'s sentences are about an organism, which a prompt is not. */
+export const DESCRIBE_TOO_LARGE =
+  'That description is too large for the AI designer. Try a shorter one.';
+
+const UNSAVED = 'Nothing is saved until you click Save.';
+
+/** The draft turn's sentence. */
+export function draftBuiltSentence({ name, ruleCount }: DraftReport): string {
+  return `I built “${name}” with ${ruleCount} ${ruleCount === 1 ? 'rule' : 'rules'}. ${UNSAVED}`;
+}
+
+/** The chip of a trait the draft claimed, beside its measurement when the two disagree (CAP-3). */
+export function claimChipText({ fact, value }: TraitClaim, mismatch?: TraitMismatch): string {
+  const claimed = factValueText({ fact, value });
+  return mismatch === undefined
+    ? `${fact}: ${claimed} ✓`
+    : `${fact}: intended ${claimed} · measured ${factValueText({ fact, value: mismatch.measured })}`;
+}
+
+type Measured = Required<MeasuredTraits>;
+
+const TREND_CLAUSES: Record<Measured['trend'], string> = {
+  dies_out: 'dies out',
+  stable: 'stays about the same size',
+  grows: 'keeps growing',
+  shrinks: 'shrinks',
+  wanders: 'keeps changing without settling',
+};
+
+// What the draft was measured to do, after "it". By fact, so that a new claimable one is a compile
+// error until worded.
+const MEASURED_CLAUSES: { readonly [Fact in ClaimableFact]: (measured: Measured[Fact]) => string } =
+  {
+    trend: (trend) => TREND_CLAUSES[trend],
+    oscillation: (perSeed) => {
+      const [period] = perSeed;
+      if (perSeed.some((other) => other !== period)) {
+        return 'blinks differently from one test dish to the next';
+      }
+      return period === 'none' ? "doesn't blink" : `blinks every ${period} cycles`;
+    },
+    maxAge: (age) => {
+      if (typeof age === 'object') return `has cells that reach age ${age.atLeast} or more`;
+      return age === FACT_RUN_PROTOCOL.generations
+        ? 'has cells that live through the whole test run'
+        : `has cells that reach age ${age} at most`;
+    },
+  };
+
+const measuredClause = <Fact extends ClaimableFact>(fact: Fact, measured: Measured[Fact]) =>
+  MEASURED_CLAUSES[fact](measured);
+
+const mismatchSentence = (mismatches: readonly TraitMismatch[]) =>
+  `This one may not behave quite as described: it ${mismatches
+    .map(({ fact, measured }) => measuredClause(fact, measured))
+    .join(', and ')}.`;
+
+/** The note of an `ok_mismatch` draft (`failure-modes.md`). */
+export function mismatchNote(mismatches: readonly TraitMismatch[]): string {
+  return `${mismatchSentence(mismatches)} You can keep it, tweak it, or try again.`;
+}
+
+/** What the Editor says once it has opened on a draft. */
+export function draftAnnouncement({ name, mismatches }: DraftReport): string {
+  return `Draft ready: “${name}”. ${mismatches.length === 0 ? UNSAVED : mismatchSentence(mismatches)}`;
 }

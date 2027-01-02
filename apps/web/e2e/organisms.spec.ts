@@ -366,7 +366,7 @@ test.describe('editor modal shell (Story 4.3)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the create button is Tab-reachable and precedes the search input', async ({
+  test('the create button is Tab-reachable and precedes ✨ Describe and the search input', async ({
     page,
     browserName,
   }) => {
@@ -387,6 +387,8 @@ test.describe('editor modal shell (Story 4.3)', () => {
     }
     expect(reached).toBe(true);
 
+    await page.keyboard.press(tabKey);
+    await expect(page.getByRole('button', { name: '✨ Describe an Organism' })).toBeFocused();
     await page.keyboard.press(tabKey);
     await expect(page.getByRole('textbox', { name: 'Search organisms' })).toBeFocused();
   });

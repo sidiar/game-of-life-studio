@@ -1,7 +1,15 @@
 import { isProductionHost } from './GoatCounter';
 
 /** The ✨ feature events (RFC-009 Decision 9): one per use, and one per result that was kept. */
-export type AiEvent = 'ai/use/names' | 'ai/kept/names' | 'ai/use/explain' | 'ai/kept/explain';
+export type AiEvent =
+  | 'ai/use/names'
+  | 'ai/kept/names'
+  | 'ai/use/explain'
+  | 'ai/kept/explain'
+  | 'ai/use/describe'
+  /** A draft opened with the note that it may not behave as described (CAP-3). */
+  | 'ai/mismatch/describe'
+  | 'ai/kept/describe';
 
 /**
  * Counts an event on the production host. Before count.js has loaded this does nothing: no queue.
