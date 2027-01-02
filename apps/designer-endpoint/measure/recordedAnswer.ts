@@ -8,6 +8,7 @@ import {
 } from '@gol/designer';
 import { DESCRIBE_LEAD_IN, TRAIT_REPAIR_LEAD_IN } from '../src/prompts/describe1';
 import { EXPLAIN_1, EXPLAIN_LEAD_IN } from '../src/prompts/explain1';
+import { REFINE_LEAD_IN } from '../src/prompts/refine1';
 import type { ProviderFetch } from '../src/provider/providerDesigner';
 import { checkRequestShape } from '../src/requestShape';
 import {
@@ -15,6 +16,10 @@ import {
   nodeDenseWithProto,
   PLAIN_PROMPT,
   plainOrganism,
+  refinePlainAnswer,
+  refineWorstAnswer,
+  REPAIR_PROMPT,
+  unsatisfiableOrganism,
   WORST_PROMPT,
   worstOrganism,
 } from '../test/capBodies';
@@ -141,9 +146,23 @@ const EXPLAIN_BODIES = [nodeDenseExplain, nodeDenseWithProto].map((make) => {
 const PLAIN_BODY = JSON.stringify(messageOf(asProviderWrites(plainOrganism())));
 const WORST_BODY = JSON.stringify(messageOf(asProviderWrites(worstOrganism())));
 
+const REFINE_PLAIN_BODY = JSON.stringify(messageOf(asProviderWrites(refinePlainAnswer())));
+const REFINE_WORST_BODY = JSON.stringify(messageOf(asProviderWrites(refineWorstAnswer())));
+const UNSATISFIABLE_BODY = JSON.stringify(messageOf(asProviderWrites(unsatisfiableOrganism())));
+/** What every version's repair message says: it tells a repair from its first call. */
+const REPAIR_SENTENCE = 'An earlier answer to this request was rejected.';
+
 function answerFor(request: string): string | undefined {
   if (request.includes(TRAIT_REPAIR_LEAD_IN)) return WORST_BODY;
+  // By the instruction, which alone holds its marker: the worst draft's history is another text.
+  if (request.includes(REFINE_LEAD_IN)) {
+    if (request.includes(WORST_PROMPT)) return REFINE_WORST_BODY;
+    return request.includes(PLAIN_PROMPT) ? REFINE_PLAIN_BODY : undefined;
+  }
   if (request.includes(DESCRIBE_LEAD_IN)) {
+    if (request.includes(REPAIR_PROMPT)) {
+      return request.includes(REPAIR_SENTENCE) ? WORST_BODY : UNSATISFIABLE_BODY;
+    }
     if (request.includes(WORST_PROMPT)) return WORST_BODY;
     return request.includes(PLAIN_PROMPT) ? PLAIN_BODY : undefined;
   }

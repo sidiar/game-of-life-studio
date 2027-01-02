@@ -214,6 +214,7 @@ test('Try again replaces the whole draft, after asking about hand edits (AC5)', 
   const fake = await script(page, SEEDS, drafted(createStatueOrganism()));
   const dialog = await openDraft(page);
   await nameField(dialog).fill('Mine');
+  await aiPanel(dialog).getByRole('button', { name: 'Start over from your description' }).click();
   await aiPanel(dialog).getByRole('textbox', { name: 'Your description' }).fill('a still life');
   const again = aiPanel(dialog).getByRole('button', { name: '✨ Try again' });
   await again.click();

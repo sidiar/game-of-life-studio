@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Tooltip from '@mui/material/Tooltip';
 import { styled } from '@mui/material/styles';
 import {
   FACT_RUN_PROTOCOL,
+  MAX_INSTRUCTION_LENGTH,
   MAX_PROMPT_LENGTH,
   type RuleWarning,
   type TaggedSentence,
@@ -14,6 +15,7 @@ import { availabilityMessage } from '@/lib/designer/availabilityCopy';
 import {
   claimChipText,
   draftBuiltSentence,
+  draftChangedSentence,
   factChipRuleIds,
   factChipText,
   failureMessage,
@@ -66,6 +68,15 @@ export interface AiTabPanelProps {
    * there the tab has no free-text input (`entry-points.md`).
    */
   describe?: DescribeInputView | null;
+  /** The follow-up that changes the draft, in the same sessions as `describe` (CAP-5). */
+  refine?: RefineInputView | null;
+}
+
+export interface RefineInputView {
+  text: string;
+  onTextChange(text: string): void;
+  block: AiTriggerBlock | null;
+  onSend(): void;
 }
 
 export interface DescribeInputView {
@@ -351,6 +362,23 @@ const DescribePrompt = styled('textarea')({
   },
 });
 
+// A text button, not a ✨ one: it only opens and closes what is under it.
+const Disclosure = styled('button')({
+  marginTop: '12px',
+  padding: 0,
+  border: 'none',
+  background: 'transparent',
+  fontFamily: 'inherit',
+  fontSize: '11px',
+  color: 'var(--gol-text-secondary)',
+  textDecoration: 'underline',
+  cursor: 'pointer',
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '2px',
+  },
+});
+
 const RuleChecks = styled('section')({
   marginBottom: '14px',
   fontSize: '13px',
@@ -561,6 +589,29 @@ function ExplanationTurn({
   );
 }
 
+/** A changed draft claims nothing: a refine is never measured. */
+function ChangedTurn({
+  report,
+  onTryInPreview,
+}: { report: DraftReport } & Pick<AiTabPanelProps, 'onTryInPreview'>) {
+  return (
+    <>
+      {draftChangedSentence(report)}
+      <TryInPreview onTryInPreview={onTryInPreview} />
+    </>
+  );
+}
+
+function TryInPreview({ onTryInPreview }: Pick<AiTabPanelProps, 'onTryInPreview'>) {
+  return (
+    <TurnActions>
+      <MiniButton type="button" onClick={onTryInPreview}>
+        <span aria-hidden="true">▶ </span>Try it in Preview
+      </MiniButton>
+    </TurnActions>
+  );
+}
+
 /** What was built, and what its measurement says of each trait it claimed (CAP-3). */
 function DraftTurn({
   report,
@@ -586,11 +637,7 @@ function DraftTurn({
       {mismatches.length > 0 && (
         <MismatchNote data-mismatch-note="">{mismatchNote(mismatches)}</MismatchNote>
       )}
-      <TurnActions>
-        <MiniButton type="button" onClick={onTryInPreview}>
-          <span aria-hidden="true">▶ </span>Try it in Preview
-        </MiniButton>
-      </TurnActions>
+      <TryInPreview onTryInPreview={onTryInPreview} />
     </>
   );
 }
@@ -615,6 +662,65 @@ function DescribeInput({ prompt, onPromptChange, block, onTryAgain }: DescribeIn
         data-try-again=""
       />
     </DescribeRow>
+  );
+}
+
+/** The follow-up: what to change about the draft as it stands. */
+function RefineInput({ text, onTextChange, block, onSend }: RefineInputView) {
+  const textId = useId();
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    // The Enter that picks an input method's suggestion is not one of ours. WebKit ends the
+    // composition before that keydown, which then has only the key code 229 to tell it by.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) onSend();
+  }
+
+  return (
+    <DescribeRow>
+      <DescribeLabel htmlFor={textId}>What should change?</DescribeLabel>
+      <DescribePrompt
+        id={textId}
+        value={text}
+        placeholder="For example: make it spread slower"
+        onChange={(event) => onTextChange(event.target.value)}
+        onKeyDown={onKeyDown}
+        maxLength={MAX_INSTRUCTION_LENGTH}
+      />
+      <AiTriggerButton
+        label="Change it"
+        variant="labelled"
+        block={block}
+        onTrigger={onSend}
+        data-refine=""
+      />
+    </DescribeRow>
+  );
+}
+
+/**
+ * The prompt and "Try again", closed at first: the column has no room for two boxes. The panel stays
+ * mounted while its tab is hidden, so it stays open across a tab switch.
+ */
+function StartOver(describe: DescribeInputView) {
+  const [open, setOpen] = useState(false);
+  const regionId = useId();
+  return (
+    <div>
+      <Disclosure
+        type="button"
+        aria-expanded={open}
+        aria-controls={regionId}
+        onClick={() => setOpen((was) => !was)}
+      >
+        Start over from your description
+      </Disclosure>
+      <div id={regionId} hidden={!open}>
+        <DescribeInput {...describe} />
+      </div>
+    </div>
   );
 }
 
@@ -653,8 +759,10 @@ function TurnBody({ turn, onPickName, currentName, ...actions }: TurnBodyProps):
       return <>{failureMessage(content.action, content.outcome, content.retryAfterSeconds)}</>;
     case 'explanation':
       return <ExplanationTurn turnId={id} content={content} {...actions} />;
-    case 'draft':
-      return <DraftTurn report={content.report} onTryInPreview={actions.onTryInPreview} />;
+    case 'draft': {
+      const Draft = content.refined === true ? ChangedTurn : DraftTurn;
+      return <Draft report={content.report} onTryInPreview={actions.onTryInPreview} />;
+    }
     case 'names':
       if (content.names.length === 0) {
         return <>No new names this time. Ask again.</>;
@@ -698,6 +806,7 @@ export default function AiTabPanel({
   ruleNumbers,
   ruleChecks,
   describe = null,
+  refine = null,
 }: AiTabPanelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const message = availabilityMessage(availability.status, 'editor');
@@ -809,7 +918,8 @@ export default function AiTabPanel({
           </TurnList>
         )}
       </div>
-      {describe !== null && <DescribeInput {...describe} />}
+      {refine !== null && <RefineInput {...refine} />}
+      {describe !== null && <StartOver {...describe} />}
     </Root>
   );
 }

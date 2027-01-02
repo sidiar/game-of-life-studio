@@ -16,7 +16,7 @@ export type AiTriggerBlock =
   /** Explain's own two: there is nothing to explain, or a rule cannot be read yet. */
   | { kind: 'no_rules' }
   | { kind: 'rules_invalid' }
-  /** “Try again” with nothing in its box. */
+  /** “Try again” or “Change it” with nothing in its box. */
   | { kind: 'no_prompt' };
 
 /** The first reason that applies, or `null` when the trigger can be used. */

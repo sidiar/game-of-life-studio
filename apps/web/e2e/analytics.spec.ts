@@ -199,4 +199,50 @@ test.describe('visit analytics (GoatCounter)', () => {
       { path: 'ai/kept/describe', title: 'ai/kept/describe', event: true },
     ]);
   });
+
+  test('a follow-up is counted, and the refined draft once as a kept one (Story 8.18)', async ({
+    page,
+    baseURL,
+  }) => {
+    const seeds = createSeedsOrganism();
+    await routeDesigner(page, {
+      describe: [{ outcome: 'ok', result: describeResultFrom(seeds) }],
+      refine: [{ outcome: 'ok', result: { ...describeResultFrom(seeds), name: 'Slower Seeds' } }],
+      statusFallback: { status: 'available' },
+    });
+    await asProductionHost(page, baseURL!);
+    await page.route(COUNT_JS, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: `window.__events = [];
+          window.goatcounter = { count: (v) => { if (v.event) window.__events.push(v); } };`,
+      }),
+    );
+    await page.route('**/workspaces/index.json', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+    );
+    await page.goto(`${PROD}/organisms`);
+    await page.waitForFunction(() => '__events' in window);
+    await page.getByRole('button', { name: '✨ Describe an Organism' }).click();
+    await page.getByRole('textbox', { name: 'Describe your organism' }).fill('long-lived cells');
+    await page.getByRole('button', { name: '✨ Build draft' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Organism Editor' });
+    await dialog.getByRole('textbox', { name: 'What should change?' }).fill('slower');
+    await dialog.getByRole('button', { name: '✨ Change it' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Organism Name' })).toHaveValue(
+      'Slower Seeds',
+    );
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key) ?? '', STORAGE_KEYS.organisms))
+      .toContain('Slower Seeds');
+
+    expect(await page.evaluate(() => (window as { __events?: unknown[] }).__events)).toEqual(
+      ['ai/use/describe', 'ai/use/refine', 'ai/kept/describe'].map((path) => ({
+        path,
+        title: path,
+        event: true,
+      })),
+    );
+  });
 });

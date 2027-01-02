@@ -461,6 +461,17 @@ describe('AiTabPanel: a generated draft (Story 8.17)', () => {
     expect(chips()).toEqual([]);
   });
 
+  it('says what a changed draft is, with no chips', () => {
+    const turn = draftTurn();
+    render(
+      panel({
+        turns: [{ ...turn, content: { ...turn.content, refined: true } } as typeof turn],
+      }),
+    );
+    expect(screen.getByRole('log')).toHaveTextContent('I changed “');
+    expect(screen.getByRole('log')).toHaveTextContent('Nothing is saved until you click Save.');
+    expect(screen.getByRole('button', { name: /Try it in Preview/ })).toBeInTheDocument();
+  });
   it('has a prompt input only when it is given one', async () => {
     const describeInput = {
       prompt: 'a reef',
@@ -471,6 +482,11 @@ describe('AiTabPanel: a generated draft (Story 8.17)', () => {
     const { rerender, container } = render(panel({ turns: [draftTurn()] }));
     expect(screen.queryByRole('textbox')).toBeNull();
     rerender(panel({ turns: [draftTurn()], describe: describeInput }));
+    const disclosure = screen.getByRole('button', { name: 'Start over from your description' });
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await userEvent.click(disclosure);
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true');
     const input = screen.getByRole('textbox', { name: 'Your description' });
     expect(input).toHaveValue('a reef');
     expect(input).toHaveAttribute('maxlength', '280');
@@ -493,5 +509,44 @@ describe('AiTabPanel: a generated draft (Story 8.17)', () => {
     expect(again).not.toHaveAttribute('aria-describedby');
     await userEvent.click(again);
     expect(describeInput.onTryAgain).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AiTabPanel: a follow-up (Story 8.18)', () => {
+  const view = (over: Partial<NonNullable<AiTabPanelProps['refine']>> = {}) => ({
+    text: 'slower',
+    block: null,
+    onTextChange: vi.fn(),
+    onSend: vi.fn(),
+    ...over,
+  });
+
+  it('has a labelled box and a button, only when it is given them', async () => {
+    const refine = view();
+    const { container, rerender } = render(panel({ turns: [] }));
+    expect(screen.queryByRole('textbox', { name: 'What should change?' })).toBeNull();
+    rerender(panel({ turns: [], refine }));
+    const box = screen.getByRole('textbox', { name: 'What should change?' });
+    expect(box).toHaveValue('slower');
+    expect(box).toHaveAttribute('maxlength', '280');
+    expect(box).toHaveAttribute('placeholder', 'For example: make it spread slower');
+    const button = screen.getByRole('button', { name: '✨ Change it' });
+    expect(button).toHaveAttribute('data-refine');
+    await userEvent.click(button);
+    expect(refine.onSend).toHaveBeenCalledTimes(1);
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('sends on Enter, and not on Shift+Enter, a held key or an input method’s Enter', () => {
+    const refine = view();
+    render(panel({ turns: [], refine }));
+    const box = screen.getByRole('textbox', { name: 'What should change?' });
+    expect(fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: 'Enter', isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: 'Enter', repeat: true })).toBe(false);
+    expect(refine.onSend).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(box, { key: 'Enter' })).toBe(false);
+    expect(refine.onSend).toHaveBeenCalledTimes(1);
   });
 });

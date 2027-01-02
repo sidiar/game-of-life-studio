@@ -53,6 +53,15 @@ const SMALLEST_EXPLAIN: PromptInputs['explain'] = {
 /** The same for `describe`: a first request, one character long. */
 const SMALLEST_DESCRIBE: PromptInputs['describe'] = { prompt: 'a', palette: [], deadlineMs: 1 };
 
+/** The same for `refine`: an unnamed draft with no rules, a one-character instruction. */
+const SMALLEST_REFINE: PromptInputs['refine'] = {
+  draft: { name: '', dominance: 1, agingEnabled: false, colorToken: '', rules: [] },
+  history: [],
+  instruction: 'a',
+  palette: [],
+  deadlineMs: 1,
+};
+
 /**
  * What `GET /v1/status` probes the ledger with: the cheapest call the Worker could make, over every
  * type it serves. Not "is the cap reached": near the cap every real call is refused, and `available`
@@ -60,11 +69,17 @@ const SMALLEST_DESCRIBE: PromptInputs['describe'] = { prompt: 'a', palette: [], 
  * Story 8.3's review). `null` when no type is served. The story that serves another type adds its
  * smallest request here.
  */
-export function statusProbe({ names, explain, describe }: ActivePrompts): ModelCallSpec | null {
+export function statusProbe({
+  names,
+  explain,
+  describe,
+  refine,
+}: ActivePrompts): ModelCallSpec | null {
   const specs = [
     names && modelCallSpec(names, names.buildMessage(SMALLEST_NAMES)),
     explain && modelCallSpec(explain, explain.buildMessage(SMALLEST_EXPLAIN)),
     describe && modelCallSpec(describe, describe.buildMessage(SMALLEST_DESCRIBE)),
+    refine && modelCallSpec(refine, refine.buildMessage(SMALLEST_REFINE)),
   ].filter((spec) => spec !== undefined);
   return specs.reduce<ModelCallSpec | null>(
     (least, spec) =>

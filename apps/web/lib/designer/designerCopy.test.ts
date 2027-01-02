@@ -12,6 +12,7 @@ import {
   DESCRIBE_TOO_LARGE,
   draftAnnouncement,
   draftBuiltSentence,
+  draftChangedSentence,
   factChipRuleIds,
   factChipText,
   failureMessage,
@@ -61,7 +62,7 @@ describe('triggerBlockReason', () => {
 });
 
 describe('failureMessage', () => {
-  const ACTIONS: FailedAction[] = ['names', 'describe', 'explain'];
+  const ACTIONS: FailedAction[] = ['names', 'describe', 'explain', 'refine'];
   it.each(
     ACTIONS.flatMap((action) => WIRE_FAILURE_OUTCOMES.map((outcome) => [action, outcome] as const)),
   )('%s, %s: has a sentence that shows no outcome id', (action, outcome) => {
@@ -93,6 +94,20 @@ describe('failureMessage', () => {
     ['invalid_output', "I couldn't explain this one. Try again."],
   ] as const)('%s: an explanation has its own words', (outcome, sentence) => {
     expect(failureMessage('explain', outcome)).toBe(sentence);
+  });
+
+  it.each([
+    [
+      'unsafe',
+      "I can't help with that one. Try saying what should change about how it lives, grows or dies.",
+    ],
+    [
+      'off_topic',
+      'I can only change how this organism lives, grows or dies. Try saying what should be different.',
+    ],
+    ['invalid_output', "I couldn't make that change. Try saying it another way."],
+  ] as const)('%s: a follow-up has its own words', (outcome, sentence) => {
+    expect(failureMessage('refine', outcome)).toBe(sentence);
   });
 
   it.each([
@@ -162,6 +177,13 @@ describe('a generated draft (Story 8.17)', () => {
     [3, 'I built “Quiet Pair” with 3 rules. Nothing is saved until you click Save.'],
   ])('says what was built, with %i rule(s)', (ruleCount, sentence) => {
     expect(draftBuiltSentence({ ...report, ruleCount })).toBe(sentence);
+  });
+
+  it.each([
+    [1, 'I changed “Quiet Pair”. It now has 1 rule. Nothing is saved until you click Save.'],
+    [0, 'I changed “Quiet Pair”. It now has 0 rules. Nothing is saved until you click Save.'],
+  ])('says what a follow-up left, with %i rule(s)', (ruleCount, sentence) => {
+    expect(draftChangedSentence({ ...report, ruleCount })).toBe(sentence);
   });
 
   it.each<[TraitClaim, TraitMismatch | undefined, string]>([

@@ -13,9 +13,8 @@ every request it understood is HTTP 200, and its `outcome` says what the designe
 preflight, which carries no request, is a 204). The client maps every non-200 to `unavailable`
 (RFC-009 Decision 4).
 
-**Story 8.15 state:** the provider designer (`src/provider/providerDesigner.ts`) serves `describe`,
-`names` and `explain`; `refine` has no active prompt version yet and answers `unavailable`, with no
-model call (Story 8.18). A drafted organism is checked by `validateDescribeOutput` in `@gol/designer`
+**Story 8.18 state:** the provider designer (`src/provider/providerDesigner.ts`) serves all four
+operations, `describe`, `refine`, `names` and `explain`. A drafted or refined organism is checked by `validateDescribeOutput` in `@gol/designer`
 with two of the rule checks, `unsatisfiable` and `notOwnCell`: the one use the Worker makes of
 `@gol/simulation/facts` and `@gol/simulation/analysis`, through one module (`src/provider/describeRuleChecks.ts`; ESLint and
 `test/importGraph.test.ts` keep it the only one). The Worker still never runs an organism: whether a
@@ -262,7 +261,7 @@ Two consequences to know:
 ## Prompt versions (Story 8.4, RFC-009 Decision 4)
 
 A prompt version (`src/prompts/names1.ts` is `names@1`, `explain1.ts` is `explain@1`,
-`describe1.ts` is `describe@1`) pins everything a model call is built from: the
+`describe1.ts` is `describe@1`, `refine1.ts` is `refine@1`) pins everything a model call is built from: the
 system text, the output schema, the model, effort, `max_tokens`, the timeouts, the price table and
 the two message builders. Its id is in every answer it produced (`promptVersion`), in the log record
 and in the month's counts.
@@ -292,13 +291,13 @@ prompt version before visitors get it. **It spends money**, so it runs when a pe
 npm run eval -w @gol/designer-endpoint
 npm run eval -w @gol/designer-endpoint -- --prompt-version names@1 --cases N
 npm run eval -w @gol/designer-endpoint -- --cases E
+npm run eval -w @gol/designer-endpoint -- --cases R
 npm run eval -w @gol/designer-endpoint -- --cases B,C,O,D
 ```
 
 - `--cases`: group letters, separated by commas with no spaces. A group runs whole. Default: every
   implemented group: `B` (behavioural), `C` (colour), `O` (named rival) and `D` (decline), which are the
-  four of `describe`, `N` (naming) and `E` (explaining). `R` (refining) is refused with the story that
-  adds it.
+  four of `describe`, `R` (refining), `N` (naming) and `E` (explaining).
 - `--prompt-version`: a version of `src/prompts/released.ts`, to try one before it is active. Default: the
   active version of each group's request type. A version runs only groups of its own request type, so
   give it with `--cases`: alone it is refused, because the default is every group.
@@ -308,7 +307,8 @@ It calls the provider designer the Worker uses (`createProviderDesigner`), in No
 limit, and no ledger caps it: what bounds a run is the suite's own gate, two model calls for each request
 the plan can send, and then the workspace's spend limit. A run of `N` is four requests, one per case, and
 at most eight model calls (it prints the bound first); N3 asks again with N1's names excluded, and sends
-nothing if N1 gave none. A run of `E` is nine requests, one per case, and at most eighteen model calls. A run
+nothing if N1 gave none. A run of `R` is four requests, one per case, and at most eight model calls; all
+four must pass. A run of `E` is nine requests, one per case, and at most eighteen model calls. A run
 of `B,C,O,D` is eighteen cases, at most 33 requests (a Describe may send a trait repair, a decline case
 never does) and at most 51 model calls; the bound it prints is 66, two for every request. No `--cases`
 runs every group, and pays for all.

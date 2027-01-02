@@ -1,10 +1,11 @@
-import type { DescribeInput, ExplainInput, NamesInput } from '@gol/designer';
+import type { DescribeInput, ExplainInput, NamesInput, RefineInput } from '@gol/designer';
 import type { PromptVersionId } from '../requestMeter';
 import type { HashFixture } from './contentHash';
 import { DESCRIBE_1 } from './describe1';
 import { EXPLAIN_1 } from './explain1';
 import { NAMES_1 } from './names1';
 import type { PromptVersion } from './promptVersion';
+import { REFINE_1 } from './refine1';
 
 /**
  * Every RELEASED prompt version, with the content hash it was released with. ⚠️ A version is
@@ -148,6 +149,48 @@ const DESCRIBE_FIXTURE: HashFixture<DescribeInput> = {
   errors: ['there are no rules', 'the name is blank'],
 };
 
+const REFINE_INPUT: RefineInput = {
+  organismId: '0d5c1c5e-6f4a-4c0b-9a3d-7c2e0f9a8b11',
+  draft: {
+    // A C1 control and a line separator: `JSON.stringify` leaves both raw, the builders must not.
+    name: 'Marea "1"\u0085\u2028',
+    description: 'crece despacio\ny se detiene',
+    dominance: 60,
+    agingEnabled: true,
+    colorToken: 'teal',
+    rules: [
+      {
+        id: '5b0a9a52-7f0e-4a55-9a1c-1d6a3c0f2b11',
+        conditions: [
+          { property: 'cellState', operator: 'eq', pattern: 'empty' },
+          { property: 'neighborCount', operator: 'range', pattern: [2, 3] },
+        ],
+        action: 'born',
+        summary: 'Nace junto a dos o tres',
+      },
+      {
+        id: 'target',
+        conditions: [{ property: 'organismType', operator: 'eq', pattern: 'conways-classic' }],
+        action: 'born',
+        summary: '',
+      },
+    ],
+  },
+  history: ['crece rápido', 'y que se detenga'],
+  instruction: 'más lento',
+  palette: ['sky-blue', 'vermillion', 'teal'],
+  deadlineMs: 15_000,
+};
+
+/** ⚠️ Part of the hash: editing it changes every `refine` hash. */
+const REFINE_FIXTURE: HashFixture<RefineInput> = {
+  input: REFINE_INPUT,
+  // Without the id and with no history: both of the builder's absences are in the hash.
+  more: [{ ...REFINE_INPUT, organismId: undefined, history: [] }],
+  rejected: '{"kind":"organism","rules":[]}\u007f',
+  errors: ['there are no rules', 'the name is blank'],
+};
+
 function released<TInput, TVersion extends PromptVersion<TInput>>(
   version: TVersion,
   fixture: HashFixture<TInput>,
@@ -180,5 +223,10 @@ export const RELEASED = registry({
     DESCRIBE_1,
     DESCRIBE_FIXTURE,
     'cfb6812b231dbf36424bc6c76dab916e53b394af94e1348fb977efa87be8e486',
+  ),
+  'refine@1': released(
+    REFINE_1,
+    REFINE_FIXTURE,
+    '2edca6975176ebd0a0f40cdfafbd858847c77c30966b6e3c9a75e6ba1cfa904a',
   ),
 });

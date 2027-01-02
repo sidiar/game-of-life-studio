@@ -1,3 +1,4 @@
+import type { ActivePrompts } from '../src/prompts/promptVersion';
 import type { LedgerNamespace, LedgerStub } from '../src/ledger/ledgerNamespace';
 import { peek, reserve, settle } from '../src/ledger/ledgerCore';
 import { recordRequest, summary } from '../src/ledger/countsCore';
@@ -132,6 +133,7 @@ export function createTestDeps({
   allowedOrigins = 'https://game-of-life-studio.com',
   script = namesAnswer(),
   ledger = createFakeLedger(),
+  prompts = ACTIVE_PROMPTS,
 }: {
   limits?: Limits;
   now?: () => number;
@@ -139,6 +141,8 @@ export function createTestDeps({
   allowedOrigins?: string;
   script?: Step | Step[];
   ledger?: FakeLedger;
+  /** For a type the endpoint does not serve; every type has an active version. */
+  prompts?: ActivePrompts;
 } = {}) {
   const throttle = createFakeThrottle(throttleLimit);
   const gate = createLedgerGate(ledger, limits, now);
@@ -153,7 +157,7 @@ export function createTestDeps({
     budget: gate,
     designer: createProviderDesigner({
       apiKey: TEST_KEY,
-      prompts: ACTIVE_PROMPTS,
+      prompts,
       gate,
       blocklist: NAME_BLOCKLIST,
       now,
@@ -161,7 +165,7 @@ export function createTestDeps({
       onVersion: meter.onVersion,
       onModelCall: meter.onModelCall,
     }),
-    statusProbe: statusProbe(ACTIVE_PROMPTS),
+    statusProbe: statusProbe(prompts),
     counts: createRequestCounts(ledger),
     opsToken: TEST_OPS_TOKEN,
     meter,

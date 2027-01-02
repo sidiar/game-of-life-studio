@@ -1,3 +1,4 @@
+import type { ActivePrompts } from './prompts/promptVersion';
 import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFailingLedger, createFakeLedger, createTestDeps } from '../test/fakePorts';
@@ -110,9 +111,15 @@ describe('one record per 200', () => {
 
   it.each([
     [
-      'a type not served',
+      'a refine, its schema repair included',
       minimalRequests().refine,
-      { type: 'refine', traitRepair: false, ...NO_VERSION, outcome: 'unavailable' },
+      {
+        type: 'refine',
+        traitRepair: false,
+        ...DESCRIBE_VERSION,
+        promptVersion: 'refine@1',
+        modelCalls: 2,
+      },
     ],
     [
       'a first describe, its schema repair included',
@@ -295,11 +302,11 @@ describe('the counts', () => {
     const ledger = createFakeLedger();
     const start = Date.parse('2026-12-31T23:59:59.000Z');
     let now = start;
-    const send = (body: string, script?: Step | Step[]) => {
+    const send = (body: string, script?: Step | Step[], prompts?: ActivePrompts) => {
       now = start;
       return handleRequest(
         postDesign(body),
-        createTestDeps({ ledger, now: () => now, script }).deps,
+        createTestDeps({ ledger, now: () => now, script, prompts }).deps,
       );
     };
     await send(names(), async () => {
@@ -309,15 +316,18 @@ describe('the counts', () => {
     await send(names(), badThen(namesAnswer()));
     await send(names(), providerError(529));
     await send(JSON.stringify(minimalRequests().explain), explainAnswer());
-    await send(JSON.stringify(minimalRequests().refine));
+    await send(JSON.stringify(minimalRequests().refine), describeAnswer());
+    // A type with no version is counted under `none`.
+    await send(JSON.stringify(minimalRequests().refine), undefined, {});
     expect(ledger.storage('ledger:2026-12').get('counts')).toEqual({
       requests: {
         'names@1': { ok: 2, unavailable: 1 },
         'explain@1': { ok: 1 },
+        'refine@1': { ok: 1 },
         none: { unavailable: 1 },
       },
-      modelCalls: 5,
-      tokens: { input: 4000, output: 800, cacheRead: 0, cacheWrite: 0 },
+      modelCalls: 6,
+      tokens: { input: 5000, output: 1000, cacheRead: 0, cacheWrite: 0 },
     });
     expect(ledger.storage('ledger:2027-01').entries()).toEqual([]);
   });

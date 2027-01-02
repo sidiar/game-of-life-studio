@@ -83,10 +83,22 @@ const EXPLAIN_FAILURES: Partial<Record<DesignerFailureOutcome, string>> = {
   injection: EXPLAIN_OFF_TOPIC,
 };
 
+const REFINE_OFF_TOPIC =
+  'I can only change how this organism lives, grows or dies. Try saying what should be different.';
+
+const REFINE_FAILURES: Partial<Record<DesignerFailureOutcome, string>> = {
+  invalid_output: "I couldn't make that change. Try saying it another way.",
+  off_topic: REFINE_OFF_TOPIC,
+  unsafe:
+    "I can't help with that one. Try saying what should change about how it lives, grows or dies.",
+  injection: REFINE_OFF_TOPIC,
+};
+
 const OWN_FAILURES: Record<FailedAction, Partial<Record<DesignerFailureOutcome, string>>> = {
   names: NAMES_FAILURES,
   describe: {},
   explain: EXPLAIN_FAILURES,
+  refine: REFINE_FAILURES,
 };
 
 /** What a request that failed says in its turn. */
@@ -169,9 +181,16 @@ export const DESCRIBE_TOO_LARGE =
 
 const UNSAVED = 'Nothing is saved until you click Save.';
 
+const rulesText = (count: number) => `${count} ${count === 1 ? 'rule' : 'rules'}`;
+
 /** The draft turn's sentence. */
 export function draftBuiltSentence({ name, ruleCount }: DraftReport): string {
-  return `I built “${name}” with ${ruleCount} ${ruleCount === 1 ? 'rule' : 'rules'}. ${UNSAVED}`;
+  return `I built “${name}” with ${rulesText(ruleCount)}. ${UNSAVED}`;
+}
+
+/** The same for a draft a follow-up changed. */
+export function draftChangedSentence({ name, ruleCount }: DraftReport): string {
+  return `I changed “${name}”. It now has ${rulesText(ruleCount)}. ${UNSAVED}`;
 }
 
 /** The chip of a trait the draft claimed, beside its measurement when the two disagree (CAP-3). */

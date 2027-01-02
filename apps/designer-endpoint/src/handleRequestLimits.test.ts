@@ -82,7 +82,7 @@ function expectNoRequestData(ledger: FakeLedger) {
 describe('POST /v1/design, the order of the checks', () => {
   it('reaches the throttle, the visitor windows, the ledger and the counts, in that order', async () => {
     const { deps, ledger, throttle } = createTestDeps({
-      script: [describeAnswer(), namesAnswer(), explainAnswer()],
+      script: [describeAnswer(), describeAnswer(), namesAnswer(), explainAnswer()],
     });
     for (const [type, body] of Object.entries(minimalRequests())) {
       const response = await send(design(JSON.stringify(body)), deps);
@@ -90,27 +90,21 @@ describe('POST /v1/design, the order of the checks', () => {
       expect(RESPONSE_SCHEMAS[type as keyof typeof RESPONSE_SCHEMAS].safeParse(json).success).toBe(
         true,
       );
-      const served = type !== 'refine';
-      expect(json).toMatchObject({ outcome: served ? 'ok' : 'unavailable' });
+      expect(json, type).toMatchObject({ outcome: 'ok' });
     }
     expect(throttle.keys).toEqual(Array(4).fill(`design:${IP}`));
-    // Only a served type reserves; every type is visited and counted.
-    const notServed = ['visitors.recordVisit', 'ledger:2026-12.recordRequest'];
-    const served = [
+    const each = [
       'visitors.recordVisit',
       'ledger:2026-12.reserve',
       'ledger:2026-12.settle',
       'ledger:2026-12.recordRequest',
     ];
-    expect(ledger.calls.map(({ instance, method }) => `${instance}.${method}`)).toEqual([
-      ...served,
-      ...notServed,
-      ...served,
-      ...served,
-    ]);
-    // Three calls, each 1,000 tokens in and 200 out, at the version's prices.
+    expect(ledger.calls.map(({ instance, method }) => `${instance}.${method}`)).toEqual(
+      Array(4).fill(each).flat(),
+    );
+    // Four calls, each 1,000 tokens in and 200 out, at the version's prices.
     expect(ledger.storage('ledger:2026-12').get('day:2026-12-24')).toEqual({
-      spentMicroUsd: 12_000,
+      spentMicroUsd: 16_000,
       open: {},
     });
     expectNoRequestData(ledger);

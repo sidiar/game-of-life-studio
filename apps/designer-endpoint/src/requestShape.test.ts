@@ -241,6 +241,11 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     () => withTraitRepair({ measured: undefined }),
   ],
   [
+    'refine with an organismId that is not a string',
+    'refine',
+    (b) => ({ ...b.refine, organismId: 7 }),
+  ],
+  [
     'refine with too many history turns',
     'refine',
     (b) => ({ ...b.refine, history: listOf(MAX_HISTORY_TURNS + 1, 'more') }),
@@ -448,6 +453,14 @@ const structural: [string, keyof ReturnType<typeof minimalRequests>, Mutation][]
     () => withRepairDraft({ kind: undefined }),
   ],
 ];
+
+describe("a refine's organismId", () => {
+  it('is accepted present and absent', () => {
+    const { refine } = minimal();
+    expect(checkRequestShape({ ...(refine as object) })).not.toBeNull();
+    expect(checkRequestShape({ ...(refine as object), organismId: 'abc' })).not.toBeNull();
+  });
+});
 
 describe('refuses the structural failures it exists for', () => {
   it.each(structural)('%s', (_, _type, mutate) => {

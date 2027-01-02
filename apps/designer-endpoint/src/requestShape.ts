@@ -224,6 +224,7 @@ const SHAPES: Record<DesignerRequest['type'], (request: Json) => boolean> = {
     isNumber(r.draft.dominance) &&
     isBoolean(r.draft.agingEnabled) &&
     isString(r.draft.colorToken) &&
+    optional(r.organismId, isString) &&
     isStrings(MAX_HISTORY_TURNS)(r.history) &&
     isString(r.instruction) &&
     isStrings(MAX_PALETTE_TOKENS)(r.palette),

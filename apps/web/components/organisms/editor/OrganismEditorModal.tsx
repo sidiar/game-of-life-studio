@@ -65,6 +65,8 @@ import { draftAnnouncement } from '@/lib/designer/designerCopy';
 import { descriptionFromExplanation } from '@/lib/designer/explanationText';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import { useDescribeRetry } from '@/lib/designer/useDescribeRetry';
+import { useDraftRefine } from '@/lib/designer/useDraftRefine';
+import { useGeneratedDraft } from '@/lib/designer/useGeneratedDraft';
 import { useExplanation } from '@/lib/designer/useExplanation';
 import { useNameSuggestions } from '@/lib/designer/useNameSuggestions';
 import { useRuleChecks } from '@/lib/designer/useRuleChecks';
@@ -1001,12 +1003,15 @@ export default function OrganismEditorModal({
       ?.focus();
   }, [replacing]);
 
+  // Read at mount, from the generated draft a Describe session opens on.
+  const generated = useGeneratedDraft(draft, opening?.session.prompt ?? null);
   const describeRetry = useDescribeRetry({
     openingPrompt: opening?.session.prompt ?? null,
     designer,
     availability,
     session,
     draft,
+    generated,
     fallbackColorToken: seed.colorToken,
     panelFailed,
     open,
@@ -1021,6 +1026,22 @@ export default function OrganismEditorModal({
     // saved goes on saving the same organism.
     onReplace: (described) => {
       const replaced = organismDraftFrom(described, () => crypto.randomUUID());
+      setDraft(replaced);
+      return replaced;
+    },
+  });
+  const draftRefine = useDraftRefine({
+    enabled: opening !== null,
+    designer,
+    availability,
+    session,
+    draft,
+    generated,
+    organismId: saveStamp?.id ?? null,
+    panelFailed,
+    open,
+    onReplace: (refined, description) => {
+      const replaced = { ...organismDraftFrom(refined, () => crypto.randomUUID()), description };
       setDraft(replaced);
       return replaced;
     },
@@ -1471,6 +1492,7 @@ export default function OrganismEditorModal({
                     ruleNumbers={ruleNumbers}
                     ruleChecks={ruleChecks}
                     describe={describeRetry.input}
+                    refine={draftRefine.input}
                     onLoadFailed={() => setPanelFailed(true)}
                   />
                 }

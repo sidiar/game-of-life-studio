@@ -12,7 +12,7 @@ import type {
 export type EditorSideTab = 'preview' | 'ai';
 
 /** What the user had asked for: `designerCopy.ts` words some failures by it. */
-export type FailedAction = 'names' | 'describe' | 'explain';
+export type FailedAction = 'names' | 'describe' | 'explain' | 'refine';
 
 /** How far the explanation of an ✨ Explain turn has come. Its rule checks arrive before it. */
 export type ExplanationState =
@@ -42,8 +42,11 @@ export type AiTurnContent =
       warnings: readonly RuleWarning[] | null;
       explanation: ExplanationState;
     }
-  /** A generated draft is in the Editor. It names the draft as it was built, not as it is now. */
-  | { kind: 'draft'; report: DraftReport }
+  /**
+   * A generated draft is in the Editor, or, with `refined`, a changed one. It names the draft as it
+   * was built, not as it is now.
+   */
+  | { kind: 'draft'; report: DraftReport; refined?: boolean }
   | {
       kind: 'failure';
       action: FailedAction;

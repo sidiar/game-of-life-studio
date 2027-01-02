@@ -52,6 +52,7 @@ describe('released prompt versions', () => {
       'names',
       'explain',
       'describe',
+      'refine',
     ] satisfies DesignerRequestType[]);
     for (const [type, version] of active) {
       expect(RELEASED).toHaveProperty([version.id]);

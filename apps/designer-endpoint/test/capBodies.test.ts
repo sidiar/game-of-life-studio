@@ -6,8 +6,11 @@ import {
   namesFull,
   nodeDenseExplain,
   nodeDenseWithProto,
+  describeRepair,
   overCapText,
   PROTO_OBJECTS,
+  refinePlain,
+  refineWorst,
   smallNames,
   stringHeavy,
 } from './capBodies';
@@ -64,4 +67,19 @@ describe('cap body D', () => {
 it('the baseline is small and valid, and the refused body is one byte over the cap', () => {
   expect(DesignerRequestSchema.safeParse(smallNames()).success).toBe(true);
   expect(new TextEncoder().encode(overCapText()).byteLength).toBe(MAX_REQUEST_BODY_BYTES + 1);
+});
+
+describe.each([
+  ['refine-plain', refinePlain],
+  ['refine-worst', refineWorst],
+  ['describe-repair', describeRepair],
+])('body %s', (_label, build) => {
+  it('is under the cap, parses with the contract and passes the shape check', () => {
+    const body = build();
+    expect(bodyBytes(body)).toBeLessThan(MAX_REQUEST_BODY_BYTES);
+    const wire = (): unknown => JSON.parse(JSON.stringify(body));
+    expect(DesignerRequestSchema.safeParse(wire()).success).toBe(true);
+    const checked = wire();
+    expect(checkRequestShape(checked)).toBe(checked);
+  });
 });

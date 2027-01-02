@@ -3,6 +3,7 @@ import { RELEASED } from '../src/prompts/released';
 import { CATALOGUE } from './cases/catalogue';
 import type { CallMetrics, CaseResult, RequestMetrics } from './cases/group';
 import { NAMES_GROUP } from './cases/names';
+import { REFINE_GROUP } from './cases/refine';
 import { countsTowardPin, renderReport, reportPath } from './report';
 import type { EvalRun } from './runner';
 
@@ -77,7 +78,7 @@ describe('renderReport', () => {
 | B: Behavioural (CAP-3) | ≥ 10/12 | not run |
 | C: Colour (CAP-1) | 100% | not run |
 | O: Named rival (CAP-1) | 100% | not run |
-| R: Refine (CAP-5) | none given | not run (added by Story 8.18) |
+| R: Refine (CAP-5) | 100% | not run |
 | N: Naming (CAP-8) | 100% | 4 / 4 — met |
 | E: Explain (CAP-9) | 100% | not run |
 | D: Decline (CAP-6) | 100% | not run |
@@ -211,6 +212,26 @@ describe('a Describe in the report', () => {
 
   it('is not counted where there is none', () => {
     expect(render(runOf())).not.toContain('Describes');
+  });
+});
+
+describe('a refine case in the report', () => {
+  const refine = RELEASED['refine@1'];
+  const cases = REFINE_GROUP.cases.map(({ id, review }) => ({
+    id,
+    review,
+    result: passed(request('ok', 3000, call(100, 3000))),
+  }));
+  const report = renderReport(
+    { groups: [{ group: REFINE_GROUP, version: refine, cases }], aborted: null },
+    { version: refine, active: true, startedAt: '2027-01-02T10:00:00.000Z', commit: 'abc1234' },
+  );
+
+  it('has one request and no Describe wait, and counts toward the pin', () => {
+    expect(report).toContain('| R1 | ok | pass | 1 | no | no | 1000 | 100 | 3000 | 3000 |  |');
+    expect(report).toContain('| R: Refine (CAP-5) | 100% | 4 / 4 — met |');
+    expect(report).toContain('(counts toward the pin: yes)');
+    expect(report).not.toContain('Slowest Describe');
   });
 });
 

@@ -7,6 +7,7 @@ import { createNewOrganismDraft, type OrganismDraft } from '@/lib/organisms/orga
 import { useAiSession } from './aiSession';
 import { DESCRIBE_TOO_LARGE } from './designerCopy';
 import { useDescribeRetry } from './useDescribeRetry';
+import { useGeneratedDraft } from './useGeneratedDraft';
 
 /** What the modal cannot show; the rest is `describeRetry.test.tsx`'s. */
 
@@ -37,7 +38,9 @@ function mount(initialProps: Props = {}) {
   const view = renderHook(
     ({ openingPrompt = 'a reef', open = true, draft = DRAFT, status = null, saving }: Props) => {
       const session = useAiSession('ai');
+      const generated = useGeneratedDraft(DRAFT, openingPrompt);
       const retry = useDescribeRetry({
+        generated,
         openingPrompt,
         designer,
         availability: { status, reportBudgetExhausted: vi.fn() },
@@ -50,7 +53,7 @@ function mount(initialProps: Props = {}) {
         beforeConfirm: () => !saving,
         onReplace,
       });
-      return { session, retry };
+      return { session, retry, generated };
     },
     { initialProps },
   );

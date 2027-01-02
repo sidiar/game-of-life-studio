@@ -4,6 +4,7 @@ import { CATALOGUE } from './cases/catalogue';
 import { BEHAVIOURAL_GROUP, COLOUR_GROUP, DECLINE_GROUP, RIVAL_GROUP } from './cases/describe';
 import { EXPLAIN_GROUP } from './cases/explain';
 import { NAMES_GROUP } from './cases/names';
+import { REFINE_GROUP } from './cases/refine';
 import { ACTIVE_PROMPTS } from '../src/prompts/active';
 import { RELEASED } from '../src/prompts/released';
 
@@ -25,6 +26,7 @@ describe('parseArgs', () => {
       ok: true,
       plan: [
         ...DESCRIBE_PLAN.plan.slice(0, 3),
+        { group: REFINE_GROUP, version: RELEASED['refine@1'] },
         ...NAMES_PLAN.plan,
         ...EXPLAIN_PLAN.plan,
         ...DESCRIBE_PLAN.plan.slice(3),
@@ -47,6 +49,21 @@ describe('parseArgs', () => {
     },
   );
 
+  it('accepts the refine group, on its active version', () => {
+    expect(parseArgs(['--cases', 'R'])).toEqual({
+      ok: true,
+      plan: [{ group: REFINE_GROUP, version: RELEASED['refine@1'] }],
+    });
+  });
+
+  it('refuses a group that is not implemented yet', () => {
+    const later = CATALOGUE.map((entry) => ({ ...entry, implemented: { story: 'Story 8.5' } }));
+    expect(parseArgs(['--cases', 'R'], later)).toEqual({
+      ok: false,
+      error: 'Group R is not implemented until Story 8.5.',
+    });
+  });
+
   it('accepts the four groups of describe, on its active version', () => {
     expect(parseArgs(['--cases', 'B,C,O,D'])).toEqual(DESCRIBE_PLAN);
   });
@@ -59,8 +76,6 @@ describe('parseArgs', () => {
     [['--cases', 'N,'], 'takes group letters'],
     [['--cases', 'N, N'], 'takes group letters'],
     [['--cases', 'N,N'], 'names group N twice'],
-    [['--cases', 'B,R'], 'not implemented until Story 8.18'],
-    [['--cases', 'R'], 'not implemented until Story 8.18'],
     [['--cases', ''], 'needs a value'],
     [['--cases'], 'needs a value'],
     [['--cases', '--prompt-version'], 'needs a value'],

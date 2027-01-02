@@ -1,4 +1,4 @@
-import { configure, render, screen, waitFor, within } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DescribeInput, DescribeResult, DesignerResult } from '@gol/designer';
 import type { Organism } from '@gol/domain';
@@ -78,6 +78,12 @@ async function mount(
       organisms={organisms}
     />,
   );
+  // The prompt and "Try again" sit behind the disclosure since Story 8.18.
+  if (!plain) {
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Start over from your description' }),
+    );
+  }
   return { save, onClose, port, reportBudgetExhausted };
 }
 

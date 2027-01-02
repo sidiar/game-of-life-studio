@@ -333,6 +333,17 @@ describe("the first draft's claims, for a trait repair (`firstDraftClaims`)", ()
   });
 });
 
+describe('a refine, which is never measured (`firstDraftClaims: []`)', () => {
+  it('returns no claims and is not refused for the malformed ones it was given', () => {
+    const output = { ...organismWith(), claims: [{ fact: 'trend' }, 'twice', 'twice'] };
+    const context = { checkRules: realChecks, refineDraft: draftOf(), firstDraftClaims: [] };
+    expect(validateDescribeOutput(output, context)).toMatchObject({
+      ok: true,
+      result: { claims: [] },
+    });
+  });
+});
+
 describe('organismType (D2)', () => {
   const hunting = rule('born', onCellsOf('prey'));
 

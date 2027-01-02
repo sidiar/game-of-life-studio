@@ -14,8 +14,10 @@ describe('the catalogue', () => {
     expect(new Set(letters).size).toBe(letters.length);
   });
 
-  it('implements every group but refining', () => {
-    expect(implemented.map(({ entry }) => entry.letter)).toEqual(['B', 'C', 'O', 'N', 'E', 'D']);
+  it('implements every group', () => {
+    expect(implemented.map(({ entry }) => entry.letter)).toEqual(
+      CATALOGUE.map(({ letter }) => letter),
+    );
   });
 
   it.each(implemented)('agrees with group $entry.letter', ({ entry, group }) => {

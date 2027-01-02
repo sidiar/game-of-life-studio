@@ -6,10 +6,12 @@
 // same 10 ms budget. This script only sends one body per invocation: the fresh deploy per body, the
 // stop rule and the closing `script-settings` re-read are the operator's steps (FD14 in Story 8.2's
 // file). Story 8.15 sends the three `describe` bodies and `small` only: it added work to that type
-// alone (owner decision 2026-12-24, Story 8.2's fourth review).
+// alone (owner decision 2026-12-24, Story 8.2's fourth review). Story 8.18 sends `refine-plain`,
+// `refine-worst`, `describe-repair` (the schema-repair path) and `small`.
 //
 //   npx tsx scripts/sendCapBodies.ts <worker-url> <body> <count> [delay-ms]
-//   body: A | B | C | D | describe-plain | describe-worst | repair-worst | small | over
+//   body: A | B | C | D | describe-plain | describe-worst | repair-worst | describe-repair
+//         | refine-plain | refine-worst | small | over
 //
 // D is A with an own `__proto__` key on every object the check walks, which `checkRequestShape`
 // deletes in place. Owner decision 2026-12-24 (Story 8.2's third review): D is measured with the
@@ -32,11 +34,14 @@
 
 import {
   describePlain,
+  describeRepair,
   describeWorst,
   namesFull,
   nodeDenseExplain,
   nodeDenseWithProto,
   overCapText,
+  refinePlain,
+  refineWorst,
   repairWorst,
   smallNames,
   stringHeavy,
@@ -50,6 +55,9 @@ const BODIES: Record<string, () => string> = {
   'describe-plain': () => JSON.stringify(describePlain()),
   'describe-worst': () => JSON.stringify(describeWorst()),
   'repair-worst': () => JSON.stringify(repairWorst()),
+  'describe-repair': () => JSON.stringify(describeRepair()),
+  'refine-plain': () => JSON.stringify(refinePlain()),
+  'refine-worst': () => JSON.stringify(refineWorst()),
   small: () => JSON.stringify(smallNames()),
   over: overCapText,
 };

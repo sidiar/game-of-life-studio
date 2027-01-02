@@ -184,7 +184,7 @@ The rule generalises the existing one: **each `NEXT_PUBLIC_*` variable has exact
 | `type` | Capability | Request (besides `visitor`) | `result` on `ok` |
 |---|---|---|---|
 | `describe` | CAP-1/3/4 | `prompt` (1–280 characters, FR-9.5); `palette` (token ids). Optional `traitRepair: { draft, claims, measured }` | `DescribeResult`, the organism; for a `traitRepair` request its `claims` are the request's `traitRepair.claims`, never the model's own (Decision 5, step 5); a decline travels as its outcome (`off_topic` / `unsafe` / `injection`), never as a `result` (Story 8.1's review, owner decision 2026-12-21) |
-| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280); `palette`; from Story 8.18, the organism's own id when it has one (Validation, below) | `DescribeResult`, as for `describe` |
+| `refine` | CAP-5 | `draft` as it stands in the Editor, hand edits included; `history` (the session's prompts and follow-ups, ≤ 10 turns); `instruction` (≤ 280); `palette`; from Story 8.18, the organism's own id when it has one, as `organismId` (Validation, below) | `DescribeResult`, as for `describe` |
 | `names` | CAP-8 | `organism` (name, description, rules); `libraryNames` (for duplicates only); `exclude` (names already shown this session) | `{ names: [5 × string] }` |
 | `explain` | CAP-9 | `organism` (rules with ids, description, name); `facts`; `warnings` | `{ sentences: TaggedSentence[] }` |
 

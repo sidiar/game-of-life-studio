@@ -12,9 +12,9 @@ export const STATUS_TIMEOUT_MS = 5_000;
  * model call under its prompt version's `minCallMs`, so such a request is a certain `timeout` that
  * still spends one of the visitor's 10 requests per 10 minutes (Story 8.4's third review).
  *
- * ⚠️ Copies of `minCallMs` in apps/designer-endpoint (`describe@1`, `names@1`, `explain@1`), which the
- * client cannot read: a later prompt version with another floor does not move them. `refine` has no
- * prompt version yet, and holds the lowest floor there is.
+ * ⚠️ Copies of `minCallMs` in apps/designer-endpoint (`describe@1`, `refine@1`, `names@1`,
+ * `explain@1`), which the client cannot read: a later prompt version with another floor does not
+ * move them.
  */
 export const MIN_SEND_DEADLINE_MS = {
   describe: 4_000,

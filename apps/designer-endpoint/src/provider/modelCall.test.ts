@@ -7,6 +7,7 @@ import { DESCRIBE_1 } from '../prompts/describe1';
 import { EXPLAIN_1 } from '../prompts/explain1';
 import { NAMES_1 } from '../prompts/names1';
 import type { ActivePrompts } from '../prompts/promptVersion';
+import { REFINE_1 } from '../prompts/refine1';
 import { CALL_OVERHEAD_BYTES, modelCallSpec, statusProbe } from './modelCall';
 
 describe('modelCallSpec', () => {
@@ -57,6 +58,17 @@ describe('statusProbe', () => {
     );
     const dear = { ...NAMES_1, maxTokens: 100_000 };
     expect(statusProbe({ names: dear, describe: DESCRIBE_1 })).toEqual(probe);
+  });
+
+  it('costs no more than any refine request, and is in the running when it is served', () => {
+    const probe = statusProbe({ refine: REFINE_1 });
+    if (probe === null) throw new Error('expected a probe');
+    const message = REFINE_1.buildMessage(minimalRequests().refine as never);
+    expect(worstCaseMicroUsd(probe)).toBeLessThan(
+      worstCaseMicroUsd(modelCallSpec(REFINE_1, message)),
+    );
+    const dear = { ...NAMES_1, maxTokens: 100_000 };
+    expect(statusProbe({ names: dear, refine: REFINE_1 })).toEqual(probe);
   });
 
   it('costs no more than any explain request', () => {

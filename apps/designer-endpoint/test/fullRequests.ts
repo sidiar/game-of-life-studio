@@ -79,6 +79,7 @@ export function fullRequests(text: string): unknown[] {
     {
       type: 'refine',
       ...common,
+      organismId: 'full',
       draft: {
         name: text,
         description: text,

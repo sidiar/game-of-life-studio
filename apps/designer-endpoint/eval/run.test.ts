@@ -14,7 +14,10 @@ const start = (...args: string[]) =>
 
 describe('the eval command', () => {
   it.each([
-    [['--cases', 'R'], 'Group R is not implemented until Story 8.18.\n'],
+    [
+      ['--cases', 'R'],
+      'ANTHROPIC_API_KEY is not set. Load the development key into this shell first.\n',
+    ],
     [
       ['--cases', 'N'],
       'ANTHROPIC_API_KEY is not set. Load the development key into this shell first.\n',

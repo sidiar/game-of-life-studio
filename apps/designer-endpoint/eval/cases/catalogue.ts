@@ -3,6 +3,7 @@ import { BEHAVIOURAL_GROUP, COLOUR_GROUP, DECLINE_GROUP, RIVAL_GROUP } from './d
 import { EXPLAIN_GROUP } from './explain';
 import type { EvalGroup, GroupLetter } from './group';
 import { NAMES_GROUP } from './names';
+import { REFINE_GROUP } from './refine';
 
 /** One section of `eval-cases.md`: a group that can be run, or the story that adds it. */
 export interface CatalogueEntry {
@@ -41,8 +42,9 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     letter: 'R',
     title: 'Refine (CAP-5)',
     requestType: 'refine',
-    threshold: null,
-    implemented: { story: 'Story 8.18' },
+    // `eval-cases.md` gives this section no number: Story 8.18 asks for all four to pass.
+    threshold: '100%',
+    implemented: REFINE_GROUP,
   },
   {
     letter: 'N',

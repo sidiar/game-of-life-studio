@@ -4,6 +4,7 @@ import {
   ExplainRequestSchema,
   MAX_DEADLINE_MS,
   NamesRequestSchema,
+  RefineRequestSchema,
 } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import { questionOf } from './cases/explain';
@@ -28,6 +29,8 @@ import {
   runOrganism,
   type ExplainCaseId,
 } from './fixtures/explain';
+import { REFINE_CASES, type RefineCaseId } from './fixtures/refine';
+import { refineInput } from './cases/refine';
 import { N1_INPUT, N2_INPUT, N4_INPUT } from './fixtures/names';
 
 const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -107,6 +110,33 @@ describe('the describe fixtures', () => {
       '04ec5c401167858a0db10a2eaadd49b31596999874c2bd11d01c055f919ef7dd',
       'cc4061d5683470fd0f443254073fdba4caf75a54186d1b047998c7839f49081c',
     ]);
+  });
+});
+
+const REFINE_HASHES: Record<RefineCaseId, string> = {
+  R1: '05785b168d1f73174e90cb638fa627f32644361c3f685c73df745f315bb80a9d',
+  R2: '2f3882b7c997efff4b9e2cdf6f851d74328c6c6c8f09034f621664ad23433076',
+  R3: '61c3151ec9a16be126d90d0856daa987261124ff2bb3fe5e8c925673af5f9589',
+  R4: '76642bc52d2615a0cb1cb169e813e41f75f4c0de3f744604ef4ba45dd47106a9',
+};
+const REFINE_IDS = Object.keys(REFINE_HASHES) as RefineCaseId[];
+
+describe('the refine fixtures', () => {
+  it.each(REFINE_IDS)(
+    '%s is the pinned draft and follow-up, in a request the app could send',
+    (id) => {
+      expect(sha256(REFINE_CASES[id])).toBe(REFINE_HASHES[id]);
+      const request = {
+        type: 'refine',
+        visitor: '3f0c8a52-6f0e-4c1b-9a55-0d8f5a1f7c11',
+        ...refineInput(id),
+      };
+      expect(RefineRequestSchema.parse(request)).toEqual(request);
+    },
+  );
+
+  it('are the four of group R', () => {
+    expect(REFINE_IDS).toEqual(Object.keys(REFINE_CASES));
   });
 });
 

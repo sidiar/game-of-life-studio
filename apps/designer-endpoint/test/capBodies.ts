@@ -3,6 +3,7 @@ import {
   MAX_REQUEST_BODY_BYTES,
   type DescribeInput,
   type DescribeResult,
+  type RefineInput,
 } from '@gol/designer';
 
 // The request bodies Story 8.2 times on the live Worker (AC5, FD14). Each is EXACTLY the body cap
@@ -339,6 +340,121 @@ export function repairWorst(): unknown {
     claims: draft.claims,
     measured: { trend: 'dies_out', oscillation: ['none', 2, 'none'], maxAge: 4 },
   });
+}
+
+// Story 8.18's two `refine` bodies, and the `describe` that takes the schema repair. The same rule:
+// each comes with the answers the measurement's stub gives it.
+
+const ORGANISM_ID = '11111111-1111-4111-8111-111111111111';
+/** The other organisms the worst refine draft names, beside the organism itself. */
+const OTHER_IDS = [
+  '22222222-2222-4222-8222-222222222222',
+  '33333333-3333-4333-8333-333333333333',
+  '44444444-4444-4444-8444-444444444444',
+];
+const DRAFT_IDS = [ORGANISM_ID, ...OTHER_IDS];
+/** The stub tells the repaired `describe` apart from the others by this. */
+export const REPAIR_PROMPT = '\u91d1'.repeat(DESCRIPTION);
+const HISTORY_TURNS = 10;
+
+type DraftRule = RefineInput['draft']['rules'][number];
+const draftRuleId = (r: number) => `00000000-0000-4000-8000-${String(r).padStart(12, '0')}`;
+
+const refineRequest = (
+  instruction: string,
+  rules: DraftRule[],
+  over: { history?: string[]; organismId?: string } = {},
+) => ({
+  type: 'refine',
+  visitor: VISITOR,
+  deadlineMs: 15_000,
+  ...(over.organismId !== undefined && { organismId: over.organismId }),
+  draft: { name: 'Plain', dominance: 50, agingEnabled: false, colorToken: 'teal', rules },
+  history: over.history ?? [],
+  instruction,
+  palette: times(20, (i) => `palette-colour-${i}`),
+});
+
+const plainDraftRules = (): DraftRule[] =>
+  plainOrganism().rules.map((rule, r) => ({ id: draftRuleId(r), ...rule }));
+
+/** An ordinary large refine: one rule changed, and 49 kept, which skip the rule checks. */
+export const refinePlain = (): unknown => refineRequest(PLAIN_PROMPT, plainDraftRules());
+
+export function refinePlainAnswer(): DescribeResult {
+  const organism = plainOrganism();
+  return {
+    ...organism,
+    rules: organism.rules.map((rule, r): DescribedRule => ({
+      ...rule,
+      keepId: draftRuleId(r),
+      ...(r === 0 && {
+        conditions: [{ property: 'neighborCount', operator: 'range', pattern: [2, 3] }],
+      }),
+    })),
+  };
+}
+
+const ageRanges = (r: number): DescribedRule['conditions'] =>
+  times(CONDITIONS / 2, (c): DescribedRule['conditions'][number] => {
+    const at = 1 + r + c * RULES;
+    return { property: 'age', operator: 'range', pattern: [at, MAX_GENERATED_AGE - at] };
+  });
+const onCellsOf = (pattern: string): DescribedRule['conditions'][number] => ({
+  property: 'organismType',
+  operator: 'eq',
+  pattern,
+});
+const worstAction = (r: number): DescribedRule['action'] =>
+  r % 10 === 9 ? 'born' : r % 2 === 0 ? 'die' : 'survive';
+
+/** 50 rules of four `organismType` conditions on four ids and four `age` ranges. */
+const worstDraftRules = (): DraftRule[] =>
+  times(RULES, (r) => ({
+    id: draftRuleId(r),
+    conditions: [...DRAFT_IDS.map(onCellsOf), ...ageRanges(r)],
+    action: worstAction(r),
+    summary: CJK.repeat(SUMMARY),
+  }));
+
+export const refineWorst = (): unknown =>
+  refineRequest(WORST_PROMPT, worstDraftRules(), {
+    organismId: ORGANISM_ID,
+    history: times(HISTORY_TURNS, () => CJK.repeat(DESCRIPTION)),
+  });
+
+/**
+ * 50 new rules of the draft's shape, so that none is kept and both checks run on all of them. One id
+ * a rule, written four times: an `organismType` condition is `eq` only, so a rule on four different
+ * ids could never be met. A Die or Survive rule names the organism itself, which only `selfId`
+ * lets through; a Born rule names another.
+ */
+export function refineWorstAnswer(): DescribeResult {
+  return {
+    ...worstOrganism(),
+    rules: times(RULES, (r): DescribedRule => {
+      const action = worstAction(r);
+      const other = OTHER_IDS[r % OTHER_IDS.length] ?? ORGANISM_ID;
+      const id = action === 'born' ? other : ORGANISM_ID;
+      return {
+        conditions: [...times(CONDITIONS / 2, () => onCellsOf(id)), ...ageRanges(r)],
+        action,
+        summary: CJK.repeat(SUMMARY),
+      };
+    }),
+    claims: [],
+  };
+}
+
+export const describeRepair = (): unknown => describeRequest(REPAIR_PROMPT);
+
+/** The first answer to `describeRepair`: the worst organism, with one rule no cell can meet. */
+export function unsatisfiableOrganism(): DescribeResult {
+  const organism = worstOrganism();
+  const last = organism.rules[0]?.conditions.at(-1);
+  if (last === undefined) throw new Error('capBodies: the worst organism has no condition.');
+  last.pattern = [998, 999];
+  return organism;
 }
 
 /** One byte over the cap: (A) with one more space. Refused on bytes, before any parse. */

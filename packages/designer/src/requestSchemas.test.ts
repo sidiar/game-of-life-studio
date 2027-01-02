@@ -137,6 +137,21 @@ const withRepair = (patch: object): Request => {
   return { ...request, traitRepair: { ...(request.traitRepair as object), ...patch } };
 };
 
+describe("a refine's organismId", () => {
+  it('may be absent, and is the id when present', () => {
+    expect(RefineRequestSchema.parse(base.refine())).not.toHaveProperty('organismId');
+    const withId = { ...base.refine(), organismId: 'i'.repeat(128) };
+    expect(RefineRequestSchema.parse(withId)).toEqual(withId);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['129 characters', 'i'.repeat(129)],
+  ])('is refused when %s', (_, organismId) => {
+    expect(RefineRequestSchema.safeParse({ ...base.refine(), organismId }).success).toBe(false);
+  });
+});
+
 describe('the base fixtures', () => {
   const own: Record<keyof typeof base, z.ZodType> = {
     describe: DescribeRequestSchema,

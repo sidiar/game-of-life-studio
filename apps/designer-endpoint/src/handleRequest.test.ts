@@ -19,6 +19,7 @@ import {
   type Step,
 } from '../test/scriptedFetch';
 import { parseOriginPolicy } from './cors';
+import { NAMES_1 } from './prompts/names1';
 import { RESPONSE_SCHEMAS, type EndpointDesigner } from './dispatch';
 import { handleRequest, type EndpointDeps } from './handleRequest';
 
@@ -32,7 +33,7 @@ const GENEROUS = {
     visitorLimitDay: 100_000,
   },
 };
-const { deps, provider } = createTestDeps(GENEROUS);
+const { deps } = createTestDeps(GENEROUS);
 
 async function send(request: Request, with_: EndpointDeps = deps): Promise<Response> {
   return assertEveryResponse(await handleRequest(request, with_));
@@ -59,6 +60,7 @@ describe('POST /v1/design, understood', () => {
     async (type, body) => {
       const scripts: Record<string, Step> = {
         describe: describeAnswer(),
+        refine: describeAnswer(),
         explain: explainAnswer(),
       };
       const answers = { ...GENEROUS, ...(scripts[type] && { script: scripts[type] }) };
@@ -69,23 +71,24 @@ describe('POST /v1/design, understood', () => {
       const json: unknown = await response.json();
       const schema = RESPONSE_SCHEMAS[type as keyof typeof RESPONSE_SCHEMAS];
       expect(schema.safeParse(json).success).toBe(true);
-      // The types with an active prompt version.
       const served: Record<string, unknown> = {
         names: { outcome: 'ok', result: { names: FIVE_NAMES }, promptVersion: 'names@1' },
         describe: { outcome: 'ok', result: DESCRIBED, promptVersion: 'describe@1' },
         explain: { outcome: 'ok', result: EXPLANATION, promptVersion: 'explain@1' },
+        // A refined draft is never measured, so it carries no claims.
+        refine: { outcome: 'ok', result: { ...DESCRIBED, claims: [] }, promptVersion: 'refine@1' },
       };
-      expect(json).toEqual(served[type] ?? { outcome: 'unavailable' });
+      expect(json).toEqual(served[type]);
     },
   );
 
   it('calls the provider for a served type only', async () => {
-    const before = provider.requests.length;
     const { names, refine } = minimalRequests();
-    await send(postDesign(JSON.stringify(refine)));
-    expect(provider.requests).toHaveLength(before);
-    await send(postDesign(JSON.stringify(names)));
-    expect(provider.requests).toHaveLength(before + 1);
+    const { deps, provider } = createTestDeps({ ...GENEROUS, prompts: { names: NAMES_1 } });
+    await send(postDesign(JSON.stringify(refine)), deps);
+    expect(provider.requests).toHaveLength(0);
+    await send(postDesign(JSON.stringify(names)), deps);
+    expect(provider.requests).toHaveLength(1);
   });
 
   it('accepts a Content-Type with parameters', async () => {

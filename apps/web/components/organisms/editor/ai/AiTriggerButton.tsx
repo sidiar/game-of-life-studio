@@ -61,6 +61,7 @@ export interface AiTriggerButtonProps {
   onTrigger(): void;
   /** Marks the button itself, for a caller that gives the focus back to it. */
   'data-try-again'?: '';
+  'data-refine'?: '';
 }
 
 /**
@@ -76,6 +77,7 @@ export default function AiTriggerButton({
   block,
   onTrigger,
   'data-try-again': tryAgain,
+  'data-refine': refine,
 }: AiTriggerButtonProps) {
   const reasonId = useId();
   const [open, setOpen] = useState(false);
@@ -103,6 +105,7 @@ export default function AiTriggerButton({
           type="button"
           data-variant={variant}
           data-try-again={tryAgain}
+          data-refine={refine}
           // Always given: without one of its own, MUI's Tooltip makes its title the button's name.
           aria-label={variant === 'icon' ? label : `✨ ${label}`}
           aria-disabled={blocked || undefined}

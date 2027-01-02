@@ -9,6 +9,7 @@ import { sendablePrompt } from './describeRequest';
 import { startDescribeRun, type DescribeRun } from './describeRun';
 import { DESCRIBE_TOO_LARGE } from './designerCopy';
 import type { DesignerAvailability } from './useDesignerAvailability';
+import type { GeneratedDraft } from './useGeneratedDraft';
 import { aiTriggerBlock, type AiTriggerBlock } from './useNameSuggestions';
 
 export interface DescribeRetryArgs {
@@ -19,6 +20,8 @@ export interface DescribeRetryArgs {
   availability: DesignerAvailability;
   session: Pick<AiSession, 'addTurn' | 'settleTurn' | 'busy'>;
   draft: OrganismDraft;
+  /** What the ✨ last put in the Editor, which hand edits are told from. */
+  generated: Pick<GeneratedDraft, 'lastGenerated' | 'regenerated'>;
   /** For a draft that comes without a colour: the session's own next unused one (FR-2.3). */
   fallbackColorToken: string;
   panelFailed: boolean;
@@ -68,6 +71,7 @@ export function useDescribeRetry({
   availability,
   session,
   draft,
+  generated,
   fallbackColorToken,
   panelFailed,
   open,
@@ -76,9 +80,6 @@ export function useDescribeRetry({
   onReplace,
 }: DescribeRetryArgs): DescribeRetry {
   const [prompt, setPrompt] = useState(openingPrompt ?? '');
-  // What the last generation put in the Editor. A picked name and a description taken from an
-  // explanation differ from it: the user made them.
-  const [lastGenerated, setLastGenerated] = useState(draft);
   // Beside the session's `busy`, because a double click calls twice before the first render.
   const stopRef = useRef<(() => void) | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -135,7 +136,7 @@ export function useDescribeRetry({
       onSettled(run) {
         stopRef.current = null;
         if (run.kind === 'draft') {
-          setLastGenerated(onReplace(run.organism));
+          generated.regenerated(onReplace(run.organism), sendable);
           if (run.report.mismatches.length > 0) countAiEvent('ai/mismatch/describe');
         }
         session.settleTurn(
@@ -149,7 +150,7 @@ export function useDescribeRetry({
 
   function onTryAgain() {
     if (!open || block !== null || stopRef.current !== null || confirming) return;
-    if (!isOrganismDraftDirty(lastGenerated, draft)) {
+    if (!isOrganismDraftDirty(generated.lastGenerated, draft)) {
       start();
       return;
     }

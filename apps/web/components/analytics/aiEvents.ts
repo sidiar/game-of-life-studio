@@ -9,7 +9,9 @@ export type AiEvent =
   | 'ai/use/describe'
   /** A draft opened with the note that it may not behave as described (CAP-3). */
   | 'ai/mismatch/describe'
-  | 'ai/kept/describe';
+  | 'ai/kept/describe'
+  /** A follow-up was sent; keeping its result counts as `ai/kept/describe` (CAP-7). */
+  | 'ai/use/refine';
 
 /**
  * Counts an event on the production host. Before count.js has loaded this does nothing: no queue.

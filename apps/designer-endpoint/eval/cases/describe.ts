@@ -299,16 +299,21 @@ function describeDraft(
     answer.outcome === 'ok_mismatch' && answer.repairOutcome !== undefined
       ? [`its trait repair ended ${answer.repairOutcome}`]
       : [];
+  return [[answer.outcome, ...mismatches, ...repair].join('; '), ...draftLines(result)];
+}
+
+/** An organism as a person reads it, for the report. */
+export function draftLines(result: DescribeResult): string[] {
   const { name, dominance, agingEnabled, colorToken, rules, claims } = result;
   return [
-    [answer.outcome, ...mismatches, ...repair].join('; '),
     `name: ${name}`,
     `dominance ${dominance}, agingEnabled ${agingEnabled}, colorToken ${colorToken ?? 'none'}`,
-    ...rules.map(({ action, conditions, summary }) => {
+    ...rules.map(({ action, conditions, summary, keepId }) => {
       const asked = conditions.map(
         ({ property, operator, pattern }) => `${property} ${operator} ${JSON.stringify(pattern)}`,
       );
-      return `[${action}] ${asked.join(', ')} — ${summary}`;
+      const kept = keepId === undefined ? '' : ` (keeps ${keepId})`;
+      return `[${action}] ${asked.join(', ')} — ${summary}${kept}`;
     }),
     `claims: ${claimsText(claims)}`,
   ];

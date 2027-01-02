@@ -3,6 +3,7 @@ import {
   type DescribeInput,
   type ExplainInput,
   type NamesInput,
+  type RefineInput,
 } from '@gol/designer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -34,6 +35,7 @@ import { actualMicroUsd, worstCaseMicroUsd } from '../ledger/cost';
 import type { SettleEnd } from '../ledger/ledgerCore';
 import { createLedgerGate, type SpendGate } from '../ledger/spendGate';
 import { ACTIVE_PROMPTS } from '../prompts/active';
+import { REFINE_1 } from '../prompts/refine1';
 import { DESCRIBE_1 } from '../prompts/describe1';
 import { EXPLAIN_1 } from '../prompts/explain1';
 import { NAMES_1 } from '../prompts/names1';
@@ -848,12 +850,131 @@ describe('describe', () => {
   });
 });
 
+describe('refine', () => {
+  const REFINE_INPUT: RefineInput = {
+    draft: {
+      name: 'Blob',
+      dominance: 50,
+      agingEnabled: false,
+      colorToken: 'teal',
+      rules: [
+        {
+          id: 'r1',
+          conditions: [{ property: 'organismType', operator: 'eq', pattern: 'prey' }],
+          action: 'born',
+          summary: '',
+        },
+      ],
+    },
+    history: ['a blob'],
+    instruction: 'make it slower',
+    palette: ['teal'],
+    deadlineMs: 15_000,
+  };
+  const written = (rules: readonly object[], claims: readonly object[] = []) =>
+    describeAnswer({ ...asProviderWrites(DESCRIBED), rules, claims });
+  const rule = (action: string, pattern: string, property = 'organismType', keepId?: string) => ({
+    conditions: [{ property, operator: 'eq', pattern }],
+    action,
+    summary: 'does something',
+    ...(keepId === undefined ? {} : { keepId }),
+  });
+  const kept = rule('born', 'prey', 'organismType', 'r1');
+
+  it('sends its own version, and answers with the organism and no claims', async () => {
+    const { designer, provider, methods, versions } = setup([
+      // Duplicate claims are nobody's to repair: a refined draft is never measured.
+      written(
+        [kept],
+        [
+          { fact: 'trend', value: 'grows' },
+          { fact: 'trend', value: 'grows' },
+        ],
+      ),
+    ]);
+    expect(await designer.refine(REFINE_INPUT, SIGNAL)).toEqual({
+      outcome: 'ok',
+      result: { ...DESCRIBED, rules: [kept], claims: [] },
+      promptVersion: 'refine@1',
+    });
+    expect(provider.requests.map(({ body }) => body)).toEqual([
+      {
+        model: 'claude-sonnet-5-5',
+        max_tokens: REFINE_1.maxTokens,
+        system: REFINE_1.system,
+        messages: [{ role: 'user', content: REFINE_1.buildMessage(REFINE_INPUT) }],
+        output_config: {
+          effort: REFINE_1.effort,
+          format: { type: 'json_schema', schema: REFINE_1.format.schema },
+        },
+      },
+    ]);
+    expect(methods()).toEqual(['reserve', 'settle']);
+    expect(versions).toEqual(['refine@1']);
+  });
+
+  it('sends a rule naming an id the draft does not hold to the repair', async () => {
+    const { designer, provider } = setup([written([rule('born', 'stranger')]), written([kept])]);
+    expect(await designer.refine(REFINE_INPUT, SIGNAL)).toMatchObject({ outcome: 'ok' });
+    expect(provider.requests).toHaveLength(2);
+  });
+
+  // The draft must name the id for the rule to be allowed at all, and `selfId` then decides whether
+  // a Die rule on it is a rule about the organism's own cells.
+  it("passes the organism's own id to the rule checks", async () => {
+    const draft: RefineInput['draft'] = {
+      ...REFINE_INPUT.draft,
+      rules: [
+        {
+          ...REFINE_INPUT.draft.rules[0]!,
+          conditions: [{ property: 'organismType', operator: 'eq', pattern: 'me' }],
+        },
+      ],
+    };
+    const answer = () => written([rule('die', 'me')]);
+    const with_ = setup([answer()]);
+    expect(
+      await with_.designer.refine({ ...REFINE_INPUT, draft, organismId: 'me' }, SIGNAL),
+    ).toMatchObject({ outcome: 'ok' });
+    const without = setup([answer(), answer()]);
+    expect(await without.designer.refine({ ...REFINE_INPUT, draft }, SIGNAL)).toMatchObject({
+      outcome: 'invalid_output',
+    });
+  });
+
+  it.each(['off_topic', 'unsafe', 'injection'])(
+    'answers a decline as %s, with no repair',
+    async (reason) => {
+      const { designer, provider } = setup([describeAnswer({ kind: 'decline', reason })]);
+      expect(await designer.refine(REFINE_INPUT, SIGNAL)).toEqual({
+        outcome: reason,
+        promptVersion: 'refine@1',
+      });
+      expect(provider.requests).toHaveLength(1);
+    },
+  );
+
+  it('makes at most two model calls', async () => {
+    const invalid = () => written([]);
+    const { designer, provider } = setup([invalid(), invalid(), invalid()]);
+    expect(await designer.refine(REFINE_INPUT, SIGNAL)).toEqual({
+      outcome: 'invalid_output',
+      promptVersion: 'refine@1',
+    });
+    expect(provider.requests).toHaveLength(2);
+  });
+});
+
 describe('a type with no active version', () => {
   it('is unavailable, with no version, no reservation and no call', async () => {
-    const { designer, provider, methods, versions, options } = setup([]);
+    const { provider, methods, versions, options } = setup([]);
     const input = {} as never;
     for (const answer of [
-      await designer.refine(input, SIGNAL),
+      await createProviderDesigner({
+        ...options,
+        prompts: {},
+        blocklist: prepareBlocklist([]),
+      }).refine(input, SIGNAL),
       await createProviderDesigner({
         ...options,
         prompts: {},

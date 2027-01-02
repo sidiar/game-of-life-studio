@@ -5,6 +5,7 @@ import {
   createNamesValidator,
   DescribeDeclineOutputSchema,
   type DescribeDeclineOutput,
+  type DescribeResult,
   type DesignerAbortSignal,
   type DesignerFailureOutcome,
   type DesignerResult,
@@ -76,7 +77,7 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
   const { prompts, blocklist } = options;
   const run = createPromptRunner(options);
   // No active version: no reservation and no model call. Never a canned answer, which would be a
-  // made-up organism (Story 8.18 serves `refine`).
+  // made-up organism.
   const notServed = async () => ({ outcome: 'unavailable' }) as const;
   return {
     describe: async (input, signal) => {
@@ -94,20 +95,22 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
         input,
         signal,
         repair: traitRepair === undefined,
-        validate: (value) => {
-          const output = fromProviderDescribeOutput(value);
-          if (isDecline(output)) {
-            const decline = DescribeDeclineOutputSchema.safeParse(output);
-            return decline.success
-              ? { ok: false, decline: decline.data.reason }
-              : { ok: false, errors: ['the decline has no reason of the format'] };
-          }
-          const verdict = check(output);
-          return verdict.ok ? { ok: true, result: verdict.result } : verdict;
-        },
+        validate: organismVerdict(check),
       });
     },
-    refine: notServed,
+    refine: async (input, signal) => {
+      const version = prompts.refine;
+      if (version === undefined) return notServed();
+      // ⚠️ `draft` is only shape-checked: the validator compares its rules and never indexes them.
+      const check = createDescribeValidator({
+        checkRules: describeRuleChecks,
+        refineDraft: input.draft,
+        selfId: input.organismId ?? null,
+        // A refined draft is never measured (RFC-009 Decision 5), so its claims are nobody's.
+        firstDraftClaims: [],
+      });
+      return run({ version, input, signal, repair: true, validate: organismVerdict(check) });
+    },
     suggestNames: async (input, signal) => {
       const version = prompts.names;
       if (version === undefined) return notServed();
@@ -139,6 +142,21 @@ export function createProviderDesigner(options: ProviderDesignerOptions): Endpoi
     },
   };
 }
+
+/** An organism or a decline, as `describe` and `refine` answer. */
+const organismVerdict =
+  (check: ReturnType<typeof createDescribeValidator>) =>
+  (value: unknown): Verdict<DescribeResult> => {
+    const output = fromProviderDescribeOutput(value);
+    if (isDecline(output)) {
+      const decline = DescribeDeclineOutputSchema.safeParse(output);
+      return decline.success
+        ? { ok: false, decline: decline.data.reason }
+        : { ok: false, errors: ['the decline has no reason of the format'] };
+    }
+    const verdict = check(output);
+    return verdict.ok ? { ok: true, result: verdict.result } : verdict;
+  };
 
 const isDecline = (output: unknown): boolean =>
   typeof output === 'object' && output !== null && 'kind' in output && output.kind === 'decline';

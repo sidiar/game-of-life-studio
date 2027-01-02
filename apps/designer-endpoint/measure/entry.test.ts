@@ -1,10 +1,12 @@
 import {
+  DesignerRequestSchema,
   MAX_EXPLAIN_SENTENCE_LENGTH,
   MAX_EXPLAIN_SENTENCES,
   utf8ByteLength,
   validateDescribeOutput,
   type ExplainInput,
   type ExplainOutput,
+  type RefineInput,
 } from '@gol/designer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DESCRIBE_1 } from '../src/prompts/describe1';
@@ -19,11 +21,16 @@ import {
 import { describeRuleChecks } from '../src/provider/describeRuleChecks';
 import {
   describePlain,
+  describeRepair,
   describeWorst,
   namesFull,
   nodeDenseExplain,
   nodeDenseWithProto,
   plainOrganism,
+  refinePlain,
+  refinePlainAnswer,
+  refineWorst,
+  refineWorstAnswer,
   repairWorst,
   RULES,
   smallNames,
@@ -123,6 +130,73 @@ it.each([
     expectOneFreeCall(ledger);
   },
 );
+
+it.each([
+  ['refine-plain', refinePlain(), refinePlainAnswer()],
+  ['refine-worst', refineWorst(), refineWorstAnswer()],
+])('answers body %s ok after one validation, settled to zero', async (_label, body, result) => {
+  const { answer, ledger } = await send(body);
+  expect(answer).toEqual({
+    outcome: 'ok',
+    result: { ...result, claims: [] },
+    promptVersion: 'refine@1',
+  });
+  expectOneFreeCall(ledger);
+});
+
+it('answers body describe-repair ok after two validations, both settled to zero', async () => {
+  const { answer, ledger } = await send(describeRepair());
+  expect(answer).toEqual({ outcome: 'ok', result: worstOrganism(), promptVersion: 'describe@1' });
+  expect(ledger.calls.map((c) => c.method)).toEqual([
+    'recordVisit',
+    'reserve',
+    'settle',
+    'reserve',
+    'settle',
+    'recordRequest',
+  ]);
+  for (const at of [2, 4]) {
+    expect(ledger.calls[at]?.args[1]).toEqual({ kind: 'usage', actualMicroUsd: 0 });
+  }
+});
+
+describe('the recorded refinement at its worst', () => {
+  const { draft, organismId } = refineWorst() as RefineInput;
+  const context = { checkRules: describeRuleChecks, refineDraft: draft, selfId: organismId };
+
+  it('is valid with the organism’s id, and only with it', () => {
+    const answer = refineWorstAnswer();
+    expect(validateDescribeOutput(answer, context)).toMatchObject({ ok: true });
+    const verdict = validateDescribeOutput(answer, { ...context, selfId: null });
+    expect(verdict).toMatchObject({ ok: false });
+  });
+
+  it('reaches both checks on every rule, so none of them is a kept one', () => {
+    for (let at = 0; at < RULES; at++) {
+      const answer = refineWorstAnswer();
+      const last = answer.rules[at]?.conditions.at(-1);
+      if (last === undefined) throw new Error('expected eight conditions');
+      last.pattern = [998, 999];
+      expect(validateDescribeOutput(answer, context)).toMatchObject({
+        ok: false,
+        errors: [expect.stringContaining(`rule ${at + 1}: no cell can ever meet`)],
+      });
+    }
+  });
+
+  it('is of the rule limits, on a draft with four ids, ten turns and its id', () => {
+    const body = refineWorst() as RefineInput;
+    expect(body.history).toHaveLength(10);
+    expect(body.draft.rules).toHaveLength(RULES);
+    for (const { conditions } of body.draft.rules) {
+      expect(
+        new Set(conditions.flatMap((c) => (c.property === 'organismType' ? [c.pattern] : []))).size,
+      ).toBe(4);
+      expect(conditions).toHaveLength(8);
+    }
+    expect(DesignerRequestSchema.safeParse(body).success).toBe(true);
+  });
+});
 
 describe('the recorded organisms', () => {
   it('reach both checks on every rule: a rule no cell can meet is found wherever it stands', () => {

@@ -20,6 +20,7 @@ import {
   MAX_HISTORY_TURNS,
   MAX_INSTRUCTION_LENGTH,
   MAX_LIBRARY_NAMES,
+  MAX_ORGANISM_TYPE_PATTERN_LENGTH,
   MAX_PALETTE_TOKENS,
   MAX_PROMPT_LENGTH,
   MAX_RULES_PER_ORGANISM,
@@ -121,6 +122,10 @@ export const RefineRequestSchema = z.object({
   type: z.literal('refine'),
   ...common,
   draft: RefineDraftSchema,
+  // The organism's own library id, once it has one, so that an `organismType` rule about its own
+  // cells is not read as one about another's (Story 8.18). Beside the draft, not in it: the draft is
+  // what the model may change. Bounded as the pattern it is compared with.
+  organismId: z.string().min(1).max(MAX_ORGANISM_TYPE_PATTERN_LENGTH).optional(),
   history: z.array(requestText(z.string().max(MAX_HISTORY_TURN_LENGTH))).max(MAX_HISTORY_TURNS),
   instruction: requestText(z.string().min(1).max(MAX_INSTRUCTION_LENGTH)),
   palette: PaletteSchema,
