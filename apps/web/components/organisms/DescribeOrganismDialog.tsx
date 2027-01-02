@@ -219,8 +219,9 @@ export default function DescribeOrganismDialog({
 
   function handlePromptKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== 'Enter' || event.shiftKey) return;
-    // The Enter that picks an input method's suggestion is not one of ours.
-    if (event.nativeEvent.isComposing) return;
+    // The Enter that picks an input method's suggestion is not one of ours. WebKit ends the
+    // composition before that keydown, which then has only the key code 229 to tell it by.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     // A held Enter on the button that opened this dialog auto-repeats into it.
     if (!event.repeat) submit();

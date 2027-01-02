@@ -216,4 +216,18 @@ describe('✨ Describe an Organism in the Library', () => {
     held.click();
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
   });
+
+  it('opens nothing over the in-use question', async () => {
+    const user = userEvent.setup();
+    const { designer } = await mount([drafted()]);
+    const held = trigger();
+    await user.click(screen.getByRole('button', { name: 'Edit Aggressive Colonizer' }));
+    await screen.findByRole('dialog', { name: /^Used in \d+ Battles?$/ });
+    held.click();
+    // Long enough for the dialog's code, had it been asked for.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: '✨ Describe an Organism' })).toBeNull();
+    expect(describeCalls(designer)).toHaveLength(0);
+  });
 });

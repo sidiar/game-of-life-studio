@@ -93,6 +93,8 @@ describe('DescribeOrganismDialog', () => {
     fireEvent(input(), held);
     expect(held.defaultPrevented).toBe(true);
     fireEvent.keyDown(input(), { key: 'Enter', isComposing: true });
+    // WebKit's: the composition has already ended, and the key code alone says so.
+    fireEvent.keyDown(input(), { key: 'Enter', keyCode: 229 });
     expect(progress()).toBeEmptyDOMElement();
     await user.type(input(), '{Enter}');
     expect(progress()).toHaveTextContent('✨ Building your organism…');

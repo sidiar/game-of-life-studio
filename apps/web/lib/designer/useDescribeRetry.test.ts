@@ -1,10 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { DescribeInput, DesignerStatus } from '@gol/designer';
-import { createFakeDesigner } from '@gol/test-utils';
+import { MAX_REQUEST_BODY_BYTES, type DescribeInput, type DesignerStatus } from '@gol/designer';
+import { createFakeDesigner, createSeedsOrganism, describeResultFrom } from '@gol/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { countAiEvent } from '@/components/analytics/aiEvents';
 import { createNewOrganismDraft, type OrganismDraft } from '@/lib/organisms/organismDraft';
 import { useAiSession } from './aiSession';
+import { DESCRIBE_TOO_LARGE } from './designerCopy';
 import { useDescribeRetry } from './useDescribeRetry';
 
 /** What the modal cannot show; the rest is `describeRetry.test.tsx`'s. */
@@ -24,9 +25,11 @@ interface Props {
 function mount(initialProps: Props = {}) {
   const port = vi.fn(
     (_input: DescribeInput, signal: AbortSignal) =>
-      // Answers when it is stopped, as the HTTP client does.
+      // Answers only once it is stopped, and with a draft: the worst a late answer can be.
       new Promise((resolve) =>
-        signal.addEventListener('abort', () => resolve({ outcome: 'unavailable' })),
+        signal.addEventListener('abort', () =>
+          resolve({ outcome: 'ok', result: describeResultFrom(createSeedsOrganism()) }),
+        ),
       ),
   );
   const designer = { ...createFakeDesigner({}), describe: port as never };
@@ -72,12 +75,36 @@ describe('useDescribeRetry', () => {
       if (how === 'it unmounts') unmount();
       else rerender({ open: false });
       expect(port.mock.calls[0]![1].aborted).toBe(true);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(onReplace).not.toHaveBeenCalled();
       // No failure turn either: nobody is left to read it.
       expect(result.current.session.turns.at(-1)?.content.kind).toBe('progress');
     },
   );
+
+  it('says so in the log when the request is too large, and sends nothing', async () => {
+    // No prompt the input allows is this large: the request's size is faked through its text.
+    const stringify = JSON.stringify;
+    const spy = vi
+      .spyOn(JSON, 'stringify')
+      .mockImplementation((value: unknown) =>
+        value !== null && typeof value === 'object' && 'palette' in value
+          ? 'x'.repeat(MAX_REQUEST_BODY_BYTES + 1)
+          : stringify(value),
+      );
+    const { result, port, tryAgain, onReplace } = mount();
+    tryAgain();
+    await waitFor(() =>
+      expect(result.current.session.turns.at(-1)?.content).toEqual({
+        kind: 'text',
+        text: DESCRIBE_TOO_LARGE,
+      }),
+    );
+    spy.mockRestore();
+    expect(port).not.toHaveBeenCalled();
+    expect(onReplace).not.toHaveBeenCalled();
+    expect(result.current.retry.input?.block).toBeNull();
+  });
 
   it('does nothing while the Editor is closing', () => {
     const { tryAgain, result } = mount({ open: false });
