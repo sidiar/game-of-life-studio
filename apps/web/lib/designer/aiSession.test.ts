@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   aiSessionReducer,
   createAiSession,
+  describeDraftTurn,
   describePromptTurn,
   useAiSession,
   type AiSessionAction,
@@ -161,6 +162,20 @@ describe('useAiSession', () => {
 
 describe('a Describe session (Story 8.16)', () => {
   const prompt = describePromptTurn('p', 'A reef that spreads slowly');
+
+  it('the draft turn is an ✨ AI turn that carries the report (Story 8.17)', () => {
+    const report = { name: 'Reef', ruleCount: 2, claims: [], mismatches: [] };
+    const draft = describeDraftTurn('d', report);
+    expect(draft).toEqual({
+      id: 'd',
+      from: 'ai',
+      label: '✨ AI · draft',
+      content: { kind: 'draft', report },
+    });
+    // A result, and one that was there from the start: no dot, nothing running.
+    expect(createAiSession('ai', [prompt, draft]).hasNew).toBe(false);
+    expect(run(createAiSession('preview'), { type: 'addTurn', turn: draft }).hasNew).toBe(true);
+  });
 
   it('the prompt turn is a user turn, labelled as in the mock', () => {
     expect(prompt).toEqual({

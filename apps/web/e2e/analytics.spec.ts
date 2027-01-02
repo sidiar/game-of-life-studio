@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { faithfulExplanation } from '@gol/test-utils';
+import { STORAGE_KEYS } from '@gol/persistence';
+import { createSeedsOrganism, describeResultFrom, faithfulExplanation } from '@gol/test-utils';
 import { routeDesigner } from './support/designerRoute';
 import { test, expect } from './support/test';
 
@@ -150,6 +151,52 @@ test.describe('visit analytics (GoatCounter)', () => {
     expect(await page.evaluate(() => (window as { __events?: unknown[] }).__events)).toEqual([
       { path: 'ai/use/explain', title: 'ai/use/explain', event: true },
       { path: 'ai/kept/explain', title: 'ai/kept/explain', event: true },
+    ]);
+  });
+
+  test('a description is counted as used, as differing, and once as kept (Story 8.17)', async ({
+    page,
+    baseURL,
+  }) => {
+    const seeds = createSeedsOrganism();
+    await routeDesigner(page, {
+      describe: [
+        { outcome: 'ok', result: describeResultFrom(seeds, [{ fact: 'maxAge', value: 5 }]) },
+        { outcome: 'ok', result: describeResultFrom(seeds) },
+      ],
+      statusFallback: { status: 'available' },
+    });
+    await asProductionHost(page, baseURL!);
+    await page.route(COUNT_JS, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: `window.__events = [];
+          window.goatcounter = { count: (v) => { if (v.event) window.__events.push(v); } };`,
+      }),
+    );
+    await page.route('**/workspaces/index.json', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+    );
+    await page.goto(`${PROD}/organisms`);
+    await page.waitForFunction(() => '__events' in window);
+    await page.getByRole('button', { name: '✨ Describe an Organism' }).click();
+    await page.getByRole('textbox', { name: 'Describe your organism' }).fill('long-lived cells');
+    await page.getByRole('button', { name: '✨ Build draft' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Organism Editor' });
+    const name = dialog.getByRole('textbox', { name: 'Organism Name' });
+    const stored = () =>
+      page.evaluate((key) => localStorage.getItem(key) ?? '', STORAGE_KEYS.organisms);
+    // The second Save is not a second kept draft.
+    for (const saved of ['First Save', 'Second Save']) {
+      await name.fill(saved);
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect.poll(stored).toContain(saved);
+    }
+
+    expect(await page.evaluate(() => (window as { __events?: unknown[] }).__events)).toEqual([
+      { path: 'ai/use/describe', title: 'ai/use/describe', event: true },
+      { path: 'ai/mismatch/describe', title: 'ai/mismatch/describe', event: true },
+      { path: 'ai/kept/describe', title: 'ai/kept/describe', event: true },
     ]);
   });
 });

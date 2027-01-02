@@ -3,57 +3,29 @@ import {
   RuleWarningIdSchema,
   WIRE_FAILURE_OUTCOMES,
   type DesignerStatus,
+  type TraitClaim,
+  type TraitMismatch,
 } from '@gol/designer';
 import { describe, expect, it } from 'vitest';
 import {
-  availabilityMessage,
+  claimChipText,
+  DESCRIBE_TOO_LARGE,
+  draftAnnouncement,
+  draftBuiltSentence,
   factChipRuleIds,
   factChipText,
   failureMessage,
+  mismatchNote,
   triggerBlockReason,
   warningSentence,
   type FactTag,
 } from './designerCopy';
-import type { FailedAction } from './aiSession';
+import type { DraftReport, FailedAction } from './aiSession';
 import type { AiTriggerBlock } from './useNameSuggestions';
 
 const exhausted = (retryAfterSeconds: number): DesignerStatus => ({
   status: 'budget_exhausted',
   retryAfterSeconds,
-});
-
-describe('availabilityMessage', () => {
-  it.each([[null], [{ status: 'available' } as const]])('says nothing for %o', (status) => {
-    expect(availabilityMessage(status)).toBeNull();
-  });
-
-  it.each<[DesignerStatus, string, RegExp]>([
-    [{ status: 'not_configured' }, "✨ AI isn't set up in this build.", /by hand\.$/],
-    [
-      exhausted(0),
-      '✨ AI has reached its limit for today and is resting until tomorrow.',
-      /^The ✨ features are off until it's back\. You can still build and edit organisms by hand\.$/,
-    ],
-    [
-      exhausted(86_400),
-      '✨ AI has reached its limit for today and is resting until tomorrow.',
-      /by hand\.$/,
-    ],
-    [
-      exhausted(86_401),
-      '✨ AI has reached its limit for this month and is resting until next month.',
-      /by hand\.$/,
-    ],
-    [
-      { status: 'unavailable' },
-      'The AI designer is resting right now.',
-      /^You can still build organisms by hand\. If it stays this way, save your organism, then reload the page\.$/,
-    ],
-  ])('%o', (status, title, body) => {
-    const message = availabilityMessage(status);
-    expect(message?.title).toBe(title);
-    expect(message?.body).toMatch(body);
-  });
 });
 
 describe('triggerBlockReason', () => {
@@ -82,6 +54,7 @@ describe('triggerBlockReason', () => {
     [{ kind: 'size', block: 'too_large' }, 'This organism is too large for the AI designer'],
     [{ kind: 'no_rules' }, "Add a rule first: there's nothing to explain yet."],
     [{ kind: 'rules_invalid' }, 'Finish or remove the rules that have errors first.'],
+    [{ kind: 'no_prompt' }, ''],
   ])('%o', (block, reason) => {
     expect(triggerBlockReason(block)).toBe(reason);
   });
@@ -177,5 +150,81 @@ describe('factChipText', () => {
   ])('%o', (tag, text, ruleIds) => {
     expect(factChipText(tag)).toBe(text);
     expect(factChipRuleIds(tag)).toEqual(ruleIds);
+  });
+});
+
+describe('a generated draft (Story 8.17)', () => {
+  const report: DraftReport = { name: 'Quiet Pair', ruleCount: 3, claims: [], mismatches: [] };
+  const DIES_OUT: TraitMismatch = { fact: 'trend', claimed: 'stable', measured: 'dies_out' };
+
+  it.each([
+    [1, 'I built “Quiet Pair” with 1 rule. Nothing is saved until you click Save.'],
+    [3, 'I built “Quiet Pair” with 3 rules. Nothing is saved until you click Save.'],
+  ])('says what was built, with %i rule(s)', (ruleCount, sentence) => {
+    expect(draftBuiltSentence({ ...report, ruleCount })).toBe(sentence);
+  });
+
+  it.each<[TraitClaim, TraitMismatch | undefined, string]>([
+    [{ fact: 'trend', value: 'stable' }, undefined, 'trend: stable ✓'],
+    [{ fact: 'maxAge', value: { atLeast: 7 } }, undefined, 'maxAge: ≥ 7 ✓'],
+    [
+      { fact: 'maxAge', value: FACT_RUN_PROTOCOL.generations },
+      undefined,
+      `maxAge: ${FACT_RUN_PROTOCOL.generations} (the whole run) ✓`,
+    ],
+    [{ fact: 'trend', value: 'stable' }, DIES_OUT, 'trend: intended stable · measured dies_out'],
+    [
+      { fact: 'oscillation', value: 2 },
+      { fact: 'oscillation', claimed: 2, measured: [2, 'none', 2] },
+      'oscillation: intended 2 · measured 2, none, 2',
+    ],
+  ])('the chip of %o', (claim, mismatch, text) => {
+    expect(claimChipText(claim, mismatch)).toBe(text);
+  });
+
+  it.each<[TraitMismatch, string]>([
+    [DIES_OUT, 'dies out'],
+    [{ fact: 'trend', claimed: 'grows', measured: 'stable' }, 'stays about the same size'],
+    [{ fact: 'trend', claimed: 'stable', measured: 'grows' }, 'keeps growing'],
+    [{ fact: 'trend', claimed: 'stable', measured: 'shrinks' }, 'shrinks'],
+    [{ fact: 'trend', claimed: 'stable', measured: 'wanders' }, 'keeps changing without settling'],
+    [{ fact: 'oscillation', claimed: 2, measured: ['none', 'none', 'none'] }, "doesn't blink"],
+    [{ fact: 'oscillation', claimed: 2, measured: [3, 3, 3] }, 'blinks every 3 cycles'],
+    [
+      { fact: 'oscillation', claimed: 2, measured: [2, 'none', 2] },
+      'blinks differently from one test dish to the next',
+    ],
+    [{ fact: 'maxAge', claimed: 5, measured: 0 }, 'has cells that reach age 0 at most'],
+    [
+      { fact: 'maxAge', claimed: 5, measured: FACT_RUN_PROTOCOL.generations },
+      'has cells that live through the whole test run',
+    ],
+    [
+      { fact: 'maxAge', claimed: 5, measured: { atLeast: 7 } },
+      'has cells that reach age 7 or more',
+    ],
+  ])('the note names what was measured: %o', (mismatch, clause) => {
+    expect(mismatchNote([mismatch])).toBe(
+      `This one may not behave quite as described: it ${clause}. You can keep it, tweak it, or try again.`,
+    );
+  });
+
+  it('joins several mismatches in one sentence', () => {
+    expect(mismatchNote([DIES_OUT, { fact: 'maxAge', claimed: 5, measured: 2 }])).toContain(
+      'it dies out, and has cells that reach age 2 at most.',
+    );
+  });
+
+  it('is announced with the note’s own sentence when it differs', () => {
+    expect(draftAnnouncement(report)).toBe(
+      'Draft ready: “Quiet Pair”. Nothing is saved until you click Save.',
+    );
+    expect(draftAnnouncement({ ...report, mismatches: [DIES_OUT] })).toBe(
+      'Draft ready: “Quiet Pair”. This one may not behave quite as described: it dies out.',
+    );
+  });
+
+  it('a prompt that is too large is not called an organism', () => {
+    expect(DESCRIBE_TOO_LARGE).not.toMatch(/organism/);
   });
 });

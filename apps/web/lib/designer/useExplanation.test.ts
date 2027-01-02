@@ -230,7 +230,11 @@ describe('useExplanation: request', () => {
     const checkRules = vi.fn(real.checkRules);
     const createFactMeasurement = vi.fn(real.createFactMeasurement);
     const { ask, settled } = mount(async (input) => faithful(input));
-    vi.mocked(loadFactTools).mockResolvedValueOnce({ checkRules, createFactMeasurement });
+    vi.mocked(loadFactTools).mockResolvedValueOnce({
+      ...real,
+      checkRules,
+      createFactMeasurement,
+    });
     ask();
     await settled();
     expect(checkRules.mock.calls[0]?.[1]).toBeNull();

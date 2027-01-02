@@ -516,7 +516,7 @@ describe('OrganismLibrary', () => {
   // (SC 2.4.3) and it is the first stop. Story 4.17/4.18 retarget the card stops to each card's
   // Edit then Clone buttons (AC7 / Task 2): the article is not focusable, so two Tabs per card land
   // on its two real controls.
-  it("tabs from the create button to the search input, then the first card's Edit then Clone, then the second card's Edit, in grid order", async () => {
+  it("tabs from the create button to ✨ Describe, the search input, then the first card's Edit then Clone, then the second card's Edit, in grid order", async () => {
     const user = userEvent.setup();
     const mocks = createMockOrganisms();
     const { organisms, battles, ...store } = createFakeRepositories({
@@ -537,6 +537,9 @@ describe('OrganismLibrary', () => {
 
     await user.tab();
     expect(screen.getByRole('button', { name: '+ Create New Organism' })).toHaveFocus();
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: '✨ Describe an Organism' })).toHaveFocus();
 
     await user.tab();
     expect(screen.getByRole('textbox', { name: 'Search organisms' })).toHaveFocus();

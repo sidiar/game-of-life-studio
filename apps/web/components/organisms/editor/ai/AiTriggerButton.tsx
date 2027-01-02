@@ -59,6 +59,8 @@ export interface AiTriggerButtonProps {
   /** Why the action cannot be used now, or `null`. */
   block: AiTriggerBlock | null;
   onTrigger(): void;
+  /** Marks the button itself, for a caller that gives the focus back to it. */
+  'data-try-again'?: '';
 }
 
 /**
@@ -73,10 +75,12 @@ export default function AiTriggerButton({
   variant,
   block,
   onTrigger,
+  'data-try-again': tryAgain,
 }: AiTriggerButtonProps) {
   const reasonId = useId();
   const [open, setOpen] = useState(false);
   const blocked = block !== null;
+  // Empty when what is beside the button is the reason.
   const reason = blocked ? triggerBlockReason(block) : null;
   const title = reason ?? (variant === 'icon' ? `✨ ${label}` : '');
 
@@ -98,10 +102,11 @@ export default function AiTriggerButton({
         <Trigger
           type="button"
           data-variant={variant}
+          data-try-again={tryAgain}
           // Always given: without one of its own, MUI's Tooltip makes its title the button's name.
           aria-label={variant === 'icon' ? label : `✨ ${label}`}
           aria-disabled={blocked || undefined}
-          aria-describedby={blocked ? reasonId : undefined}
+          aria-describedby={reason ? reasonId : undefined}
           onClick={blocked ? undefined : onTrigger}
           // While disabled, Escape closes the tooltip and only that: the reason is a sentence that can
           // cover what is beside it, and the Editor's dialog would take the same key as its own close
@@ -118,7 +123,7 @@ export default function AiTriggerButton({
           {variant === 'icon' ? <span aria-hidden="true">✨</span> : `✨ ${label}`}
         </Trigger>
       </Tooltip>
-      {blocked && <VisuallyHidden id={reasonId}>{reason}</VisuallyHidden>}
+      {reason && <VisuallyHidden id={reasonId}>{reason}</VisuallyHidden>}
     </Wrap>
   );
 }

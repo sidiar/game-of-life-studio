@@ -1,16 +1,30 @@
-import type {
-  FactMeasurement,
-  FactMeasurementInput,
-  RuleWarning,
-  StrategyAnalysis,
-  SurvivalRules,
+import { FACT_RUN_PROTOCOL } from '@gol/designer';
+import {
+  createActiveFactRunStep,
+  type BehaviourRun,
+  type FactMeasurement,
+  type FactMeasurementInput,
+  type FactRunOrganism,
+  type RuleWarning,
+  type RuleWarningId,
+  type StrategyAnalysis,
+  type SurvivalRules,
 } from '@gol/simulation';
 
 export interface FactTools {
   /** The active strategy's analysis is already in it. */
   createFactMeasurement(input: Omit<FactMeasurementInput, 'analysis'>): FactMeasurement;
-  /** `selfId` is the organism's own library id, `null` for a draft that has none yet. */
-  checkRules(rules: SurvivalRules, selfId: string | null): RuleWarning[];
+  /** The organism alone, by the protocol: what a claim is compared with (RFC-009 Decision 5). */
+  createSoloRun(organism: FactRunOrganism): BehaviourRun;
+  /**
+   * `selfId` is the organism's own library id, `null` for a draft that has none yet. `only` asks for
+   * some of the warnings, and the others are not paid for.
+   */
+  checkRules(
+    rules: SurvivalRules,
+    selfId: string | null,
+    only?: readonly RuleWarningId[],
+  ): RuleWarning[];
 }
 
 /**
@@ -28,6 +42,12 @@ export async function loadFactTools(): Promise<FactTools> {
   const analysis: StrategyAnalysis = activeStrategyAnalysis;
   return {
     createFactMeasurement: (input) => facts.createFactMeasurement({ ...input, analysis }),
-    checkRules: (rules, selfId) => facts.checkRules(rules, selfId, analysis),
+    createSoloRun: (organism) =>
+      facts.createBehaviourRun({
+        organism,
+        protocol: FACT_RUN_PROTOCOL,
+        createStep: createActiveFactRunStep,
+      }),
+    checkRules: (rules, selfId, only) => facts.checkRules(rules, selfId, analysis, only),
   };
 }

@@ -1,5 +1,3 @@
-import type { FactMeasurement, MeasuredFacts } from '@gol/simulation';
-
 /** RFC-009 Decision 6: "about 25 generations per task". */
 export const FACT_SLICE_GENERATIONS = 25;
 
@@ -21,15 +19,18 @@ export function yieldToBrowser(): Promise<void> {
   });
 }
 
-/** Drives a measurement to its end on the main thread, in slices. `null` when aborted between two. */
-export async function measureInSlices(
-  measurement: FactMeasurement,
+/**
+ * Drives a run, a whole measurement or the solo run alone, to its end on the main thread, in slices.
+ * `null` when aborted between two.
+ */
+export async function measureInSlices<T>(
+  run: { advance(maxGenerations: number): { done: boolean }; facts(): T },
   signal: AbortSignal,
   yieldBetween: () => Promise<void> = yieldToBrowser,
-): Promise<MeasuredFacts | null> {
-  while (!measurement.advance(FACT_SLICE_GENERATIONS).done) {
+): Promise<T | null> {
+  while (!run.advance(FACT_SLICE_GENERATIONS).done) {
     await yieldBetween();
     if (signal.aborted) return null;
   }
-  return measurement.facts();
+  return run.facts();
 }

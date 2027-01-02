@@ -28,7 +28,11 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   checkRules.mockClear();
   vi.mocked(loadFactTools).mockReset();
-  vi.mocked(loadFactTools).mockResolvedValue({ checkRules, createFactMeasurement: vi.fn() });
+  vi.mocked(loadFactTools).mockResolvedValue({
+    checkRules,
+    createFactMeasurement: vi.fn(),
+    createSoloRun: vi.fn(),
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -142,7 +146,13 @@ describe('useRuleChecks', () => {
     vi.mocked(loadFactTools).mockImplementation(
       () =>
         new Promise((resolve) =>
-          answers.push(() => resolve({ checkRules, createFactMeasurement: vi.fn() })),
+          answers.push(() =>
+            resolve({
+              checkRules,
+              createFactMeasurement: vi.fn(),
+              createSoloRun: vi.fn(),
+            }),
+          ),
         ),
     );
     const { result, rerender } = mount();

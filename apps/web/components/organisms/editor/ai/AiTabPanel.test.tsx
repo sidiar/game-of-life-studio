@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { TaggedSentence } from '@gol/designer';
-import type { AiTurn, AiTurnContent } from '@/lib/designer/aiSession';
+import type { AiTurn, AiTurnContent, DraftReport } from '@/lib/designer/aiSession';
 import type { DesignerAvailability } from '@/lib/designer/useDesignerAvailability';
 import AiTabPanel, { type AiTabPanelProps } from './AiTabPanel';
 
@@ -412,5 +412,86 @@ describe('AiTabPanel', () => {
   ])('has no axe violations: %s', async (_label, props) => {
     const { container } = render(panel(props));
     expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe('AiTabPanel: a generated draft (Story 8.17)', () => {
+  const draftTurn = (report: Partial<DraftReport> = {}): AiTurn => ({
+    id: 'd',
+    from: 'ai',
+    label: '✨ AI · draft',
+    content: {
+      kind: 'draft',
+      report: {
+        name: 'Quiet Pair',
+        ruleCount: 3,
+        claims: [
+          { fact: 'trend', value: 'stable' },
+          { fact: 'maxAge', value: 5 },
+        ],
+        mismatches: [],
+        ...report,
+      },
+    },
+  });
+  const chips = () =>
+    [...document.querySelectorAll('[data-chip="claim"]')].map(({ textContent }) => textContent);
+  const note = () => document.querySelector('[data-mismatch-note]');
+
+  it('shows a chip for each claim, and no note when all of them match', async () => {
+    const onTryInPreview = vi.fn();
+    const { container } = render(panel({ turns: [draftTurn()], onTryInPreview }));
+    expect(screen.getByRole('log')).toHaveTextContent('I built “Quiet Pair” with 3 rules.');
+    expect(chips()).toEqual(['trend: stable ✓', 'maxAge: 5 ✓']);
+    expect(note()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try it in Preview' }));
+    expect(onTryInPreview).toHaveBeenCalledTimes(1);
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('names the measured trait in a note when one does not (CAP-3)', () => {
+    const mismatches = [{ fact: 'trend', claimed: 'stable', measured: 'dies_out' }] as const;
+    render(panel({ turns: [draftTurn({ mismatches })] }));
+    expect(chips()).toEqual(['trend: intended stable · measured dies_out', 'maxAge: 5 ✓']);
+    expect(note()).toHaveTextContent('it dies out. You can keep it, tweak it, or try again.');
+  });
+
+  it('with no claims shows no chips', () => {
+    render(panel({ turns: [draftTurn({ claims: [] })] }));
+    expect(chips()).toEqual([]);
+  });
+
+  it('has a prompt input only when it is given one', async () => {
+    const describeInput = {
+      prompt: 'a reef',
+      block: null,
+      onPromptChange: vi.fn(),
+      onTryAgain: vi.fn(),
+    };
+    const { rerender, container } = render(panel({ turns: [draftTurn()] }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    rerender(panel({ turns: [draftTurn()], describe: describeInput }));
+    const input = screen.getByRole('textbox', { name: 'Your description' });
+    expect(input).toHaveValue('a reef');
+    expect(input).toHaveAttribute('maxlength', '280');
+    await userEvent.type(input, '!');
+    expect(describeInput.onPromptChange).toHaveBeenCalledWith('a reef!');
+    const again = screen.getByRole('button', { name: '✨ Try again' });
+    expect(again).toHaveAttribute('data-try-again');
+    await userEvent.click(again);
+    expect(describeInput.onTryAgain).toHaveBeenCalledTimes(1);
+    expect((await axe(container)).violations).toEqual([]);
+
+    // Nothing to send: off, and the empty box is the reason.
+    rerender(
+      panel({
+        turns: [draftTurn()],
+        describe: { ...describeInput, prompt: '', block: { kind: 'no_prompt' } },
+      }),
+    );
+    expect(again).toHaveAttribute('aria-disabled', 'true');
+    expect(again).not.toHaveAttribute('aria-describedby');
+    await userEvent.click(again);
+    expect(describeInput.onTryAgain).toHaveBeenCalledTimes(1);
   });
 });

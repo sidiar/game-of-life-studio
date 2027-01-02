@@ -7,7 +7,9 @@ import {
   createFakeRepositories,
   createMockOrganisms,
 } from '@gol/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { countAiEvent } from '@/components/analytics/aiEvents';
+import type { DraftReport } from '@/lib/designer/aiSession';
 import { ruleContentHash } from '@/lib/organisms/ruleContentHash';
 import { PALETTE, resolvePaletteColor } from '@/lib/palette/paletteRegistry';
 import OrganismEditorModal from './OrganismEditorModal';
@@ -17,6 +19,9 @@ import OrganismEditorModal from './OrganismEditorModal';
 // A draft session loads the ✨ panel's chunk at mount, which is slow under coverage.
 vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 10_000 });
+
+vi.mock('@/components/analytics/aiEvents', () => ({ countAiEvent: vi.fn() }));
+beforeEach(() => vi.mocked(countAiEvent).mockClear());
 
 const PROMPT = 'A reef that spreads slowly';
 const MOCKS = createMockOrganisms();
@@ -44,7 +49,18 @@ async function describedDraft(colorToken: string = UNUSED_TOKEN): Promise<Organi
   };
 }
 
-function mount(draft: Organism | null | undefined, library: readonly Organism[] = LIBRARY) {
+const REPORT: DraftReport = {
+  name: 'Slow Reef',
+  ruleCount: 2,
+  claims: [{ fact: 'trend', value: 'stable' }],
+  mismatches: [],
+};
+
+function mount(
+  draft: Organism | null | undefined,
+  library: readonly Organism[] = LIBRARY,
+  report: DraftReport = REPORT,
+) {
   const { organisms } = createFakeRepositories({ organisms: [...library] });
   const save = vi.spyOn(organisms, 'save');
   const others = (['load', 'list', 'delete', 'exists', 'replaceAll'] as const).map((method) =>
@@ -63,7 +79,7 @@ function mount(draft: Organism | null | undefined, library: readonly Organism[] 
       open
       origin="library"
       organism={null}
-      seed={draft && { draft, session: { prompt: PROMPT } }}
+      seed={draft && { draft, session: { prompt: PROMPT, report } }}
       onClose={onClose}
       onSaved={vi.fn()}
       library={library}
@@ -108,17 +124,20 @@ describe('the Editor on a generated draft', () => {
     );
   });
 
-  it('opens on the ✨ AI tab with the prompt as its one turn (AC1)', async () => {
+  it('opens on the ✨ AI tab with the prompt and the draft as its turns (AC1)', async () => {
     mount(await describedDraft());
     expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('✨ AI');
     // Mounted but hidden, not absent.
     const previewId = tab('Preview & Test').getAttribute('aria-controls')!;
     expect(document.getElementById(previewId)).toHaveAttribute('hidden');
     expect(document.querySelector('[data-preview-cycle]')).not.toBeNull();
-    const [turn, ...others] = await turns();
+    const [turn, draftTurn, ...others] = await turns();
     expect(others).toEqual([]);
     expect(turn).toHaveTextContent('You · ✨ Describe');
     expect(turn).toHaveTextContent(PROMPT);
+    expect(draftTurn).toHaveTextContent('✨ AI · draft');
+    expect(draftTurn).toHaveTextContent('I built “Slow Reef” with 2 rules.');
+    expect(draftTurn).toHaveTextContent('trend: stable ✓');
     const panel = within(screen.getByRole('tabpanel', { name: '✨ AI' }));
     expect(panel.queryByRole('button', { name: /Suggest names|Explain this organism/ })).toBeNull();
   });
@@ -238,7 +257,7 @@ describe('the Editor on a generated draft', () => {
 
     await user.click(button('Suggest names'));
     await screen.findByRole('button', { name: 'Polyp' });
-    expect((await turns()).length).toBeGreaterThan(1);
+    expect((await turns()).length).toBeGreaterThan(2);
     expect((await turns())[0]).toHaveTextContent(PROMPT);
 
     await user.click(tab('Preview & Test'));
@@ -274,6 +293,52 @@ describe('the Editor on a generated draft', () => {
     }));
     mount(await describedDraft(PALETTE[0].id), library);
     expect(reuseStatus()).toBeEmptyDOMElement();
+  });
+
+  it.each<[string, DraftReport, string]>([
+    ['a draft', REPORT, 'Draft ready: “Slow Reef”. Nothing is saved until you click Save.'],
+    [
+      'a draft that differs from its description',
+      {
+        ...REPORT,
+        mismatches: [{ fact: 'trend', claimed: 'stable', measured: 'dies_out' }],
+      },
+      'Draft ready: “Slow Reef”. This one may not behave quite as described: it dies out.',
+    ],
+  ])('announces %s once the Editor has entered (Story 8.17)', async (_, report, sentence) => {
+    mount(await describedDraft(), LIBRARY, report);
+    const region = document.querySelector('[data-draft-announcement]')!;
+    expect(region).toHaveAttribute('role', 'status');
+    // There before its text: a region inserted with its message is not announced.
+    expect(region).toBeEmptyDOMElement();
+    await waitFor(() => expect(region).toHaveTextContent(sentence));
+  });
+
+  it('counts the first Save as kept, and no other (CAP-7)', async () => {
+    const user = userEvent.setup();
+    const { save } = mount(await describedDraft());
+    save.mockRejectedValueOnce(new Error('full'));
+    await user.click(button('Save'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button('Save')).toBeEnabled());
+    expect(countAiEvent).not.toHaveBeenCalled();
+    for (const times of [2, 3]) {
+      await user.click(button('Save'));
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(times));
+      await waitFor(() => expect(button('Save')).toBeEnabled());
+      expect(vi.mocked(countAiEvent).mock.calls).toEqual([['ai/kept/describe']]);
+    }
+  });
+
+  it('a plain create session announces nothing and counts nothing', async () => {
+    const user = userEvent.setup();
+    const { save } = mount(null);
+    await user.type(nameField(), 'By hand');
+    await user.click(button('Save'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button('Save')).toBeEnabled());
+    expect(document.querySelector('[data-draft-announcement]')).toBeEmptyDOMElement();
+    expect(countAiEvent).not.toHaveBeenCalled();
   });
 
   it.each([null, undefined])(

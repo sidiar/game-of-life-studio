@@ -3,13 +3,21 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import Tooltip from '@mui/material/Tooltip';
 import { styled } from '@mui/material/styles';
-import { FACT_RUN_PROTOCOL, type RuleWarning, type TaggedSentence } from '@gol/designer';
-import type { AiTurn, AiTurnContent } from '@/lib/designer/aiSession';
 import {
-  availabilityMessage,
+  FACT_RUN_PROTOCOL,
+  MAX_PROMPT_LENGTH,
+  type RuleWarning,
+  type TaggedSentence,
+} from '@gol/designer';
+import type { AiTurn, AiTurnContent, DraftReport } from '@/lib/designer/aiSession';
+import { availabilityMessage } from '@/lib/designer/availabilityCopy';
+import {
+  claimChipText,
+  draftBuiltSentence,
   factChipRuleIds,
   factChipText,
   failureMessage,
+  mismatchNote,
   triggerBlockReason,
   warningSentence,
 } from '@/lib/designer/designerCopy';
@@ -25,7 +33,7 @@ import AiTriggerButton from './AiTriggerButton';
  *
  * It runs no action: the empty state's shortcuts repeat the Column 1 triggers, and what they do is
  * the modal's (Suggest names from Story 8.8, Explain from Story 8.13). Nor does it write anything: a
- * pick, a description, a move to a rule are callbacks. The rule checks it shows without an
+ * pick, a description, a new draft, a move to a rule are callbacks. The rule checks it shows without an
  * explanation (`ruleChecks`) are computed by `useRuleChecks`.
  */
 export interface AiTabPanelProps {
@@ -53,6 +61,18 @@ export interface AiTabPanelProps {
   ruleNumbers: ReadonlyMap<string, number>;
   /** The rule checks by themselves, while Explain cannot be asked for. */
   ruleChecks: RuleChecksView;
+  /**
+   * The prompt this session was opened from, to edit and run again. Absent in every other session:
+   * there the tab has no free-text input (`entry-points.md`).
+   */
+  describe?: DescribeInputView | null;
+}
+
+export interface DescribeInputView {
+  prompt: string;
+  onPromptChange(text: string): void;
+  block: AiTriggerBlock | null;
+  onTryAgain(): void;
 }
 
 /** How far from the end, in px, still counts as being at the end. */
@@ -284,6 +304,53 @@ const Note = styled('p')({
   color: 'var(--gol-text-secondary)',
 });
 
+// `.fact`. As wide as they are, unlike a sentence's chip: several stand in a row.
+const Claims = styled('div')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '6px 12px',
+  marginTop: '8px',
+});
+// `.mismatch`. On the turn's own fill, with no colour of its own.
+const MismatchNote = styled('div')({
+  marginTop: '10px',
+  paddingLeft: '10px',
+  borderLeft: '2px solid var(--gol-ai)',
+  fontSize: '12px',
+  lineHeight: 1.5,
+});
+
+// `.ai-input`.
+const DescribeRow = styled('div')({
+  marginTop: '14px',
+  borderTop: '1px solid var(--gol-border)',
+  paddingTop: '12px',
+});
+const DescribeLabel = styled('label')({
+  display: 'block',
+  marginBottom: '6px',
+  fontSize: '11px',
+  color: 'var(--gol-text-secondary)',
+});
+const DescribePrompt = styled('textarea')({
+  display: 'block',
+  width: '100%',
+  minHeight: '64px',
+  marginBottom: '8px',
+  resize: 'none',
+  background: 'var(--gol-bg-hover)',
+  border: '1px solid var(--gol-border-control)',
+  color: 'var(--gol-text-primary)',
+  padding: '10px',
+  fontSize: '13px',
+  fontFamily: 'inherit',
+  lineHeight: 1.5,
+  '&:focus-visible': {
+    outline: '2px solid var(--gol-accent)',
+    outlineOffset: '-2px',
+  },
+});
+
 const RuleChecks = styled('section')({
   marginBottom: '14px',
   fontSize: '13px',
@@ -494,6 +561,63 @@ function ExplanationTurn({
   );
 }
 
+/** What was built, and what its measurement says of each trait it claimed (CAP-3). */
+function DraftTurn({
+  report,
+  onTryInPreview,
+}: { report: DraftReport } & Pick<AiTabPanelProps, 'onTryInPreview'>) {
+  const { claims, mismatches } = report;
+  return (
+    <>
+      {draftBuiltSentence(report)}
+      {claims.length > 0 && (
+        <Claims>
+          {claims.map((claim) => (
+            // One claim per fact: the validator refuses a second.
+            <Chip key={claim.fact} data-chip="claim">
+              {claimChipText(
+                claim,
+                mismatches.find(({ fact }) => fact === claim.fact),
+              )}
+            </Chip>
+          ))}
+        </Claims>
+      )}
+      {mismatches.length > 0 && (
+        <MismatchNote data-mismatch-note="">{mismatchNote(mismatches)}</MismatchNote>
+      )}
+      <TurnActions>
+        <MiniButton type="button" onClick={onTryInPreview}>
+          <span aria-hidden="true">▶ </span>Try it in Preview
+        </MiniButton>
+      </TurnActions>
+    </>
+  );
+}
+
+/** The prompt of a session opened from ✨ Describe: it builds the whole draft again. */
+function DescribeInput({ prompt, onPromptChange, block, onTryAgain }: DescribeInputView) {
+  const promptId = useId();
+  return (
+    <DescribeRow>
+      <DescribeLabel htmlFor={promptId}>Your description</DescribeLabel>
+      <DescribePrompt
+        id={promptId}
+        value={prompt}
+        onChange={(event) => onPromptChange(event.target.value)}
+        maxLength={MAX_PROMPT_LENGTH}
+      />
+      <AiTriggerButton
+        label="Try again"
+        variant="labelled"
+        block={block}
+        onTrigger={onTryAgain}
+        data-try-again=""
+      />
+    </DescribeRow>
+  );
+}
+
 /** The checks that need no AI, while ✨ Explain is off (Decision L.1). */
 function StandingRuleChecks({ view, ...rules }: { view: RuleChecksView } & RuleLookup) {
   const labelId = useId();
@@ -529,6 +653,8 @@ function TurnBody({ turn, onPickName, currentName, ...actions }: TurnBodyProps):
       return <>{failureMessage(content.action, content.outcome, content.retryAfterSeconds)}</>;
     case 'explanation':
       return <ExplanationTurn turnId={id} content={content} {...actions} />;
+    case 'draft':
+      return <DraftTurn report={content.report} onTryInPreview={actions.onTryInPreview} />;
     case 'names':
       if (content.names.length === 0) {
         return <>No new names this time. Ask again.</>;
@@ -571,9 +697,10 @@ export default function AiTabPanel({
   isSaving,
   ruleNumbers,
   ruleChecks,
+  describe = null,
 }: AiTabPanelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const message = availabilityMessage(availability.status);
+  const message = availabilityMessage(availability.status, 'editor');
   const count = turns.length;
   const lastContent = turns.at(-1)?.content;
 
@@ -682,6 +809,7 @@ export default function AiTabPanel({
           </TurnList>
         )}
       </div>
+      {describe !== null && <DescribeInput {...describe} />}
     </Root>
   );
 }

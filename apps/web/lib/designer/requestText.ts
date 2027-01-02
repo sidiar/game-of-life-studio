@@ -6,9 +6,13 @@ import { MAX_ORGANISM_DESCRIPTION_LENGTH, MAX_ORGANISM_NAME_LENGTH } from '@gol/
 
 /**
  * The contract's rule for request text (`packages/designer/src/resultSchemas.ts`), which it does not
- * export; `namesRequest.test.ts` pins the two against `NamesRequestSchema`.
+ * export; `namesRequest.test.ts` and `describeRequest.test.ts` pin the two against the request schemas.
  */
 const REFUSED_CONTROL = /[^\P{Cc}\n\r\t]/u;
+
+/** The text without what the contract would refuse, for text that is sent rather than left out. */
+export const withoutRefusedControls = (text: string) =>
+  text.replace(new RegExp(REFUSED_CONTROL, 'gu'), '');
 
 const isSendable = (text: string, maxLength: number) =>
   text.length <= maxLength && !REFUSED_CONTROL.test(text);
